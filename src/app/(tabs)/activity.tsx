@@ -1,8 +1,10 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { ArrowDownLeft, ArrowUpRight } from 'lucide-react-native';
+import { ArrowDownLeft, ArrowUpRight, Search, X } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import type { AccountKey } from '../../core/budget';
+import { filterMovements, type MovementKind } from '../../core/filter';
 import { Card, PAGE_PADDING, ScreenTitle, Section } from '../../components/ui';
 import { formatEgp } from '../../core/money';
 import { getRecent, type RecentTransaction } from '../../db/repo';
@@ -31,6 +33,9 @@ export default function Activity() {
   const { names: accountNames, colors: accountColors } = useAccounts();
   const db = useSQLiteContext();
   const [items, setItems] = useState<RecentTransaction[] | null>(null);
+  const [query, setQuery] = useState('');
+  const [kind, setKind] = useState<MovementKind>('all');
+  const [account, setAccount] = useState<AccountKey | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -40,9 +45,12 @@ export default function Activity() {
 
   if (!items) return null;
 
+  const filtering = query.trim() !== '' || kind !== 'all' || account !== null;
+  const shown = filterMovements(items, { query, kind, account }, (t) => title(t, accountNames));
+
   // Group by day, newest first, with each day's money in and out.
   const days: { title: string; items: RecentTransaction[]; out: number; in: number }[] = [];
-  for (const t of items) {
+  for (const t of shown) {
     const heading = dayTitle(t.created_at);
     if (days.at(-1)?.title !== heading) days.push({ title: heading, items: [], out: 0, in: 0 });
     const day = days.at(-1)!;
@@ -55,8 +63,105 @@ export default function Activity() {
     <ScrollView contentContainerStyle={styles.page}>
       <ScreenTitle title="Activity" subtitle="Every pound in and out" />
       <View style={styles.body}>
-        {days.length === 0 && (
+        {items.length > 0 && (
+          <View style={styles.filters}>
+            <View style={[styles.search, { backgroundColor: theme.card, borderColor: theme.line }]}>
+              <Search color={theme.muted} size={17} />
+              <TextInput
+                value={query}
+                onChangeText={setQuery}
+                placeholder="Search places and names"
+                placeholderTextColor={theme.muted}
+                style={[styles.searchInput, { color: theme.text }]}
+                accessibilityLabel="Search movements"
+                returnKeyType="search"
+              />
+              {query !== '' && (
+                <Pressable
+                  onPress={() => setQuery('')}
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear search"
+                  hitSlop={10}
+                >
+                  <X color={theme.muted} size={16} />
+                </Pressable>
+              )}
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+              {(
+                [
+                  ['all', 'All'],
+                  ['spending', 'Spending'],
+                  ['income', 'Income'],
+                  ['moved', 'Moved'],
+                ] as [MovementKind, string][]
+              ).map(([k, label]) => {
+                const selected = k === kind;
+                return (
+                  <Pressable
+                    key={k}
+                    onPress={() => setKind(k)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected }}
+                    style={[
+                      styles.chip,
+                      {
+                        borderColor: selected ? theme.text : theme.line,
+                        backgroundColor: selected ? theme.text : 'transparent',
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.chipText, { color: selected ? theme.background : theme.text }]}>{label}</Text>
+                  </Pressable>
+                );
+              })}
+              <View style={[styles.chipDivider, { backgroundColor: theme.line }]} />
+              {(Object.keys(accountNames) as AccountKey[]).map((k) => {
+                const selected = k === account;
+                return (
+                  <Pressable
+                    key={k}
+                    onPress={() => setAccount(selected ? null : k)}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: selected }}
+                    style={[
+                      styles.chip,
+                      {
+                        borderColor: selected ? accountColors[k] : theme.line,
+                        backgroundColor: selected ? accountColors[k] : 'transparent',
+                      },
+                    ]}
+                  >
+                    {!selected && <View style={[styles.dot, { backgroundColor: accountColors[k] }]} />}
+                    <Text style={[styles.chipText, { color: selected ? theme.background : theme.text }]}>
+                      {accountNames[k]}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        )}
+        {items.length === 0 && (
           <Text style={[styles.empty, { color: theme.muted }]}>Your salary and spending will show up here.</Text>
+        )}
+        {items.length > 0 && days.length === 0 && (
+          <View style={styles.noMatch}>
+            <Text style={[styles.empty, { color: theme.muted, marginTop: 0 }]}>Nothing matches these filters.</Text>
+            {filtering && (
+              <Pressable
+                onPress={() => {
+                  setQuery('');
+                  setKind('all');
+                  setAccount(null);
+                }}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.chip, { borderColor: theme.line, opacity: pressed ? 0.6 : 1 }]}
+              >
+                <Text style={[styles.chipText, { color: theme.text }]}>Clear filters</Text>
+              </Pressable>
+            )}
+          </View>
         )}
         {days.map((day, d) => (
           <Section
@@ -123,6 +228,30 @@ export default function Activity() {
 }
 
 const styles = StyleSheet.create({
+  filters: { gap: 10, marginTop: 12 },
+  search: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+  },
+  searchInput: { flex: 1, minWidth: 0, paddingVertical: 12, fontFamily: fonts.regular, fontSize: 15, borderWidth: 0 },
+  chips: { gap: 8, alignItems: 'center', paddingRight: 8 },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  chipText: { fontFamily: fonts.medium, fontSize: 13 },
+  chipDivider: { width: 1, height: 20 },
+  dot: { width: 7, height: 7, borderRadius: 4 },
+  noMatch: { alignItems: 'center', gap: 12, marginTop: 48 },
   totals: { flexDirection: 'row', gap: 6 },
   total: {
     flexDirection: 'row',

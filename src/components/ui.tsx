@@ -11,8 +11,15 @@ export const PAGE_PADDING = 20;
 export const FIELD_WIDTH = 132;
 export const LEAD_WIDTH = 18;
 
-/** The big amount field is as wide as its text, so the number and EGP stay centred together. */
-export const amountWidth = (text: string) => Math.max(1, text.length) * 31 + 8;
+/**
+ * Size of the big amount field: as wide as its digits (so the number and EGP stay together),
+ * with the font shrinking for long numbers so they always fit on one line.
+ */
+export function amountStyle(text: string, baseSize: number) {
+  const len = Math.max(1, text.length);
+  const fontSize = len <= 5 ? baseSize : len <= 7 ? Math.round(baseSize * 0.8) : Math.round(baseSize * 0.65);
+  return { fontSize, width: Math.ceil(len * fontSize * 0.64) + 8 };
+}
 
 /**
  * Big page title, aligned with the page content (replaces the navigator header).

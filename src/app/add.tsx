@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { AccountKey } from '../core/budget';
 import { formatEgp } from '../core/money';
 import { checkAmount, checkName } from '../core/validation';
-import { amountWidth } from '../components/ui';
+import { amountStyle } from '../components/ui';
 import { FieldError } from '../components/FieldError';
 import { getBalances, recordSpend } from '../db/repo';
 import { fonts, useTheme } from '../theme';
@@ -82,7 +82,7 @@ export default function AddSpending() {
               placeholderTextColor={theme.muted}
               keyboardType="decimal-pad"
               autoFocus
-              style={[styles.amountInput, { color: theme.text, width: amountWidth(amountText) }]}
+              style={[styles.amountInput, { color: theme.text, ...amountStyle(amountText, 56) }]}
               accessibilityLabel="Amount in EGP"
             />
             <Text style={[styles.currency, { color: theme.muted }]}>EGP</Text>
@@ -202,7 +202,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     fontSize: 56,
     padding: 0,
-    maxWidth: 280,
     textAlign: 'center',
     borderWidth: 0,
   },

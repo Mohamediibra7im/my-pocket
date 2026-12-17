@@ -5,7 +5,7 @@ import { ArrowDown, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { amountWidth } from '../components/ui';
+import { amountStyle } from '../components/ui';
 import { FieldError } from '../components/FieldError';
 import type { AccountKey } from '../core/budget';
 import { formatEgp } from '../core/money';
@@ -110,7 +110,7 @@ export default function Transfer() {
               placeholderTextColor={theme.muted}
               keyboardType="decimal-pad"
               autoFocus
-              style={[styles.amountInput, { color: theme.text, width: amountWidth(amountText) }]}
+              style={[styles.amountInput, { color: theme.text, ...amountStyle(amountText, 52) }]}
               accessibilityLabel="Amount to move in EGP"
             />
             <Text style={[styles.currency, { color: theme.muted }]}>EGP</Text>
@@ -162,7 +162,7 @@ const styles = StyleSheet.create({
   close: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   amountBlock: { alignItems: 'center', gap: 8, paddingVertical: 8 },
   amountRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 8 },
-  amountInput: { fontFamily: fonts.bold, fontSize: 52, padding: 0, maxWidth: 280, textAlign: 'center' },
+  amountInput: { fontFamily: fonts.bold, fontSize: 52, padding: 0, textAlign: 'center' },
   currency: { fontFamily: fonts.medium, fontSize: 18 },
   label: { fontFamily: fonts.medium, fontSize: 13 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

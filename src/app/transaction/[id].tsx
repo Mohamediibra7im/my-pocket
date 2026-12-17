@@ -7,7 +7,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } fr
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FieldError } from '../../components/FieldError';
-import { amountWidth, Card } from '../../components/ui';
+import { amountStyle, Card } from '../../components/ui';
 import type { AccountKey } from '../../core/budget';
 import { formatEgp } from '../../core/money';
 import { checkAmount, checkName } from '../../core/validation';
@@ -123,7 +123,7 @@ export default function TransactionScreen() {
                   value={amountText}
                   onChangeText={setAmountText}
                   keyboardType="decimal-pad"
-                  style={[styles.amountInput, { color: theme.text, width: amountWidth(amountText) }]}
+                  style={[styles.amountInput, { color: theme.text, ...amountStyle(amountText, 48) }]}
                   accessibilityLabel="Amount in EGP"
                 />
                 <Text style={[styles.currency, { color: theme.muted }]}>EGP</Text>
@@ -275,7 +275,7 @@ const styles = StyleSheet.create({
   close: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   amountBlock: { alignItems: 'center', gap: 8 },
   amountRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 8 },
-  amountInput: { fontFamily: fonts.bold, fontSize: 48, padding: 0, maxWidth: 280, textAlign: 'center' },
+  amountInput: { fontFamily: fonts.bold, fontSize: 48, padding: 0, textAlign: 'center' },
   bigAmount: { fontFamily: fonts.bold, fontSize: 44, textAlign: 'center' },
   currency: { fontFamily: fonts.medium, fontSize: 18 },
   label: { fontFamily: fonts.medium, fontSize: 13 },

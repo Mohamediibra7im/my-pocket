@@ -1,14 +1,14 @@
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Briefcase, Sparkles, X, type LucideIcon } from 'lucide-react-native';
+import { BriefcaseBusiness, HandCoins, X, type LucideIcon } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FieldError } from '../components/FieldError';
 import { ModeSwitch } from '../components/ModeSwitch';
 import { Appear } from '../components/motion';
-import { amountWidth, Card } from '../components/ui';
+import { amountStyle, Card } from '../components/ui';
 import { baseSalary, splitExtra, splitSalary, type AccountKey, type ExtraKey, type Plan } from '../core/budget';
 import { formatEgp } from '../core/money';
 import { checkAmount, checkName } from '../core/validation';
@@ -18,13 +18,8 @@ import { fonts, useTheme } from '../theme';
 
 type Kind = 'salary' | 'extra';
 const kinds: { kind: Kind; label: string; hint: string; Icon: LucideIcon }[] = [
-  { kind: 'salary', label: 'Salary', hint: 'Starts a new month and fills every account', Icon: Briefcase },
-  {
-    kind: 'extra',
-    label: 'Extra money',
-    hint: 'Freelance, bonus or a gift, split by your percentages',
-    Icon: Sparkles,
-  },
+  { kind: 'salary', label: 'Salary', hint: 'Starts a new month', Icon: BriefcaseBusiness },
+  { kind: 'extra', label: 'Extra money', hint: 'Freelance, bonus, gift', Icon: HandCoins },
 ];
 
 /** Record money coming in, with a live preview of where it goes. */
@@ -58,7 +53,9 @@ export default function Income() {
         ? splitSalary(amount, plan)
         : splitExtra(amount, plan.extraPercents as Record<ExtraKey, number>)
       : {};
-  const parts = (Object.entries(preview) as [AccountKey, number][]).filter(([, v]) => v > 0);
+  const parts = (Object.entries(preview) as [AccountKey, number][])
+    .filter(([, v]) => v > 0)
+    .sort((a, b) => b[1] - a[1]);
 
   function close() {
     if (router.canGoBack()) router.back();
@@ -102,7 +99,7 @@ export default function Income() {
               placeholderTextColor={theme.muted}
               keyboardType="decimal-pad"
               autoFocus
-              style={[styles.amountInput, { color: theme.text, width: amountWidth(amountText) }]}
+              style={[styles.amountInput, { color: theme.text, ...amountStyle(amountText, 52) }]}
               accessibilityLabel="Amount received in EGP"
             />
             <Text style={[styles.currency, { color: theme.muted }]}>EGP</Text>
@@ -112,7 +109,8 @@ export default function Income() {
 
         <Appear index={1} style={{ gap: 10 }}>
           <Text style={[styles.label, { color: theme.muted }]}>What is it</Text>
-          <Card>
+          {/* Two tiles side by side; the chosen one is green. */}
+          <View style={styles.tiles}>
             {kinds.map(({ kind: k, label, hint, Icon }) => {
               const selected = k === kind;
               return (
@@ -121,22 +119,25 @@ export default function Income() {
                   onPress={() => setKind(k)}
                   accessibilityRole="radio"
                   accessibilityState={{ selected }}
-                  style={({ pressed }) => [styles.kindRow, { opacity: pressed ? 0.7 : 1 }]}
+                  accessibilityLabel={`${label}: ${hint}`}
+                  style={({ pressed }) => [
+                    styles.tile,
+                    {
+                      backgroundColor: selected ? theme.raised : theme.card,
+                      borderColor: selected ? theme.success : theme.line,
+                      transform: [{ scale: pressed ? 0.98 : 1 }],
+                    },
+                  ]}
                 >
                   <View style={[styles.icon, { backgroundColor: selected ? theme.success : theme.raised }]}>
-                    <Icon color={selected ? theme.background : theme.muted} size={18} />
+                    <Icon color={selected ? theme.background : theme.muted} size={20} />
                   </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.kindTitle, { color: theme.text }]}>{label}</Text>
-                    <Text style={[styles.kindHint, { color: theme.muted }]}>{hint}</Text>
-                  </View>
-                  <View style={[styles.radio, { borderColor: selected ? theme.success : theme.line }]}>
-                    {selected && <View style={[styles.radioDot, { backgroundColor: theme.success }]} />}
-                  </View>
+                  <Text style={[styles.kindTitle, { color: theme.text }]}>{label}</Text>
+                  <Text style={[styles.kindHint, { color: theme.muted }]}>{hint}</Text>
                 </Pressable>
               );
             })}
-          </Card>
+          </View>
         </Appear>
 
         <Appear index={2} style={{ gap: 10 }}>
@@ -161,6 +162,7 @@ export default function Income() {
                 <View key={key} style={styles.partRow}>
                   <View style={[styles.dot, { backgroundColor: colors[key] }]} />
                   <Text style={[styles.partName, { color: theme.text }]}>{names[key]}</Text>
+                  <Text style={[styles.partShare, { color: theme.muted }]}>{Math.round((value / amount!) * 100)}%</Text>
                   <Text style={[styles.partValue, { color: theme.text }]}>+{formatEgp(value)}</Text>
                 </View>
               ))}
@@ -200,15 +202,14 @@ const styles = StyleSheet.create({
   amountBlock: { alignItems: 'center', gap: 8, paddingVertical: 8 },
   amountRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 6 },
   plus: { fontFamily: fonts.bold, fontSize: 40 },
-  amountInput: { fontFamily: fonts.bold, fontSize: 52, padding: 0, maxWidth: 280, textAlign: 'center' },
+  amountInput: { fontFamily: fonts.bold, fontSize: 52, padding: 0, textAlign: 'center' },
   currency: { fontFamily: fonts.medium, fontSize: 18 },
   label: { fontFamily: fonts.medium, fontSize: 13 },
-  kindRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, paddingVertical: 8 },
-  icon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  tiles: { flexDirection: 'row', gap: 10 },
+  tile: { flex: 1, borderWidth: 1.5, borderRadius: 16, padding: 14, gap: 4 },
+  icon: { width: 38, height: 38, borderRadius: 11, alignItems: 'center', justifyContent: 'center', marginBottom: 6 },
   kindTitle: { fontFamily: fonts.medium, fontSize: 15 },
   kindHint: { fontFamily: fonts.regular, fontSize: 12.5, lineHeight: 17 },
-  radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  radioDot: { width: 10, height: 10, borderRadius: 5 },
   input: {
     borderWidth: 1,
     borderRadius: 14,
@@ -220,7 +221,8 @@ const styles = StyleSheet.create({
   partRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   partName: { flex: 1, fontFamily: fonts.medium, fontSize: 14 },
-  partValue: { fontFamily: fonts.bold, fontSize: 14 },
+  partShare: { fontFamily: fonts.medium, fontSize: 12, width: 40, textAlign: 'right' },
+  partValue: { fontFamily: fonts.bold, fontSize: 14, minWidth: 72, textAlign: 'right' },
   footer: { paddingHorizontal: 24, paddingTop: 12, borderTopWidth: 1 },
   button: { borderRadius: 16, paddingVertical: 16, alignItems: 'center' },
   buttonText: { fontFamily: fonts.bold, fontSize: 16 },

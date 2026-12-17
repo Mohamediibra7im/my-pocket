@@ -2,9 +2,9 @@ import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/tabs';
 import { House, List, Plus, Repeat, Settings, type LucideIcon } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fonts, useTheme } from '../theme';
 
@@ -27,11 +27,14 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   const activeName = state.routes[state.index]?.name;
   const slotWidth = width / slots.length;
   const x = useSharedValue(0);
+  const placed = useRef(false);
   useEffect(() => {
     const i = slots.indexOf(activeName as (typeof slots)[number]);
-    if (width && i >= 0) {
-      x.value = withSpring(i * slotWidth + (slotWidth - INDICATOR) / 2, { damping: 18, stiffness: 220 });
-    }
+    if (!width || i < 0) return;
+    const target = i * slotWidth + (slotWidth - INDICATOR) / 2;
+    // First time: jump straight to the active tab. After that: slide.
+    x.value = placed.current ? withTiming(target, { duration: 260, easing: Easing.out(Easing.cubic) }) : target;
+    placed.current = true;
   }, [activeName, width, slotWidth, x]);
   const indicator = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
 
@@ -48,22 +51,21 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
       {slots.map((name) => {
         if (name === 'add') {
           return (
-            <View key="add" style={styles.slot}>
-              <Pressable
-                onPress={() => {
-                  if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                  router.push('/add');
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="Add spending"
-                style={({ pressed }) => [
-                  styles.add,
-                  { backgroundColor: theme.text, transform: [{ scale: pressed ? 0.92 : 1 }] },
-                ]}
-              >
-                <Plus color={theme.background} size={22} strokeWidth={2.5} />
-              </Pressable>
-            </View>
+            <Pressable
+              key="add"
+              onPress={() => {
+                if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                router.push('/add');
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Add spending"
+              style={({ pressed }) => [styles.slot, { transform: [{ scale: pressed ? 0.92 : 1 }] }]}
+            >
+              <View style={[styles.icon, styles.add, { backgroundColor: theme.text }]}>
+                <Plus color={theme.background} size={20} strokeWidth={2.6} />
+              </View>
+              <Text style={[styles.label, { color: theme.text, fontFamily: fonts.bold }]}>Add</Text>
+            </Pressable>
           );
         }
 
@@ -85,7 +87,9 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
             accessibilityLabel={label}
             style={({ pressed }) => [styles.slot, { opacity: pressed ? 0.6 : 1 }]}
           >
-            <Icon color={color} size={22} strokeWidth={focused ? 2.2 : 1.7} />
+            <View style={styles.icon}>
+              <Icon color={color} size={22} strokeWidth={focused ? 2.2 : 1.7} />
+            </View>
             <Text style={[styles.label, { color, fontFamily: focused ? fonts.bold : fonts.medium }]} numberOfLines={1}>
               {label}
             </Text>
@@ -97,9 +101,19 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', borderTopWidth: 1, paddingTop: 10 },
-  indicator: { position: 'absolute', top: -1, left: 0, width: INDICATOR, height: 2, borderRadius: 1 },
-  slot: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 48 },
+  bar: { flexDirection: 'row', borderTopWidth: 1, paddingTop: 8 },
+  indicator: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: INDICATOR,
+    height: 2,
+    borderBottomLeftRadius: 2,
+    borderBottomRightRadius: 2,
+  },
+  // Every slot has the same shape (32px icon box + label), so icons share one line and labels another.
+  slot: { flex: 1, alignItems: 'center', justifyContent: 'flex-start', gap: 4 },
+  icon: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
+  add: { borderRadius: 10 },
   label: { fontSize: 11, lineHeight: 15 },
-  add: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
 });

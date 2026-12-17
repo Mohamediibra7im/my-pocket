@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import Animated, { FadeIn, Keyframe } from 'react-native-reanimated';
 import Svg, { Circle, G } from 'react-native-svg';
 import { donutSegments } from '../core/donut';
 import { formatEgp } from '../core/money';
@@ -14,6 +14,12 @@ const STROKE = 26;
 const RADIUS = (SIZE - STROKE - 12) / 2;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 const GAP = 4; // px of empty ring between segments
+
+// The ring turns into place as it appears.
+const ringIn = new Keyframe({
+  0: { opacity: 0, transform: [{ rotate: '-120deg' }, { scale: 0.8 }] },
+  100: { opacity: 1, transform: [{ rotate: '0deg' }, { scale: 1 }] },
+}).duration(700);
 
 /** Money split as a ring. Tap a segment to see its share; tap it again (or the middle) to go back to the total. */
 export function Donut<K extends string>({ parts, title }: { parts: Part<K>[]; title: string }) {
@@ -31,35 +37,37 @@ export function Donut<K extends string>({ parts, title }: { parts: Part<K>[]; ti
 
   return (
     <View style={styles.wrap}>
-      <Svg width={SIZE} height={SIZE}>
-        <Circle cx={SIZE / 2} cy={SIZE / 2} r={RADIUS} stroke={theme.line} strokeWidth={STROKE} fill="none" />
-        <G transform={`rotate(-90 ${SIZE / 2} ${SIZE / 2})`}>
-          {segments.map((s) => {
-            const part = parts.find((p) => p.key === s.key)!;
-            const length = Math.max(0, (s.end - s.start) * CIRCUMFERENCE - (segments.length > 1 ? GAP : 0));
-            const dimmed = selected !== null && selected !== s.key;
-            return (
-              <Circle
-                key={s.key}
-                cx={SIZE / 2}
-                cy={SIZE / 2}
-                r={RADIUS}
-                fill="none"
-                stroke={part.color}
-                strokeWidth={selected === s.key ? STROKE + 10 : STROKE}
-                strokeOpacity={dimmed ? 0.3 : 1}
-                strokeDasharray={`${length} ${CIRCUMFERENCE}`}
-                strokeDashoffset={-s.start * CIRCUMFERENCE}
-                // react-native-svg leaks touch-responder props into the DOM on web; a plain click is enough there.
-                {...(Platform.OS === 'web'
-                  ? ({ onClick: () => toggle(s.key) } as object)
-                  : { onPress: () => toggle(s.key) })}
-                accessibilityLabel={`${part.label}: ${s.percent} percent`}
-              />
-            );
-          })}
-        </G>
-      </Svg>
+      <Animated.View entering={ringIn}>
+        <Svg width={SIZE} height={SIZE}>
+          <Circle cx={SIZE / 2} cy={SIZE / 2} r={RADIUS} stroke={theme.line} strokeWidth={STROKE} fill="none" />
+          <G transform={`rotate(-90 ${SIZE / 2} ${SIZE / 2})`}>
+            {segments.map((s) => {
+              const part = parts.find((p) => p.key === s.key)!;
+              const length = Math.max(0, (s.end - s.start) * CIRCUMFERENCE - (segments.length > 1 ? GAP : 0));
+              const dimmed = selected !== null && selected !== s.key;
+              return (
+                <Circle
+                  key={s.key}
+                  cx={SIZE / 2}
+                  cy={SIZE / 2}
+                  r={RADIUS}
+                  fill="none"
+                  stroke={part.color}
+                  strokeWidth={selected === s.key ? STROKE + 10 : STROKE}
+                  strokeOpacity={dimmed ? 0.3 : 1}
+                  strokeDasharray={`${length} ${CIRCUMFERENCE}`}
+                  strokeDashoffset={-s.start * CIRCUMFERENCE}
+                  // react-native-svg leaks touch-responder props into the DOM on web; a plain click is enough there.
+                  {...(Platform.OS === 'web'
+                    ? ({ onClick: () => toggle(s.key) } as object)
+                    : { onPress: () => toggle(s.key) })}
+                  accessibilityLabel={`${part.label}: ${s.percent} percent`}
+                />
+              );
+            })}
+          </G>
+        </Svg>
+      </Animated.View>
 
       <Pressable
         style={styles.center}

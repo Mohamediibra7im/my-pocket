@@ -2,6 +2,7 @@ import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
 import { SectionList, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import { formatEgp } from '../../core/money';
 import { getRecent, type RecentTransaction } from '../../db/repo';
 import { accountNames } from '../../db/schema';
@@ -52,8 +53,11 @@ export default function Activity() {
         <Text style={[styles.empty, { color: theme.muted }]}>Your salary and spending will show up here.</Text>
       }
       renderSectionHeader={({ section }) => <Text style={[styles.day, { color: theme.muted }]}>{section.title}</Text>}
-      renderItem={({ item: t }) => (
-        <View style={[styles.row, { borderBottomColor: theme.line }]}>
+      renderItem={({ item: t, index }) => (
+        <Animated.View
+          entering={FadeInDown.delay(Math.min(index, 12) * 40).springify()}
+          style={[styles.row, { borderBottomColor: theme.line }]}
+        >
           <View style={[styles.dot, { backgroundColor: t.account_key ? accountColors[t.account_key] : theme.muted }]} />
           <View style={{ flex: 1 }}>
             <Text style={[styles.title, { color: theme.text }]} numberOfLines={1}>
@@ -64,7 +68,7 @@ export default function Activity() {
           <Text style={[styles.amount, { color: t.direction === 'in' ? accountColors.savings : theme.text }]}>
             {t.amount === null ? '—' : `${t.direction === 'out' ? '−' : '+'}${formatEgp(t.amount)}`}
           </Text>
-        </View>
+        </Animated.View>
       )}
     />
   );

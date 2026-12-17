@@ -103,7 +103,14 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
   chipText: { fontFamily: fonts.medium, fontSize: 14 },
-  placeInput: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, fontFamily: fonts.regular, fontSize: 15 },
+  placeInput: {
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontFamily: fonts.regular,
+    fontSize: 15,
+  },
   button: { borderRadius: 16, paddingVertical: 16, alignItems: 'center', marginTop: 12 },
   buttonText: { fontFamily: fonts.medium, fontSize: 16 },
 });

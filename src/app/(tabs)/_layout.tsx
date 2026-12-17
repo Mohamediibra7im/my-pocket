@@ -19,7 +19,7 @@ export default function TabsLayout() {
     <Tabs
       tabBar={(props) => <TabBar {...props} />}
       screenOptions={{
-        animation: 'shift',
+        animation: 'fade',
         sceneStyle: { backgroundColor: theme.background },
         headerShadowVisible: false,
         headerStyle: { backgroundColor: theme.background },

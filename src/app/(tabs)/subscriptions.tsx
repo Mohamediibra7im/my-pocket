@@ -4,6 +4,8 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { Check } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import Animated, { FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
+import { ProgressBar } from '../../components/ProgressBar';
 import { formatEgp, parseAmount } from '../../core/money';
 import {
   daysUntil,
@@ -110,9 +112,7 @@ export default function Subscriptions() {
           {formatEgp(pot.saved)}
           <Text style={[styles.unit, { color: theme.muted }]}> of {formatEgp(target)} EGP</Text>
         </Text>
-        <View style={[styles.track, { backgroundColor: theme.line }]}>
-          <View style={[styles.fill, { width: `${status.progress * 100}%`, backgroundColor: potColor }]} />
-        </View>
+        <ProgressBar progress={status.progress} color={potColor} track={theme.line} height={8} />
         <Text style={[styles.hint, { color: theme.muted }]}>
           {target === 0
             ? 'Add a subscription to set a target.'
@@ -150,7 +150,13 @@ export default function Subscriptions() {
       {subs.map((s) => {
         const paid = pot.paidIds.has(s.id);
         return (
-          <View key={s.id} style={[styles.subRow, { backgroundColor: theme.card, borderColor: theme.line }]}>
+          <Animated.View
+            key={s.id}
+            entering={FadeInDown.springify()}
+            exiting={FadeOut.duration(200)}
+            layout={LinearTransition.springify()}
+            style={[styles.subRow, { backgroundColor: theme.card, borderColor: theme.line }]}
+          >
             <View style={{ flex: 1, gap: 2 }}>
               <View style={styles.inline}>
                 <Text style={[styles.rowTitle, { color: theme.text }]}>{s.name}</Text>
@@ -181,7 +187,7 @@ export default function Subscriptions() {
                 <Text style={[styles.smallButtonText, { color: theme.text }]}>I paid</Text>
               </Pressable>
             )}
-          </View>
+          </Animated.View>
         );
       })}
 

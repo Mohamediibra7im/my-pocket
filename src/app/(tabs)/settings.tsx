@@ -5,6 +5,7 @@ import {
   ChevronRight,
   CreditCard,
   DatabaseBackup,
+  Fingerprint,
   HandCoins,
   Palette,
   PieChart,
@@ -12,7 +13,7 @@ import {
   type LucideIcon,
 } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Appear } from '../../components/motion';
 import { Card, PAGE_PADDING, ScreenTitle, Section } from '../../components/ui';
 import { baseSalary, type AccountKey } from '../../core/budget';
@@ -20,6 +21,7 @@ import { formatEgp } from '../../core/money';
 import { formatTime, ordinal } from '../../core/reminders';
 import { useAccounts } from '../../db/accounts';
 import { getExpected, getGoals, getPlan, getSchedules, getSources } from '../../db/repo';
+import { isLockOn, lockUnavailable, setLock } from '../../db/lock';
 import { fonts, useTheme } from '../../theme';
 
 type Item = { href: Href; Icon: LucideIcon; title: string; summary: string; extra?: React.ReactNode };
@@ -133,10 +135,55 @@ export default function Settings() {
           <Card>{money.map(row)}</Card>
         </Section>
         <Section title="App">
-          <Card>{app.map((item, i) => row(item, money.length + i))}</Card>
+          <Card>
+            {app.map((item, i) => row(item, money.length + i))}
+            <LockRow />
+          </Card>
         </Section>
       </View>
     </ScrollView>
+  );
+}
+
+/** The fingerprint lock: a switch right in the menu, since there's nothing else to set. */
+function LockRow() {
+  const theme = useTheme();
+  const [on, setOn] = useState<boolean | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS === 'web') return;
+      isLockOn().then(setOn);
+    }, []),
+  );
+  if (on === null) return null;
+  return (
+    <View style={styles.row}>
+      <View style={[styles.icon, { backgroundColor: theme.raised }]}>
+        <Fingerprint color={on ? theme.success : theme.text} size={18} />
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={[styles.title, { color: theme.text }]}>Fingerprint lock</Text>
+        <Text style={[styles.summary, { color: note ? theme.warning : theme.muted }]}>
+          {note ?? (on ? 'Asks for your fingerprint to open' : 'Off')}
+        </Text>
+      </View>
+      <Switch
+        value={on}
+        onValueChange={async (value) => {
+          setNote(null);
+          if (value) {
+            const why = await lockUnavailable();
+            if (why) return setNote(why);
+          }
+          if (await setLock(value)) setOn(value);
+          else setNote('Not turned on: the fingerprint didn’t match.');
+        }}
+        trackColor={{ false: theme.raised, true: theme.success }}
+        thumbColor={theme.text}
+        accessibilityLabel="Fingerprint lock"
+      />
+    </View>
   );
 }
 

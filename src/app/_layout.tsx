@@ -8,6 +8,7 @@ import { AppState, Platform, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { AccountsProvider, useAccounts } from '../db/accounts';
+import { LockGate } from '../components/LockGate';
 import { configureNotifications, rescheduleNotifications } from '../db/notifications';
 import { initializeDatabase } from '../db/schema';
 import { useTheme } from '../theme';
@@ -95,6 +96,7 @@ export default function RootLayout() {
               <Stack.Screen key={name} name={name} options={sheetOptions} />
             ))}
           </Stack>
+          <LockGate />
           {/* Android draws apps under the status bar: keep scrolled content from showing behind the clock. */}
           <View
             pointerEvents="none"

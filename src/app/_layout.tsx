@@ -10,6 +10,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { AccountsProvider, useAccounts } from '../db/accounts';
 import { LockGate } from '../components/LockGate';
 import { configureNotifications, rescheduleNotifications } from '../db/notifications';
+import { syncSms } from '../db/smsSync';
 import { initializeDatabase } from '../db/schema';
 import { useTheme } from '../theme';
 
@@ -63,8 +64,11 @@ function NotificationBridge() {
   useEffect(() => {
     if (Platform.OS === 'web') return;
     rescheduleNotifications(db, names);
+    syncSms(db);
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'background') rescheduleNotifications(db, names);
+      // Back in the app: read any new bank messages.
+      if (state === 'active') syncSms(db);
     });
     return () => sub.remove();
   }, [db, names]);

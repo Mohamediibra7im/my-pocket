@@ -3,9 +3,16 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
 import { dueLabel } from '../../core/expected';
 import { todayIso } from '../../core/subscriptions';
-import { getExpected, sweepToSavings, type Expected } from '../../db/repo';
+import { countReviewItems, getExpected, sweepToSavings, type Expected } from '../../db/repo';
 import type { SweepKey } from '../../core/sweep';
-import { ArrowDownLeft, ArrowLeftRight, ChevronRight, PiggyBank, TriangleAlert } from 'lucide-react-native';
+import {
+  ArrowDownLeft,
+  ArrowLeftRight,
+  ChevronRight,
+  MessageSquareText,
+  PiggyBank,
+  TriangleAlert,
+} from 'lucide-react-native';
 import { lowAccounts } from '../../core/alerts';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -25,9 +32,11 @@ export default function Home() {
   const { balances, cycleStart, weekly, sweep, reload } = useBalances();
   const db = useSQLiteContext();
   const [expected, setExpected] = useState<Expected[]>([]);
+  const [toReview, setToReview] = useState(0);
   useFocusEffect(
     useCallback(() => {
       getExpected(db).then(setExpected);
+      countReviewItems(db).then(setToReview);
     }, [db]),
   );
   const next = expected[0];
@@ -160,6 +169,28 @@ export default function Home() {
               </Text>
             </Pressable>
           </Appear>
+        )}
+
+        {toReview > 0 && (
+          <Pressable
+            onPress={() => router.push('/review')}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.comingCard,
+              { borderColor: theme.line, backgroundColor: theme.card, opacity: pressed ? 0.7 : 1, marginTop: 0 },
+            ]}
+          >
+            <View style={[styles.comingIcon, { backgroundColor: theme.raised }]}>
+              <MessageSquareText color={theme.info} size={18} />
+            </View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={[styles.alertTitle, { color: theme.text }]}>
+                {toReview} {toReview === 1 ? 'bank message' : 'bank messages'} to review
+              </Text>
+              <Text style={[styles.small, { color: theme.muted }]}>Nothing counts until you add it</Text>
+            </View>
+            <ChevronRight color={theme.muted} size={18} />
+          </Pressable>
         )}
 
         {alerts.length > 0 && (

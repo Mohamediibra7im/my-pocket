@@ -150,7 +150,7 @@ export type RecentTransaction = {
 export async function getRecent(db: SQLiteDatabase, limit = 10): Promise<RecentTransaction[]> {
   return db.getAllAsync<RecentTransaction>(
     `SELECT id, created_at, kind, direction, amount, account_key, merchant, status
-       FROM transactions WHERE parent_id IS NULL AND kind != 'allocation'
+       FROM transactions WHERE parent_id IS NULL AND kind != 'allocation' AND status = 'confirmed'
       ORDER BY created_at DESC, id DESC LIMIT ?`,
     limit,
   );
@@ -519,4 +519,83 @@ export async function sweepToSavings(db: SQLiteDatabase, parts: Partial<Record<A
       );
     }
   });
+}
+
+export type ReviewItem = {
+  id: number;
+  created_at: number;
+  kind: 'spend' | 'extra';
+  amount: number | null;
+  account_key: AccountKey | null;
+  merchant: string | null;
+  raw_text: string | null;
+  source_id: number | null;
+};
+
+/** Bank messages waiting for you to confirm or ignore, newest first. */
+export function getReviewItems(db: SQLiteDatabase): Promise<ReviewItem[]> {
+  return db.getAllAsync<ReviewItem>(
+    `SELECT id, created_at, kind, amount, account_key, merchant, raw_text, source_id FROM transactions
+      WHERE status = 'review' ORDER BY created_at DESC, id DESC`,
+  );
+}
+
+export async function countReviewItems(db: SQLiteDatabase): Promise<number> {
+  const row = await db.getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM transactions WHERE status = 'review'");
+  return row?.n ?? 0;
+}
+
+/** Adds a bank message's spending for real, from the account you chose, and remembers the place. */
+export async function confirmSpendReview(db: SQLiteDatabase, id: number, accountKey: AccountKey, amount: number) {
+  await db.runAsync(
+    "UPDATE transactions SET status = 'confirmed', account_key = ?, amount = ? WHERE id = ? AND status = 'review'",
+    accountKey,
+    amount,
+    id,
+  );
+  const row = await db.getFirstAsync<{ merchant: string | null }>('SELECT merchant FROM transactions WHERE id = ?', id);
+  if (row?.merchant) await rememberPlace(db, row.merchant, accountKey);
+}
+
+/** Drops a bank message you don't want counted (it was never in your balances). */
+export async function ignoreReview(db: SQLiteDatabase, id: number) {
+  await db.runAsync("DELETE FROM transactions WHERE id = ? AND status = 'review'", id);
+}
+
+/** Adds bank-message items to review, skipping any already added (same text at the same time). */
+export async function addReviewItems(
+  db: SQLiteDatabase,
+  items: {
+    createdAt: number;
+    kind: 'spend' | 'extra';
+    amount: number | null;
+    merchant: string | null;
+    account: AccountKey | null;
+    sourceId: number;
+    raw: string;
+  }[],
+) {
+  let added = 0;
+  for (const it of items) {
+    const seen = await db.getFirstAsync(
+      'SELECT 1 AS x FROM transactions WHERE raw_text = ? AND created_at = ?',
+      it.raw,
+      it.createdAt,
+    );
+    if (seen) continue;
+    await db.runAsync(
+      `INSERT INTO transactions (created_at, kind, direction, amount, account_key, source_id, merchant, status, raw_text)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'review', ?)`,
+      it.createdAt,
+      it.kind,
+      it.kind === 'spend' ? 'out' : 'in',
+      it.amount,
+      it.account,
+      it.sourceId,
+      it.merchant,
+      it.raw,
+    );
+    added++;
+  }
+  return added;
 }

@@ -13,7 +13,7 @@ import { baseSalary, splitExtra, splitSalary, type AccountKey, type ExtraKey, ty
 import { formatEgp, toInputAmount } from '../core/money';
 import { checkAmount, checkName } from '../core/validation';
 import { useAccounts } from '../db/accounts';
-import { getPlan, markExpectedReceived, recordExtra, recordSalary } from '../db/repo';
+import { getPlan, ignoreReview, markExpectedReceived, recordExtra, recordSalary } from '../db/repo';
 import { fonts, useTheme } from '../theme';
 
 type Kind = 'salary' | 'extra';
@@ -29,7 +29,13 @@ export default function Income() {
   const db = useSQLiteContext();
   const { names, colors } = useAccounts();
   // From an expected payment: ?type=extra&amount=9500&from=Scori&expected=3
-  const params = useLocalSearchParams<{ type?: string; amount?: string; from?: string; expected?: string }>();
+  const params = useLocalSearchParams<{
+    type?: string;
+    amount?: string;
+    from?: string;
+    expected?: string;
+    review?: string;
+  }>();
   const [kind, setKind] = useState<Kind>(params.type === 'extra' ? 'extra' : 'salary');
   const [amountText, setAmountText] = useState(params.amount ?? '');
   const [from, setFrom] = useState(params.from ?? '');
@@ -68,6 +74,8 @@ export default function Income() {
     if (kind === 'salary') await recordSalary(db, amount, null, undefined, fromCheck.value);
     else await recordExtra(db, amount, null, undefined, fromCheck.value);
     if (params.expected) await markExpectedReceived(db, Number(params.expected));
+    // Recorded from a bank message: it's now real money in, so the message leaves the review list.
+    if (params.review) await ignoreReview(db, Number(params.review));
     if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     close();
   }

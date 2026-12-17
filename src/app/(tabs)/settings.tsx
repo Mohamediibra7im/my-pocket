@@ -6,6 +6,7 @@ import {
   CreditCard,
   DatabaseBackup,
   Fingerprint,
+  MessageSquareText,
   HandCoins,
   Palette,
   PieChart,
@@ -22,6 +23,7 @@ import { formatTime, ordinal } from '../../core/reminders';
 import { useAccounts } from '../../db/accounts';
 import { getExpected, getGoals, getPlan, getSchedules, getSources } from '../../db/repo';
 import { isLockOn, lockUnavailable, setLock } from '../../db/lock';
+import { isSmsOn, smsSupported, turnOffSms, turnOnSms } from '../../db/smsSync';
 import { fonts, useTheme } from '../../theme';
 
 type Item = { href: Href; Icon: LucideIcon; title: string; summary: string; extra?: React.ReactNode };
@@ -138,10 +140,56 @@ export default function Settings() {
           <Card>
             {app.map((item, i) => row(item, money.length + i))}
             <LockRow />
+            <SmsRow />
           </Card>
         </Section>
       </View>
     </ScrollView>
+  );
+}
+
+/** Reading bank messages: Android only, and only in the installed app (Expo Go can't load our reader). */
+function SmsRow() {
+  const theme = useTheme();
+  const db = useSQLiteContext();
+  const [on, setOn] = useState<boolean | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== 'android') return;
+      isSmsOn().then(setOn);
+    }, []),
+  );
+  if (on === null) return null;
+  const supported = smsSupported();
+  return (
+    <View style={styles.row}>
+      <View style={[styles.icon, { backgroundColor: theme.raised }]}>
+        <MessageSquareText color={on ? theme.success : theme.text} size={18} />
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={[styles.title, { color: theme.text }]}>Bank messages</Text>
+        <Text style={[styles.summary, { color: note ? theme.warning : theme.muted }]}>
+          {note ?? (!supported ? 'Works in the installed app' : on ? 'Reads new ones when you open the app' : 'Off')}
+        </Text>
+      </View>
+      <Switch
+        value={on}
+        disabled={!supported}
+        onValueChange={async (value) => {
+          setNote(null);
+          if (!value) {
+            await turnOffSms();
+            return setOn(false);
+          }
+          if (await turnOnSms(db)) setOn(true);
+          else setNote('Allow SMS in Android settings to use this.');
+        }}
+        trackColor={{ false: theme.raised, true: theme.success }}
+        thumbColor={supported ? theme.text : theme.muted}
+        accessibilityLabel="Bank messages"
+      />
+    </View>
   );
 }
 

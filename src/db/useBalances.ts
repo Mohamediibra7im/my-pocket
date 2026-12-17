@@ -1,36 +1,72 @@
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
-import { potTarget } from '../core/subscriptions';
+import { weeklyAllowance } from '../core/budget';
+import { cycleWeeks } from '../core/cycle';
+import { potTarget, todayIso } from '../core/subscriptions';
 import {
   getBalances,
   getCycleStart,
+  getPersonalSpent,
   getPot,
   getRecent,
+  getSchedules,
   getSubscriptions,
   type AccountBalance,
   type RecentTransaction,
 } from './repo';
 
-/** Balances for the current cycle and the latest movements. Reloads when the screen gets focus. */
+export type Weekly = { allowance: number; week: number; weeks: number; daysLeft: number };
+
+type HomeData = {
+  balances: AccountBalance[];
+  cycleStart: number | null;
+  recent: RecentTransaction[];
+  pot: { saved: number; target: number };
+  weekly: Weekly | null;
+};
+
+/** Everything the home screen shows for the current cycle. Reloads when the screen gets focus. */
 export function useBalances() {
   const db = useSQLiteContext();
-  const [state, setState] = useState<{
-    balances: AccountBalance[];
-    cycleStart: number | null;
-    recent: RecentTransaction[];
-    pot: { saved: number; target: number };
-  } | null>(null);
+  const [state, setState] = useState<HomeData | null>(null);
 
   const reload = useCallback(async () => {
-    const [balances, cycleStart, recent, pot, subs] = await Promise.all([
+    const [balances, cycleStart, recent, pot, subs, schedules, personalSpent] = await Promise.all([
       getBalances(db),
       getCycleStart(db),
       getRecent(db),
       getPot(db),
       getSubscriptions(db),
+      getSchedules(db),
+      getPersonalSpent(db),
     ]);
-    setState({ balances, cycleStart, recent, pot: { saved: pot.saved, target: potTarget(subs) } });
+    const target = potTarget(subs);
+
+    let weekly: Weekly | null = null;
+    if (cycleStart !== null) {
+      const personal = balances.find((b) => b.key === 'personal')?.allocated ?? 0;
+      const { week, weeks, daysLeftInWeek } = cycleWeeks({
+        start: todayIso(new Date(cycleStart)),
+        today: todayIso(),
+        salaryDay: schedules.salary,
+      });
+      weekly = {
+        // Subscription payments come out of the pot, not the weekly money.
+        allowance: weeklyAllowance({
+          personal,
+          subscriptionsTarget: target,
+          weeks,
+          week,
+          spent: personalSpent - pot.paid,
+        }),
+        week,
+        weeks,
+        daysLeft: daysLeftInWeek,
+      };
+    }
+
+    setState({ balances, cycleStart, recent, pot: { saved: pot.saved, target }, weekly });
   }, [db]);
 
   useFocusEffect(

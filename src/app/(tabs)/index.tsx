@@ -16,7 +16,7 @@ export default function Home() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const db = useSQLiteContext();
-  const { balances, cycleStart, recent, pot, reload } = useBalances();
+  const { balances, cycleStart, recent, pot, weekly, reload } = useBalances();
 
   if (!balances) return null;
 
@@ -54,6 +54,25 @@ export default function Home() {
         <Text style={[styles.total, { color: theme.text }]}>
           {formatEgp(total)} <Text style={[styles.currency, { color: theme.muted }]}>EGP</Text>
         </Text>
+
+        {weekly && (
+          <Animated.View
+            entering={FadeInDown.springify()}
+            style={[styles.weekCard, { backgroundColor: accountColors.personal }]}
+            accessibilityLabel={`This week you can spend ${formatEgp(Math.max(0, weekly.allowance))} pounds`}
+          >
+            <Text style={styles.weekLabel}>
+              {weekly.allowance >= 0 ? 'You can spend this week' : 'Over this week by'}
+            </Text>
+            <Text style={styles.weekAmount}>
+              {formatEgp(Math.abs(weekly.allowance))} <Text style={styles.weekCurrency}>EGP</Text>
+            </Text>
+            <Text style={styles.weekMeta}>
+              Week {weekly.week + 1} of {weekly.weeks} · {weekly.daysLeft} {weekly.daysLeft === 1 ? 'day' : 'days'} left
+              {weekly.allowance >= 0 ? ' · unspent money rolls over' : ' · next week gets less'}
+            </Text>
+          </Animated.View>
+        )}
 
         {shown.map((b, i) => (
           <Animated.View
@@ -163,6 +182,11 @@ const styles = StyleSheet.create({
   total: { fontFamily: fonts.bold, fontSize: 44, marginBottom: 12 },
   currency: { fontFamily: fonts.medium, fontSize: 18 },
   card: { borderRadius: 20, borderWidth: 1, padding: 16, gap: 10 },
+  weekCard: { borderRadius: 24, padding: 20, gap: 4, marginBottom: 8 },
+  weekLabel: { fontFamily: fonts.medium, fontSize: 14, color: 'rgba(255,255,255,0.85)' },
+  weekAmount: { fontFamily: fonts.bold, fontSize: 36, color: '#FFFFFF' },
+  weekCurrency: { fontFamily: fonts.medium, fontSize: 16, color: 'rgba(255,255,255,0.85)' },
+  weekMeta: { fontFamily: fonts.regular, fontSize: 12, color: 'rgba(255,255,255,0.85)' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   dot: { width: 10, height: 10, borderRadius: 5 },
   name: { flex: 1, fontFamily: fonts.medium, fontSize: 16 },

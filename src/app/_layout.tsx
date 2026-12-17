@@ -1,12 +1,14 @@
 import { Lexend_400Regular, Lexend_500Medium, Lexend_700Bold, useFonts } from '@expo-google-fonts/lexend';
-import { Stack } from 'expo-router';
-import { SQLiteProvider } from 'expo-sqlite';
+import * as Notifications from 'expo-notifications';
+import { router, Stack } from 'expo-router';
+import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { Platform, View } from 'react-native';
+import { AppState, Platform, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { AccountsProvider } from '../db/accounts';
+import { AccountsProvider, useAccounts } from '../db/accounts';
+import { configureNotifications, rescheduleNotifications } from '../db/notifications';
 import { initializeDatabase } from '../db/schema';
 import { useTheme } from '../theme';
 
@@ -40,6 +42,40 @@ const sheetOptions = {
   animation: Platform.OS === 'web' ? ('fade_from_bottom' as const) : ('slide_from_bottom' as const),
 };
 
+configureNotifications();
+
+/** A tapped notification opens its page. */
+function openFrom(response: Notifications.NotificationResponse | null) {
+  const url = response?.notification.request.content.data?.url;
+  if (typeof url !== 'string') return;
+  Notifications.clearLastNotificationResponse();
+  router.push(url as never);
+}
+
+/**
+ * Keeps scheduled notifications in step with your data: on start and whenever the app goes
+ * to the background, so any change you made (a renewal paid, a day moved) is picked up.
+ */
+function NotificationBridge() {
+  const db = useSQLiteContext();
+  const { names } = useAccounts();
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    rescheduleNotifications(db, names);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'background') rescheduleNotifications(db, names);
+    });
+    return () => sub.remove();
+  }, [db, names]);
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    openFrom(Notifications.getLastNotificationResponse());
+    const sub = Notifications.addNotificationResponseReceivedListener(openFrom);
+    return () => sub.remove();
+  }, []);
+  return null;
+}
+
 export default function RootLayout() {
   const [loaded] = useFonts({ Lexend_400Regular, Lexend_500Medium, Lexend_700Bold });
   const theme = useTheme();
@@ -50,6 +86,7 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SQLiteProvider databaseName="mypocket.db" onInit={initializeDatabase}>
         <AccountsProvider>
+          <NotificationBridge />
           <StatusBar style="light" />
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.background } }}>
             <Stack.Screen name="(tabs)" />

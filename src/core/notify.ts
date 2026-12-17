@@ -1,0 +1,128 @@
+import type { AccountKey } from './budget';
+import { formatEgp } from './money';
+
+export type ReminderChannel = 'reminders' | 'renewals' | 'money-in';
+
+export type PlannedNotification = {
+  id: string;
+  channel: ReminderChannel;
+  title: string;
+  body: string;
+  /** Short line Android shows next to the app name. */
+  subtitle: string;
+  /** The page a tap opens. */
+  url: string;
+  trigger: { kind: 'monthly'; day: number; hour: number; minute: number } | { kind: 'date'; date: Date };
+};
+
+type Schedule = { day: number; minute: number };
+
+export type NotifyInput = {
+  now: Date;
+  schedules: Record<'salary' | 'family' | 'savings' | 'buffer' | 'sweep', Schedule>;
+  amounts: Partial<Record<AccountKey, number>>;
+  names: Record<AccountKey, string>;
+  subscriptions: { id: number; name: string; price: number; renewsOn: string; trial: boolean }[];
+  expected: { id: number; name: string; amount: number; dueOn: string }[];
+};
+
+// Android repeats a monthly reminder on the same day number; the 29th–31st would skip short months.
+const monthDay = (day: number) => Math.min(day, 28);
+const at = (s: Schedule) => ({ hour: Math.floor(s.minute / 60), minute: s.minute % 60 });
+const egp = (piasters: number) => `${formatEgp(piasters)} EGP`;
+
+/** A date at hour:minute, `daysBefore` days before an ISO day. */
+function onDay(iso: string, hour: number, minute: number, daysBefore = 0) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d - daysBefore, hour, minute);
+}
+
+/** Every notification the app should have scheduled right now, from your days, renewals and expected money. */
+export function planNotifications({
+  now,
+  schedules,
+  amounts,
+  names,
+  subscriptions,
+  expected,
+}: NotifyInput): PlannedNotification[] {
+  const monthly = (s: Schedule) => ({ kind: 'monthly' as const, day: monthDay(s.day), ...at(s) });
+  const plan: PlannedNotification[] = [
+    {
+      id: 'salary',
+      channel: 'reminders',
+      title: 'Salary day',
+      body: 'Got it? Record it and My Pocket splits it across your accounts.',
+      subtitle: 'Payday',
+      url: '/income?type=salary',
+      trigger: monthly(schedules.salary),
+    },
+    {
+      id: 'family',
+      channel: 'reminders',
+      title: `Send ${egp(amounts.family ?? 0)} to ${names.family}`,
+      body: `Today is the day for ${names.family}. Mark it done when it's sent.`,
+      subtitle: names.family,
+      url: '/',
+      trigger: monthly(schedules.family),
+    },
+    {
+      id: 'savings',
+      channel: 'reminders',
+      title: `Move ${egp(amounts.savings ?? 0)} to ${names.savings}`,
+      body: 'Pay yourself first: move it before it gets spent.',
+      subtitle: names.savings,
+      url: '/',
+      trigger: monthly(schedules.savings),
+    },
+    {
+      id: 'buffer',
+      channel: 'reminders',
+      title: `Move ${egp(amounts.buffer ?? 0)} to ${names.buffer}`,
+      body: 'Your cushion for surprises. Keep it topped up.',
+      subtitle: names.buffer,
+      url: '/',
+      trigger: monthly(schedules.buffer),
+    },
+    {
+      id: 'sweep',
+      channel: 'reminders',
+      title: "Month's end: move your leftovers",
+      body: `What's left in ${names.daily}, ${names.personal} and ${names.buffer} can go to ${names.savings}.`,
+      subtitle: 'Month end',
+      url: '/',
+      trigger: monthly(schedules.sweep),
+    },
+  ];
+
+  for (const s of subscriptions) {
+    const date = onDay(s.renewsOn, 10, 0, 1);
+    if (date <= now) continue;
+    plan.push({
+      id: `renewal-${s.id}`,
+      channel: 'renewals',
+      title: s.trial ? `${s.name} trial ends tomorrow` : `${s.name} renews tomorrow`,
+      body: s.trial
+        ? `It turns into ${egp(s.price)}. Cancel today if you don't want to pay.`
+        : `${egp(s.price)} from your subscriptions pot.`,
+      subtitle: 'Subscriptions',
+      url: '/subscriptions',
+      trigger: { kind: 'date', date },
+    });
+  }
+
+  for (const e of expected) {
+    const date = onDay(e.dueOn, 10, 0);
+    if (date <= now) continue;
+    plan.push({
+      id: `expected-${e.id}`,
+      channel: 'money-in',
+      title: `${egp(e.amount)} from ${e.name} is due today`,
+      body: 'Got it? Tap to record it and split it.',
+      subtitle: 'Money coming in',
+      url: '/expected',
+      trigger: { kind: 'date', date },
+    });
+  }
+  return plan;
+}

@@ -1,0 +1,124 @@
+import * as Notifications from 'expo-notifications';
+import type { SQLiteDatabase } from 'expo-sqlite';
+import Storage from 'expo-sqlite/kv-store';
+import { Platform } from 'react-native';
+import type { AccountKey } from '../core/budget';
+import { planNotifications, type ReminderChannel } from '../core/notify';
+import { getExpected, getPlan, getSchedules, getSubscriptions } from './repo';
+
+// The app's warm accent: tints the small icon and the app name in each notification.
+const ACCENT = '#E8825A';
+const OFF = 'notifications-off';
+
+const channels: Record<ReminderChannel, { name: string; description: string }> = {
+  reminders: {
+    name: 'Your money days',
+    description: 'Salary day, sending to family, moving to savings and month end.',
+  },
+  renewals: { name: 'Subscription renewals', description: 'The day before a subscription renews or a trial ends.' },
+  'money-in': { name: 'Money coming in', description: 'When an expected payment is due.' },
+};
+
+/** Banners show while the app is open too. */
+export function configureNotifications() {
+  if (Platform.OS === 'web') return;
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldPlaySound: true,
+      shouldSetBadge: false,
+      shouldShowBanner: true,
+      shouldShowList: true,
+    }),
+  });
+}
+
+async function createChannels() {
+  for (const [id, c] of Object.entries(channels)) {
+    await Notifications.setNotificationChannelAsync(id, {
+      name: c.name,
+      description: c.description,
+      importance: Notifications.AndroidImportance.HIGH,
+      vibrationPattern: [0, 180, 120, 180],
+      lightColor: ACCENT,
+      enableLights: true,
+      showBadge: true,
+    });
+  }
+}
+
+export type NotificationState = 'on' | 'off' | 'blocked' | 'unsupported';
+
+/** On: allowed by Android and not turned off in the app. Blocked: Android said no. */
+export async function notificationState(): Promise<NotificationState> {
+  if (Platform.OS === 'web') return 'unsupported';
+  const { status } = await Notifications.getPermissionsAsync();
+  if (status !== 'granted') return status === 'denied' ? 'blocked' : 'off';
+  return (await Storage.getItem(OFF)) === '1' ? 'off' : 'on';
+}
+
+/** Asks Android (the prompt only appears once a channel exists), then schedules everything. */
+export async function turnOnNotifications(db: SQLiteDatabase, names: Record<AccountKey, string>) {
+  await createChannels();
+  const { status } = await Notifications.requestPermissionsAsync();
+  if (status !== 'granted') return notificationState();
+  await Storage.removeItem(OFF);
+  await rescheduleNotifications(db, names);
+  return 'on' as const;
+}
+
+export async function turnOffNotifications() {
+  await Storage.setItem(OFF, '1');
+  await Notifications.cancelAllScheduledNotificationsAsync();
+}
+
+/** Replaces every scheduled notification with what the data says now. Safe to call often. */
+export async function rescheduleNotifications(db: SQLiteDatabase, names: Record<AccountKey, string>) {
+  if ((await notificationState()) !== 'on') return;
+  await createChannels();
+  const [schedules, plan, subscriptions, expected] = await Promise.all([
+    getSchedules(db),
+    getPlan(db),
+    getSubscriptions(db),
+    getExpected(db),
+  ]);
+  const planned = planNotifications({
+    now: new Date(),
+    schedules,
+    amounts: plan.amounts,
+    names,
+    subscriptions,
+    expected,
+  });
+  await Notifications.cancelAllScheduledNotificationsAsync();
+  for (const n of planned) {
+    await Notifications.scheduleNotificationAsync({
+      identifier: n.id,
+      content: { title: n.title, body: n.body, subtitle: n.subtitle, color: ACCENT, data: { url: n.url } },
+      trigger:
+        n.trigger.kind === 'monthly'
+          ? {
+              type: Notifications.SchedulableTriggerInputTypes.MONTHLY,
+              day: n.trigger.day,
+              hour: n.trigger.hour,
+              minute: n.trigger.minute,
+              channelId: n.channel,
+            }
+          : { type: Notifications.SchedulableTriggerInputTypes.DATE, date: n.trigger.date, channelId: n.channel },
+    });
+  }
+}
+
+/** Shows one right away, so you can see how they look. */
+export async function sendTestNotification(names: Record<AccountKey, string>) {
+  await createChannels();
+  await Notifications.scheduleNotificationAsync({
+    content: {
+      title: `Move 2,000 EGP to ${names.savings}`,
+      body: 'This is how My Pocket reminds you. Tap to open the app.',
+      subtitle: 'Test',
+      color: ACCENT,
+      data: { url: '/' },
+    },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 2, channelId: 'reminders' },
+  });
+}

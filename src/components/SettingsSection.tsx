@@ -37,6 +37,8 @@ import { palette, useAccounts } from '../db/accounts';
 import { Appear, exit, reflow } from './motion';
 import { useKeyboardScroll } from './useKeyboardScroll';
 import { KeyboardSpacer } from './KeyboardSpacer';
+import { NotificationsCard } from './NotificationsCard';
+import { rescheduleNotifications } from '../db/notifications';
 
 const sourceKinds: { kind: Source['kind']; label: string }[] = [
   { kind: 'main', label: 'Main' },
@@ -401,6 +403,7 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
         )}
 
         {/* Dates */}
+        {section === 'reminders' && <NotificationsCard />}
         {section === 'reminders' && (
           <Section title="Your reminders" hint="Tap one to choose its day and time.">
             <Card>
@@ -441,6 +444,7 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
               setSchedules(next);
               setPicking(null);
               await saveSchedules(db, next);
+              rescheduleNotifications(db, accountNames);
             }}
           />
         )}

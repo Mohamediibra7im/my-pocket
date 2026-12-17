@@ -3,8 +3,10 @@ import { EmptyState } from '../components/EmptyState';
 import { useSQLiteContext } from 'expo-sqlite';
 import { ArrowDownLeft, ArrowUpRight, ChartColumn, FileDown } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { reportHtml } from '../core/reportPdf';
+import { ServiceIcon } from '../components/ServiceIcon';
+import { matchService } from '../core/services';
 import { savePdf } from '../db/savePdf';
 import { FieldError } from '../components/FieldError';
 import { Appear } from '../components/motion';
@@ -128,7 +130,10 @@ export default function ReportScreen() {
               <View style={[styles.total, { backgroundColor: theme.card, borderColor: theme.line }]}>
                 <ArrowUpRight color={theme.text} size={18} />
                 <Text style={[styles.totalLabel, { color: theme.muted }]}>Spent</Text>
-                <Text style={[styles.totalValue, { color: theme.text }]}>{formatEgp(data.now.spent)}</Text>
+                <Text style={[styles.totalValue, { color: theme.text }]}>
+                  {formatEgp(data.now.spent)}
+                  <Text style={[styles.unit, { color: theme.muted }]}> EGP</Text>
+                </Text>
                 {diff !== null && (
                   <Text style={[styles.change, { color: diff > 0 ? theme.warning : theme.success }]}>
                     {diff > 0 ? `${diff}% more` : diff < 0 ? `${-diff}% less` : 'Same'} than before
@@ -138,7 +143,10 @@ export default function ReportScreen() {
               <View style={[styles.total, { backgroundColor: theme.card, borderColor: theme.line }]}>
                 <ArrowDownLeft color={theme.success} size={18} />
                 <Text style={[styles.totalLabel, { color: theme.muted }]}>Came in</Text>
-                <Text style={[styles.totalValue, { color: theme.success }]}>{formatEgp(data.now.income)}</Text>
+                <Text style={[styles.totalValue, { color: theme.success }]}>
+                  {formatEgp(data.now.income)}
+                  <Text style={[styles.unit, { color: theme.muted }]}> EGP</Text>
+                </Text>
               </View>
             </Appear>
 
@@ -157,7 +165,7 @@ export default function ReportScreen() {
                         <Text style={[styles.share, { color: theme.muted }]}>
                           {Math.round((a.spent / Math.max(1, data.now.spent)) * 100)}%
                         </Text>
-                        <Text style={[styles.amount, { color: theme.text }]}>{formatEgp(a.spent)}</Text>
+                        <Text style={[styles.amount, { color: theme.text }]}>{formatEgp(a.spent)} EGP</Text>
                       </View>
                       <ProgressBar progress={a.spent / maxAccount} color={colors[a.key]} track={theme.line} />
                     </Appear>
@@ -171,11 +179,9 @@ export default function ReportScreen() {
                 <Card>
                   {data.now.topPlaces.map((p, i) => (
                     <Appear key={p.name} index={i + 1} style={styles.placeRow}>
-                      <View style={[styles.icon, { backgroundColor: theme.raised }]}>
-                        <Text style={[styles.initial, { color: theme.text }]}>{p.name.charAt(0).toUpperCase()}</Text>
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={[styles.accountName, { color: theme.text }]} numberOfLines={1}>
+                      <ServiceIcon iconKey={matchService(p.name)} name={p.name} size={38} />
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text style={[styles.placeName, { color: theme.text }]} numberOfLines={1}>
                           {p.name}
                         </Text>
                         <Text style={[styles.share, { color: theme.muted }]}>
@@ -200,7 +206,13 @@ export default function ReportScreen() {
             >
               <FileDown color={theme.background} size={18} />
               <Text style={[styles.pdfText, { color: theme.background }]}>
-                {making ? 'Making your PDF…' : pdfDone ? 'Saved · download again' : 'Download PDF'}
+                {making
+                  ? 'Making your PDF…'
+                  : Platform.OS !== 'web'
+                    ? 'Open PDF'
+                    : pdfDone
+                      ? 'Saved · download again'
+                      : 'Download PDF'}
               </Text>
             </Pressable>
             <FieldError message={pdfError} />
@@ -247,7 +259,7 @@ const styles = StyleSheet.create({
   accountName: { flex: 1, fontFamily: fonts.medium, fontSize: 15 },
   share: { fontFamily: fonts.regular, fontSize: 12.5 },
   amount: { fontFamily: fonts.bold, fontSize: 15 },
-  placeRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 58 },
-  initial: { fontFamily: fonts.bold, fontSize: 15 },
-  icon: { width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  placeRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
+  placeName: { fontFamily: fonts.medium, fontSize: 15 },
+  unit: { fontFamily: fonts.medium, fontSize: 13 },
 });

@@ -1,24 +1,38 @@
-import { Directory, File } from 'expo-file-system';
+import { File, Paths } from 'expo-file-system';
+import { getContentUriAsync } from 'expo-file-system/legacy';
+import * as IntentLauncher from 'expo-intent-launcher';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
 
+const FLAG_GRANT_READ_URI_PERMISSION = 1;
+
 /**
- * Saves the report HTML as a PDF file. Android: into a folder you pick (Downloads, say).
- * iOS: the share sheet ("Save to Files"). Returns false if you backed out of the folder picker.
+ * Makes the report PDF and opens it right away in the phone's PDF viewer, which has its own
+ * save and share. With no viewer installed, the share sheet opens instead.
  */
 export async function savePdf(html: string, name: string): Promise<boolean> {
-  const { uri } = await Print.printToFileAsync({ html, width: 595, height: 842 });
   if (Platform.OS === 'android') {
-    let folder: Directory;
+    // The PDF comes back as data: the printer's own file isn't always readable by the app.
+    const { base64 } = await Print.printToFileAsync({ html, width: 595, height: 842, base64: true });
+    if (!base64) throw new Error('No PDF data');
+    const file = new File(Paths.cache, name);
+    if (file.exists) file.delete();
+    file.create();
+    await file.write(base64, { encoding: 'base64' });
+    const contentUri = await getContentUriAsync(file.uri);
     try {
-      folder = await Directory.pickDirectoryAsync();
+      await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
+        data: contentUri,
+        type: 'application/pdf',
+        flags: FLAG_GRANT_READ_URI_PERMISSION,
+      });
     } catch {
-      return false; // picker closed
+      await Sharing.shareAsync(file.uri, { mimeType: 'application/pdf', dialogTitle: 'Your monthly report' });
     }
-    folder.createFile(name, 'application/pdf').write(await new File(uri).bytes());
     return true;
   }
+  const { uri } = await Print.printToFileAsync({ html, width: 595, height: 842 });
   await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf' });
   return true;
 }

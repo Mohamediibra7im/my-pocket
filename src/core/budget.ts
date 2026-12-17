@@ -70,6 +70,23 @@ export function weeklyAllowance(input: {
 }
 
 /** At the end of the cycle, leftovers in these accounts move to savings. Growth keeps its money. */
-export function leftoverToSweep(balances: Pick<Record<AccountKey, number>, 'daily' | 'personal' | 'buffer' | 'growth'>): number {
+export function leftoverToSweep(
+  balances: Pick<Record<AccountKey, number>, 'daily' | 'personal' | 'buffer' | 'growth'>,
+): number {
   return [balances.daily, balances.personal, balances.buffer].reduce((sum, b) => sum + Math.max(0, b), 0);
+}
+
+/**
+ * Resizes a split to a new base salary, keeping each account's share.
+ * Amounts are whole pounds; rounding leftovers go to the biggest account so the total is exact.
+ */
+export function scaleSplit(amounts: Record<AccountKey, number>, newBase: number): Record<AccountKey, number> {
+  const oldBase = Object.values(amounts).reduce((a, b) => a + b, 0);
+  const keys = Object.keys(amounts) as AccountKey[];
+  const scaled = Object.fromEntries(
+    keys.map((k) => [k, oldBase ? Math.round((amounts[k] * newBase) / oldBase / 100) * 100 : 0]),
+  ) as Record<AccountKey, number>;
+  const biggest = keys.reduce((a, b) => (scaled[b] > scaled[a] ? b : a));
+  scaled[biggest] += newBase - keys.reduce((sum, k) => sum + scaled[k], 0);
+  return scaled;
 }

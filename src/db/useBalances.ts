@@ -49,7 +49,7 @@ export function useBalances() {
       const { week, weeks, daysLeftInWeek } = cycleWeeks({
         start: todayIso(new Date(cycleStart)),
         today: todayIso(),
-        salaryDay: schedules.salary,
+        salaryDay: schedules.salary.day,
       });
       weekly = {
         // Subscription payments come out of the pot, not the weekly money.

@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { defaultPlan, type AccountKey } from '../core/budget';
 
-const LATEST = 3;
+const LATEST = 4;
 
 export type ScheduleKey = 'salary' | 'family' | 'savings' | 'buffer' | 'sweep';
 
@@ -117,6 +117,12 @@ export async function initializeDatabase(db: SQLiteDatabase) {
           subscription_id INTEGER REFERENCES subscriptions(id)
         );
       `);
+    }
+    if (version.user_version < 4) {
+      // Each reminder also has a time of day, in minutes since midnight (default 9:00 AM).
+      await db.execAsync(
+        'ALTER TABLE schedules ADD COLUMN minute INTEGER NOT NULL DEFAULT 540 CHECK (minute BETWEEN 0 AND 1439)',
+      );
     }
     await db.execAsync(`PRAGMA user_version = ${LATEST}`);
   });

@@ -164,15 +164,23 @@ export async function savePlan(db: SQLiteDatabase, plan: Plan) {
   });
 }
 
-export async function getSchedules(db: SQLiteDatabase): Promise<Record<ScheduleKey, number>> {
-  const rows = await db.getAllAsync<{ key: ScheduleKey; day: number }>('SELECT key, day FROM schedules');
-  return Object.fromEntries(rows.map((r) => [r.key, r.day])) as Record<ScheduleKey, number>;
+/** A reminder: day of the month and time of day (minutes since midnight). */
+export type Schedule = { day: number; minute: number };
+
+export async function getSchedules(db: SQLiteDatabase): Promise<Record<ScheduleKey, Schedule>> {
+  const rows = await db.getAllAsync<{ key: ScheduleKey; day: number; minute: number }>(
+    'SELECT key, day, minute FROM schedules',
+  );
+  return Object.fromEntries(rows.map((r) => [r.key, { day: r.day, minute: r.minute }])) as Record<
+    ScheduleKey,
+    Schedule
+  >;
 }
 
-export async function saveSchedules(db: SQLiteDatabase, days: Record<ScheduleKey, number>) {
+export async function saveSchedules(db: SQLiteDatabase, schedules: Record<ScheduleKey, Schedule>) {
   await db.withTransactionAsync(async () => {
-    for (const [key, day] of Object.entries(days)) {
-      await db.runAsync('UPDATE schedules SET day = ? WHERE key = ?', day, key);
+    for (const [key, { day, minute }] of Object.entries(schedules)) {
+      await db.runAsync('UPDATE schedules SET day = ?, minute = ? WHERE key = ?', day, minute, key);
     }
   });
 }

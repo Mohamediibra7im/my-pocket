@@ -1,0 +1,99 @@
+// Shared layout pieces so every page lines up the same way.
+import { Children, Fragment, type ReactNode } from 'react';
+import { StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { fonts, useTheme } from '../theme';
+
+export const PAGE_PADDING = 20;
+/** Fixed widths so inputs and units line up in one column across a page. */
+export const FIELD_WIDTH = 104;
+export const UNIT_WIDTH = 34;
+export const LEAD_WIDTH = 18;
+
+/**
+ * Big page title, aligned with the page content (replaces the navigator header).
+ * `flush` drops the side padding when the page around it is already padded.
+ */
+export function ScreenTitle({ title, subtitle, flush = false }: { title: string; subtitle?: string; flush?: boolean }) {
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[styles.titleWrap, { paddingTop: insets.top + 16 }, flush && { paddingHorizontal: 0 }]}>
+      <Text style={[styles.title, { color: theme.text }]} accessibilityRole="header">
+        {title}
+      </Text>
+      {subtitle && <Text style={[styles.subtitle, { color: theme.muted }]}>{subtitle}</Text>}
+    </View>
+  );
+}
+
+/** A titled group: small heading and hint above a card. */
+export function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  const theme = useTheme();
+  return (
+    <View style={styles.section}>
+      <View style={styles.sectionHead}>
+        <Text style={[styles.sectionTitle, { color: theme.text }]}>{title}</Text>
+        {hint && <Text style={[styles.hint, { color: theme.muted }]}>{hint}</Text>}
+      </View>
+      {children}
+    </View>
+  );
+}
+
+/** A rounded card whose children are separated by thin lines. */
+export function Card({ children, style }: { children: ReactNode; style?: ViewStyle }) {
+  const theme = useTheme();
+  const items = Children.toArray(children).filter(Boolean);
+  return (
+    <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.line }, style]}>
+      {items.map((child, i) => (
+        <Fragment key={i}>
+          {i > 0 && <View style={[styles.divider, { backgroundColor: theme.line }]} />}
+          {child}
+        </Fragment>
+      ))}
+    </View>
+  );
+}
+
+/** One row of a card: [lead] label ......... [field] [unit]. Field and unit have fixed widths. */
+export function FieldRow({
+  lead,
+  label,
+  field,
+  unit,
+}: {
+  lead?: ReactNode;
+  label: string;
+  field: ReactNode;
+  unit?: string;
+}) {
+  const theme = useTheme();
+  return (
+    <View style={styles.row}>
+      <View style={styles.lead}>{lead}</View>
+      <Text style={[styles.label, { color: theme.text }]} numberOfLines={1}>
+        {label}
+      </Text>
+      <View style={{ width: FIELD_WIDTH }}>{field}</View>
+      <Text style={[styles.unit, { color: theme.muted }]}>{unit ?? ''}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  titleWrap: { paddingHorizontal: PAGE_PADDING, paddingBottom: 4, gap: 2 },
+  title: { fontFamily: fonts.bold, fontSize: 28 },
+  subtitle: { fontFamily: fonts.regular, fontSize: 14 },
+  section: { gap: 8, marginTop: 18 },
+  sectionHead: { gap: 2, paddingHorizontal: 4 },
+  sectionTitle: { fontFamily: fonts.bold, fontSize: 17 },
+  hint: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 19 },
+  card: { borderWidth: 1, borderRadius: 18, paddingHorizontal: 14 },
+  divider: { height: 1 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 54 },
+  lead: { width: LEAD_WIDTH, alignItems: 'center' },
+  label: { flex: 1, fontFamily: fonts.medium, fontSize: 15 },
+  unit: { width: UNIT_WIDTH, fontFamily: fonts.medium, fontSize: 13 },
+});

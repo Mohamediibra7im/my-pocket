@@ -2,7 +2,7 @@ import { Redirect, Tabs } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { TabBar } from '../../components/TabBar';
 import { hasSeenWelcome } from '../../db/flags';
-import { fonts, useTheme } from '../../theme';
+import { useTheme } from '../../theme';
 
 export default function TabsLayout() {
   const theme = useTheme();
@@ -21,16 +21,13 @@ export default function TabsLayout() {
       screenOptions={{
         animation: 'fade',
         sceneStyle: { backgroundColor: theme.background },
-        headerShadowVisible: false,
-        headerStyle: { backgroundColor: theme.background },
-        headerTintColor: theme.text,
-        headerTitleStyle: { fontFamily: fonts.bold },
+        headerShown: false, // each page draws its own title, aligned with its content
       }}
     >
-      <Tabs.Screen name="index" options={{ headerShown: false }} />
-      <Tabs.Screen name="activity" options={{ title: 'Activity' }} />
-      <Tabs.Screen name="subscriptions" options={{ title: 'Subscriptions' }} />
-      <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
+      <Tabs.Screen name="index" />
+      <Tabs.Screen name="activity" />
+      <Tabs.Screen name="subscriptions" />
+      <Tabs.Screen name="settings" />
     </Tabs>
   );
 }

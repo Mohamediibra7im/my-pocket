@@ -7,6 +7,7 @@ import { formatEgp } from '../../core/money';
 import { getRecent, type RecentTransaction } from '../../db/repo';
 import { accountNames } from '../../db/schema';
 import { accountColors, fonts, useTheme } from '../../theme';
+import { ScreenTitle } from '../../components/ui';
 
 function dayTitle(ms: number) {
   const day = new Date(ms).toDateString();
@@ -49,6 +50,7 @@ export default function Activity() {
       keyExtractor={(t) => String(t.id)}
       contentContainerStyle={styles.page}
       stickySectionHeadersEnabled={false}
+      ListHeaderComponent={<ScreenTitle flush title="Activity" subtitle="Every pound in and out" />}
       ListEmptyComponent={
         <Text style={[styles.empty, { color: theme.muted }]}>Your salary and spending will show up here.</Text>
       }
@@ -76,11 +78,11 @@ export default function Activity() {
 
 const styles = StyleSheet.create({
   page: { paddingHorizontal: 20, paddingBottom: 32 },
-  day: { fontFamily: fonts.medium, fontSize: 13, marginTop: 20, marginBottom: 4 },
+  day: { fontFamily: fonts.medium, fontSize: 13, marginTop: 16, marginBottom: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, borderBottomWidth: 1 },
   dot: { width: 10, height: 10, borderRadius: 5 },
   title: { fontFamily: fonts.medium, fontSize: 15 },
   meta: { fontFamily: fonts.regular, fontSize: 12 },
   amount: { fontFamily: fonts.bold, fontSize: 15 },
-  empty: { fontFamily: fonts.regular, fontSize: 15, textAlign: 'center', marginTop: 80 },
+  empty: { fontFamily: fonts.regular, fontSize: 15, textAlign: 'center', marginTop: 60 },
 });

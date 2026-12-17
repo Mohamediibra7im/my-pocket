@@ -6,7 +6,9 @@ import { useCallback, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { ProgressBar } from '../../components/ProgressBar';
-import { formatEgp, parseAmount } from '../../core/money';
+import { formatEgp } from '../../core/money';
+import { checkAmount, checkName } from '../../core/validation';
+import { FieldError } from '../../components/FieldError';
 import {
   daysUntil,
   parseDate,
@@ -18,6 +20,7 @@ import {
 } from '../../core/subscriptions';
 import { addSubscription, addToPot, cancelSubscription, getPot, getSubscriptions, markPaid } from '../../db/repo';
 import { accountColors, fonts, useTheme } from '../../theme';
+import { ScreenTitle } from '../../components/ui';
 
 const potColor = accountColors.personal;
 
@@ -42,7 +45,8 @@ export default function Subscriptions() {
   const [cycle, setCycle] = useState<Cycle>('monthly');
   const [renews, setRenews] = useState('');
   const [trial, setTrial] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // Errors for empty fields show only after a first try, so the form doesn't start out red.
+  const [tried, setTried] = useState(false);
 
   const load = useCallback(async () => {
     const [s, p] = await Promise.all([getSubscriptions(db), getPot(db)]);
@@ -60,7 +64,28 @@ export default function Subscriptions() {
 
   const target = potTarget(subs);
   const status = potStatus({ target, saved: pot.saved, paid: pot.paid });
-  const potAmount = parseAmount(potInput);
+  const potCheck = checkAmount(potInput);
+  const potAmount = potCheck.ok ? potCheck.value : null;
+
+  const nameCheck = checkName(name, 'Name');
+  const priceCheck = checkAmount(price);
+  const date = parseDate(renews);
+  const dateError =
+    renews.trim() === ''
+      ? 'Next renewal date is required'
+      : date === null
+        ? 'Use a real date as DD/MM/YYYY, like 05/01/2027'
+        : daysUntil(date, todayIso()) < -31
+          ? 'That date is more than a month ago'
+          : daysUntil(date, todayIso()) > 366
+            ? 'Pick a date within the next year'
+            : null;
+  const errors = {
+    name: !nameCheck.ok && (tried || name !== '') ? nameCheck.error : null,
+    price: !priceCheck.ok ? (priceCheck.error ?? (tried ? 'Price is required' : null)) : null,
+    date: dateError && (tried || renews !== '') ? dateError : null,
+  };
+  const valid = nameCheck.ok && priceCheck.ok && dateError === null;
 
   async function savePot() {
     if (potAmount === null) return;
@@ -70,17 +95,14 @@ export default function Subscriptions() {
   }
 
   async function add() {
-    const amount = parseAmount(price);
-    const date = parseDate(renews);
-    if (!name.trim()) return setError('Give it a name');
-    if (amount === null) return setError('Enter the price');
-    if (date === null) return setError('Next renewal as DD/MM/YYYY');
-    await addSubscription(db, { name: name.trim(), price: amount, cycle, renewsOn: date, trial });
+    setTried(true);
+    if (!valid || !nameCheck.ok || !nameCheck.value || !priceCheck.ok || date === null) return;
+    await addSubscription(db, { name: nameCheck.value, price: priceCheck.value, cycle, renewsOn: date, trial });
     setName('');
     setPrice('');
     setRenews('');
     setTrial(false);
-    setError(null);
+    setTried(false);
     await load();
   }
 
@@ -105,6 +127,7 @@ export default function Subscriptions() {
 
   return (
     <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+      <ScreenTitle flush title="Subscriptions" subtitle="Save for renewals, a little at a time" />
       {/* Pot */}
       <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.line }]}>
         <Text style={[styles.label, { color: theme.muted }]}>Subscriptions pot · inside Personal</Text>
@@ -139,6 +162,7 @@ export default function Subscriptions() {
             <Text style={[styles.smallButtonText, { color: theme.background }]}>Add to pot</Text>
           </Pressable>
         </View>
+        <FieldError message={potCheck.ok ? null : potCheck.error} />
       </View>
 
       {/* List */}
@@ -199,16 +223,21 @@ export default function Subscriptions() {
           onChangeText={setName}
           placeholder="Name, e.g. Netflix"
           placeholderTextColor={theme.muted}
-          style={input}
+          style={[input, errors.name && { borderColor: theme.danger }]}
+          maxLength={60}
+          accessibilityLabel="Subscription name"
         />
+        <FieldError message={errors.name} />
         <TextInput
           value={price}
           onChangeText={setPrice}
-          placeholder="Price"
+          placeholder="Price in EGP"
           placeholderTextColor={theme.muted}
           keyboardType="decimal-pad"
-          style={input}
+          style={[input, errors.price && { borderColor: theme.danger }]}
+          accessibilityLabel="Price"
         />
+        <FieldError message={errors.price} />
         <View style={styles.inline}>
           <Pressable onPress={() => setCycle('monthly')} style={chip(cycle === 'monthly')}>
             <Text style={chipText(cycle === 'monthly')}>Monthly</Text>
@@ -223,8 +252,11 @@ export default function Subscriptions() {
           placeholder="Next renewal, DD/MM/YYYY"
           placeholderTextColor={theme.muted}
           keyboardType="numbers-and-punctuation"
-          style={input}
+          style={[input, errors.date && { borderColor: theme.danger }]}
+          maxLength={10}
+          accessibilityLabel="Next renewal date"
         />
+        <FieldError message={errors.date} />
         <Pressable
           onPress={() => setTrial(!trial)}
           accessibilityRole="checkbox"
@@ -233,9 +265,14 @@ export default function Subscriptions() {
         >
           <Text style={chipText(trial)}>Free trial</Text>
         </Pressable>
-        {error && <Text style={styles.error}>{error}</Text>}
-        <Pressable onPress={add} style={[styles.outlineButton, { borderColor: theme.text, alignItems: 'center' }]}>
-          <Text style={[styles.smallButtonText, { color: theme.text }]}>Add</Text>
+        <Pressable
+          onPress={add}
+          style={[
+            styles.outlineButton,
+            { borderColor: theme.text, alignItems: 'center', opacity: tried && !valid ? 0.4 : 1 },
+          ]}
+        >
+          <Text style={[styles.smallButtonText, { color: theme.text }]}>Add subscription</Text>
         </Pressable>
       </View>
     </ScrollView>
@@ -243,7 +280,7 @@ export default function Subscriptions() {
 }
 
 const styles = StyleSheet.create({
-  page: { padding: 20, paddingBottom: 40, gap: 10 },
+  page: { paddingHorizontal: 20, paddingBottom: 40, gap: 10 },
   card: { borderWidth: 1, borderRadius: 20, padding: 16, gap: 10 },
   label: { fontFamily: fonts.medium, fontSize: 13 },
   big: { fontFamily: fonts.bold, fontSize: 32 },
@@ -274,5 +311,4 @@ const styles = StyleSheet.create({
   addBox: { borderWidth: 1, borderStyle: 'dashed', borderRadius: 16, padding: 14, gap: 10 },
   chip: { borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
   chipText: { fontFamily: fonts.medium, fontSize: 13 },
-  error: { fontFamily: fonts.medium, fontSize: 13, color: '#E5735C' },
 });

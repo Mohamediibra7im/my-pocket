@@ -1,4 +1,4 @@
-import { defaultPlan, leftoverToSweep, splitExtra, splitSalary, weeklyAllowance } from './budget';
+import { defaultPlan, leftoverToSweep, scaleSplit, splitExtra, splitSalary, weeklyAllowance } from './budget';
 
 const EGP = 100; // piasters
 
@@ -62,9 +62,9 @@ describe('splitExtra', () => {
 
 describe('weeklyAllowance', () => {
   test('personal money minus subscriptions, spread over the weeks', () => {
-    expect(
-      weeklyAllowance({ personal: 2_000 * EGP, subscriptionsTarget: 0, weeks: 4, week: 0, spent: 0 }),
-    ).toBe(500 * EGP);
+    expect(weeklyAllowance({ personal: 2_000 * EGP, subscriptionsTarget: 0, weeks: 4, week: 0, spent: 0 })).toBe(
+      500 * EGP,
+    );
   });
 
   test('what is not spent in a week rolls into the next', () => {
@@ -88,12 +88,36 @@ describe('weeklyAllowance', () => {
 
 describe('leftoverToSweep', () => {
   test('what is left in daily, personal and buffer goes to savings; growth keeps its money', () => {
-    expect(
-      leftoverToSweep({ daily: 650 * EGP, personal: 400 * EGP, buffer: 1_000 * EGP, growth: 2_850 * EGP }),
-    ).toBe(2_050 * EGP);
+    expect(leftoverToSweep({ daily: 650 * EGP, personal: 400 * EGP, buffer: 1_000 * EGP, growth: 2_850 * EGP })).toBe(
+      2_050 * EGP,
+    );
   });
 
   test('an overspent account does not reduce the sweep', () => {
     expect(leftoverToSweep({ daily: -100 * EGP, personal: 400 * EGP, buffer: 0, growth: 0 })).toBe(400 * EGP);
+  });
+});
+
+describe('scaleSplit', () => {
+  test('keeps each account’s share of the salary, in whole pounds', () => {
+    const scaled = scaleSplit(defaultPlan.amounts, 15_000 * EGP);
+    expect(Object.values(scaled).reduce((a, b) => a + b, 0)).toBe(15_000 * EGP);
+    // Rounded parts add to 15,001, so the extra pound comes off the biggest account.
+    expect(scaled.family).toBe(6_922 * EGP);
+    expect(scaled.buffer).toBe(1_154 * EGP);
+    expect(scaled.growth).toBe(0);
+    for (const v of Object.values(scaled)) expect(v % EGP).toBe(0);
+  });
+
+  test('scales down too', () => {
+    const scaled = scaleSplit(defaultPlan.amounts, 6_500 * EGP);
+    expect(scaled).toEqual({
+      family: 300_000,
+      daily: 100_000,
+      personal: 100_000,
+      growth: 0,
+      savings: 100_000,
+      buffer: 50_000,
+    });
   });
 });

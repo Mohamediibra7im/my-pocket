@@ -8,8 +8,11 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { initializeDatabase } from '../db/schema';
 import { useTheme } from '../theme';
 
-/** A thin scrollbar in the app's colours for the browser preview (phones draw their own). */
-function useWebScrollbar(thumb: string) {
+/**
+ * Browser-preview polish (phones draw their own): a thin scrollbar in the app's colours,
+ * and no default yellow/blue focus outline on fields; a focused field gets a soft border instead.
+ */
+function useWebStyles(thumb: string, focus: string) {
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const style = document.createElement('style');
@@ -18,16 +21,19 @@ function useWebScrollbar(thumb: string) {
       ::-webkit-scrollbar { width: 6px; height: 6px; }
       ::-webkit-scrollbar-track { background: transparent; }
       ::-webkit-scrollbar-thumb { background: ${thumb}; border-radius: 3px; }
+      input, textarea { outline: none !important; caret-color: ${focus}; }
+      input:focus-visible, textarea:focus-visible { border-color: ${focus} !important; }
+      [role="button"]:focus-visible, [role="tab"]:focus-visible { outline: 2px solid ${focus}; outline-offset: 2px; }
     `;
     document.head.appendChild(style);
     return () => style.remove();
-  }, [thumb]);
+  }, [thumb, focus]);
 }
 
 export default function RootLayout() {
   const [loaded] = useFonts({ Lexend_400Regular, Lexend_500Medium, Lexend_700Bold });
   const theme = useTheme();
-  useWebScrollbar(theme.line);
+  useWebStyles(theme.line, theme.muted);
   if (!loaded) return null;
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>

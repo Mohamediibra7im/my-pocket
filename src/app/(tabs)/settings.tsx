@@ -1,10 +1,26 @@
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
+import {
+  CalendarDays,
+  Check,
+  ChevronRight,
+  CreditCard,
+  Plus,
+  Smartphone,
+  Trash2,
+  Wallet,
+  X,
+} from 'lucide-react-native';
+import { DayTimePicker } from '../../components/DayTimePicker';
+import { formatTime, ordinal } from '../../core/reminders';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import type { AccountKey, ExtraKey, Plan } from '../../core/budget';
+import Animated, { FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
+import { Card, FieldRow, PAGE_PADDING, ScreenTitle, Section } from '../../components/ui';
+import { baseSalary, scaleSplit, type AccountKey, type ExtraKey, type Plan } from '../../core/budget';
 import { formatEgp, parseAmount } from '../../core/money';
-import { checkIdentifier, checkPercents } from '../../core/validation';
+import { checkAmount, checkIdentifier, checkName, checkPercents } from '../../core/validation';
+import { FieldError } from '../../components/FieldError';
 import {
   addSource,
   getPlan,
@@ -13,6 +29,7 @@ import {
   removeSource,
   savePlan,
   saveSchedules,
+  type Schedule,
   type Source,
 } from '../../db/repo';
 import { accountNames, scheduleNames, type ScheduleKey } from '../../db/schema';
@@ -36,20 +53,25 @@ export default function Settings() {
   const [sources, setSources] = useState<Source[]>([]);
   const [amounts, setAmounts] = useState<Record<AccountKey, string> | null>(null);
   const [percents, setPercents] = useState<Record<ExtraKey, string> | null>(null);
-  const [days, setDays] = useState<Record<ScheduleKey, string> | null>(null);
+  const [schedules, setSchedules] = useState<Record<ScheduleKey, Schedule> | null>(null);
+  const [picking, setPicking] = useState<ScheduleKey | null>(null);
   const [saved, setSaved] = useState(false);
+  const [baseText, setBaseText] = useState('');
+  const [adding, setAdding] = useState(false);
 
   const [newName, setNewName] = useState('');
   const [newIdentifier, setNewIdentifier] = useState('');
   const [newKind, setNewKind] = useState<Source['kind']>('main');
-  const [sourceError, setSourceError] = useState<string | null>(null);
+  // Errors for empty fields show only after a first try at adding.
+  const [triedSource, setTriedSource] = useState(false);
 
   const load = useCallback(async () => {
     const [s, plan, sched] = await Promise.all([getSources(db), getPlan(db), getSchedules(db)]);
     setSources(s);
     setAmounts(Object.fromEntries(Object.entries(plan.amounts).map(([k, v]) => [k, poundsText(v)])) as never);
+    setBaseText(poundsText(baseSalary(plan)));
     setPercents(Object.fromEntries(extraKeys.map((k) => [k, String(plan.extraPercents[k] ?? 0)])) as never);
-    setDays(Object.fromEntries(Object.entries(sched).map(([k, v]) => [k, String(v)])) as never);
+    setSchedules(sched);
   }, [db]);
 
   useFocusEffect(
@@ -58,7 +80,7 @@ export default function Settings() {
     }, [load]),
   );
 
-  if (!amounts || !percents || !days) return null;
+  if (!amounts || !percents || !schedules) return null;
 
   // Validate the editable plan on every render; Save stays disabled until it's valid.
   const parsedAmounts = Object.fromEntries(Object.entries(amounts).map(([k, v]) => [k, toPiasters(v)]));
@@ -68,22 +90,42 @@ export default function Settings() {
     number
   >;
   const percentError = checkPercents(parsedPercents);
-  const parsedDays = Object.fromEntries(Object.entries(days).map(([k, v]) => [k, Number(v)])) as Record<
-    ScheduleKey,
-    number
-  >;
-  const daysValid = Object.values(parsedDays).every((d) => Number.isInteger(d) && d >= 1 && d <= 31);
-  const canSave = amountsValid && !percentError && daysValid;
-  const base = amountsValid ? Object.values(parsedAmounts).reduce((a, b) => a! + b!, 0)! : null;
+  const assigned = amountsValid ? Object.values(parsedAmounts).reduce((a, b) => a! + b!, 0)! : null;
+  const baseCheck = checkAmount(baseText);
+  const base = baseCheck.ok ? baseCheck.value : null;
+  // The split must add up to the base salary exactly.
+  const unassigned = base !== null && assigned !== null ? base - assigned : null;
+  const canSave = amountsValid && base !== null && unassigned === 0 && !percentError;
+
+  const nameCheck = checkName(newName, 'Name', { max: 30 });
+  const idCheck = checkIdentifier(newIdentifier);
+  const duplicate = idCheck.ok && sources.some((s) => s.identifier === idCheck.value);
+  const sourceErrors = {
+    name: !nameCheck.ok && (triedSource || newName !== '') ? nameCheck.error : null,
+    identifier: duplicate
+      ? 'This number is already added'
+      : !idCheck.ok && (triedSource || newIdentifier.replace(/\D/g, '').length >= 4)
+        ? idCheck.error
+        : null,
+  };
+  const amountsError = !amountsValid
+    ? 'Amounts are numbers like 2000 or 1500.50'
+    : !baseCheck.ok
+      ? (baseCheck.error ?? 'Enter your base salary')
+      : null;
+
+  function setSplit(next: Record<AccountKey, number>) {
+    setAmounts(Object.fromEntries(Object.entries(next).map(([k, v]) => [k, poundsText(v)])) as never);
+  }
 
   async function add() {
-    const id = checkIdentifier(newIdentifier);
-    if (!newName.trim()) return setSourceError('Give it a name, like "QNB card"');
-    if (!id.ok) return setSourceError(id.error);
-    await addSource(db, { name: newName.trim(), identifier: id.value, kind: newKind });
+    setTriedSource(true);
+    if (!nameCheck.ok || !nameCheck.value || !idCheck.ok || duplicate) return;
+    await addSource(db, { name: nameCheck.value, identifier: idCheck.value, kind: newKind });
     setNewName('');
     setNewIdentifier('');
-    setSourceError(null);
+    setTriedSource(false);
+    setAdding(false);
     setSources(await getSources(db));
   }
 
@@ -93,154 +135,336 @@ export default function Settings() {
   }
 
   async function save() {
-    if (!canSave) return;
+    if (!canSave || !schedules) return;
     await savePlan(db, { amounts: parsedAmounts as Plan['amounts'], extraPercents: parsedPercents });
-    await saveSchedules(db, parsedDays);
+    await saveSchedules(db, schedules);
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
   }
 
-  const input = [styles.input, { color: theme.text, backgroundColor: theme.card, borderColor: theme.line }];
+  const input = [styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.line }];
+  const numberField = (bad: boolean) => [input, styles.numberInput, bad && styles.invalid];
 
   return (
     <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
-      {/* Sources */}
-      <Text style={[styles.section, { color: theme.text }]}>Where your money is</Text>
-      <Text style={[styles.hint, { color: theme.muted }]}>My Pocket finds these in your bank and wallet messages.</Text>
-      {sources.map((s) => (
-        <View key={s.id} style={[styles.sourceRow, { backgroundColor: theme.card, borderColor: theme.line }]}>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.rowTitle, { color: theme.text }]}>{s.name}</Text>
-            <Text style={[styles.hint, { color: theme.muted }]}>
-              {s.identifier.length === 4 ? `•••• ${s.identifier}` : s.identifier} · {s.kind}
-            </Text>
-          </View>
-          <Pressable onPress={() => remove(s.id)} accessibilityLabel={`Remove ${s.name}`} hitSlop={12}>
-            <Text style={[styles.remove, { color: theme.muted }]}>Remove</Text>
-          </Pressable>
-        </View>
-      ))}
-      <View style={[styles.addBox, { borderColor: theme.line }]}>
-        <TextInput
-          value={newName}
-          onChangeText={setNewName}
-          placeholder="Name, e.g. QNB card"
-          placeholderTextColor={theme.muted}
-          style={input}
-        />
-        <TextInput
-          value={newIdentifier}
-          onChangeText={setNewIdentifier}
-          placeholder="Last 4 digits or wallet number"
-          placeholderTextColor={theme.muted}
-          keyboardType="number-pad"
-          style={input}
-        />
-        <View style={styles.chips}>
-          {sourceKinds.map(({ kind, label }) => {
-            const selected = kind === newKind;
-            return (
-              <Pressable
-                key={kind}
-                onPress={() => setNewKind(kind)}
-                accessibilityRole="radio"
-                accessibilityState={{ selected }}
-                style={[
-                  styles.chip,
-                  { borderColor: selected ? theme.text : theme.line },
-                  selected && { backgroundColor: theme.text },
-                ]}
+      <ScreenTitle title="Settings" subtitle="Your accounts, split and reminders" />
+      <View style={styles.body}>
+        {/* Sources */}
+        <Section title="Where your money is" hint="My Pocket finds these in your bank and wallet messages.">
+          <Card>
+            {sources.map((s) => (
+              <Animated.View
+                key={s.id}
+                entering={FadeInDown.springify()}
+                exiting={FadeOut.duration(200)}
+                layout={LinearTransition.springify()}
+                style={styles.sourceRow}
               >
-                <Text style={[styles.chipText, { color: selected ? theme.background : theme.text }]}>{label}</Text>
+                <View style={[styles.sourceIcon, { backgroundColor: theme.raised }]}>
+                  {s.identifier.length === 4 ? (
+                    <CreditCard color={theme.muted} size={18} />
+                  ) : (
+                    <Smartphone color={theme.muted} size={18} />
+                  )}
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.rowTitle, { color: theme.text }]}>{s.name}</Text>
+                  <Text style={[styles.hint, { color: theme.muted }]}>
+                    {s.identifier.length === 4 ? `•••• ${s.identifier}` : s.identifier} · {s.kind}
+                  </Text>
+                </View>
+                <Pressable
+                  onPress={() => remove(s.id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove ${s.name}`}
+                  hitSlop={10}
+                  style={({ pressed }) => [
+                    styles.iconButton,
+                    { backgroundColor: theme.raised, opacity: pressed ? 0.6 : 1 },
+                  ]}
+                >
+                  <Trash2 color={theme.muted} size={16} />
+                </Pressable>
+              </Animated.View>
+            ))}
+            {adding ? (
+              <View style={styles.form}>
+                <View style={styles.formHead}>
+                  <Text style={[styles.formTitle, { color: theme.text }]}>New card or wallet</Text>
+                  <Pressable
+                    onPress={() => {
+                      setAdding(false);
+                      setTriedSource(false);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Cancel adding"
+                    hitSlop={10}
+                  >
+                    <X color={theme.muted} size={18} />
+                  </Pressable>
+                </View>
+                <TextInput
+                  value={newName}
+                  onChangeText={setNewName}
+                  placeholder="Name, e.g. QNB card"
+                  placeholderTextColor={theme.muted}
+                  style={[input, sourceErrors.name && styles.invalid]}
+                  maxLength={40}
+                  accessibilityLabel="Source name"
+                />
+                <FieldError message={sourceErrors.name} />
+                <TextInput
+                  value={newIdentifier}
+                  onChangeText={setNewIdentifier}
+                  placeholder="Last 4 digits or wallet number"
+                  placeholderTextColor={theme.muted}
+                  keyboardType="phone-pad"
+                  style={[input, sourceErrors.identifier && styles.invalid]}
+                  maxLength={16}
+                  accessibilityLabel="Last 4 digits or wallet number"
+                />
+                <FieldError message={sourceErrors.identifier} />
+                <View style={styles.chips}>
+                  {sourceKinds.map(({ kind, label }) => {
+                    const selected = kind === newKind;
+                    return (
+                      <Pressable
+                        key={kind}
+                        onPress={() => setNewKind(kind)}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected }}
+                        style={[
+                          styles.chip,
+                          { borderColor: selected ? theme.text : theme.line },
+                          selected && { backgroundColor: theme.text },
+                        ]}
+                      >
+                        <Text style={[styles.chipText, { color: selected ? theme.background : theme.text }]}>
+                          {label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <Pressable
+                  onPress={add}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [
+                    styles.secondaryButton,
+                    { borderColor: theme.text, opacity: pressed ? 0.7 : 1 },
+                  ]}
+                >
+                  <Plus color={theme.text} size={16} strokeWidth={2.4} />
+                  <Text style={[styles.secondaryText, { color: theme.text }]}>Add</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <Pressable
+                onPress={() => setAdding(true)}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.addRow, { opacity: pressed ? 0.6 : 1 }]}
+              >
+                <View style={[styles.sourceIcon, { backgroundColor: theme.raised }]}>
+                  <Plus color={theme.text} size={18} strokeWidth={2.2} />
+                </View>
+                <Text style={[styles.rowTitle, { color: theme.text }]}>Add a card or wallet</Text>
               </Pressable>
-            );
-          })}
-        </View>
-        {sourceError && <Text style={styles.error}>{sourceError}</Text>}
-        <Pressable onPress={add} style={[styles.secondaryButton, { borderColor: theme.text }]}>
-          <Text style={[styles.secondaryText, { color: theme.text }]}>Add</Text>
+            )}
+          </Card>
+        </Section>
+
+        {/* Split */}
+        <Section
+          title="Monthly split"
+          hint="Your salary can change: edit it here. Changes apply from your next salary."
+        >
+          <Card>
+            <FieldRow
+              lead={<Wallet color={theme.text} size={16} />}
+              label="Base salary"
+              unit="EGP"
+              field={
+                <TextInput
+                  value={baseText}
+                  onChangeText={setBaseText}
+                  keyboardType="decimal-pad"
+                  style={[numberField(!baseCheck.ok && baseCheck.error !== null), styles.baseInput]}
+                  maxLength={9}
+                  accessibilityLabel="Base salary"
+                />
+              }
+            />
+            {(Object.keys(amounts) as AccountKey[]).map((key) => (
+              <FieldRow
+                key={key}
+                lead={<View style={[styles.dot, { backgroundColor: accountColors[key] }]} />}
+                label={accountNames[key]}
+                unit="EGP"
+                field={
+                  <TextInput
+                    value={amounts[key]}
+                    onChangeText={(t) => setAmounts({ ...amounts, [key]: t })}
+                    keyboardType="decimal-pad"
+                    style={numberField(parsedAmounts[key] === null)}
+                    maxLength={9}
+                    accessibilityLabel={`${accountNames[key]} monthly amount`}
+                  />
+                }
+              />
+            ))}
+            {unassigned !== null && (
+              <View style={styles.status}>
+                <Text style={[styles.statusText, { color: unassigned === 0 ? accountColors.savings : theme.danger }]}>
+                  {unassigned === 0
+                    ? `All ${formatEgp(base!)} EGP is assigned`
+                    : unassigned > 0
+                      ? `${formatEgp(unassigned)} EGP not assigned yet`
+                      : `${formatEgp(-unassigned)} EGP more than your salary`}
+                </Text>
+                {unassigned !== 0 && (
+                  <View style={styles.statusActions}>
+                    {(parsedAmounts.savings ?? 0) + unassigned >= 0 && (
+                      <Pressable
+                        onPress={() =>
+                          setSplit({
+                            ...(parsedAmounts as Plan['amounts']),
+                            savings: (parsedAmounts.savings ?? 0) + unassigned,
+                          })
+                        }
+                        accessibilityRole="button"
+                        style={({ pressed }) => [
+                          styles.smallChip,
+                          { borderColor: theme.line, opacity: pressed ? 0.6 : 1 },
+                        ]}
+                      >
+                        <Text style={[styles.chipText, { color: theme.text }]}>
+                          {unassigned > 0 ? 'Put it in Savings' : 'Take it from Savings'}
+                        </Text>
+                      </Pressable>
+                    )}
+                    <Pressable
+                      onPress={() => setSplit(scaleSplit(parsedAmounts as Plan['amounts'], base!))}
+                      accessibilityRole="button"
+                      style={({ pressed }) => [
+                        styles.smallChip,
+                        { borderColor: theme.line, opacity: pressed ? 0.6 : 1 },
+                      ]}
+                    >
+                      <Text style={[styles.chipText, { color: theme.text }]}>Scale the whole split</Text>
+                    </Pressable>
+                  </View>
+                )}
+              </View>
+            )}
+          </Card>
+          <FieldError message={amountsError} />
+        </Section>
+
+        <Section title="Extra money" hint="How raises and freelance money are split.">
+          <Card>
+            {extraKeys.map((key) => (
+              <FieldRow
+                key={key}
+                lead={<View style={[styles.dot, { backgroundColor: accountColors[key] }]} />}
+                label={accountNames[key]}
+                unit="%"
+                field={
+                  <TextInput
+                    value={percents[key]}
+                    onChangeText={(t) => setPercents({ ...percents, [key]: t })}
+                    keyboardType="number-pad"
+                    style={numberField(!!percentError)}
+                    maxLength={3}
+                    accessibilityLabel={`${accountNames[key]} share of extra money`}
+                  />
+                }
+              />
+            ))}
+          </Card>
+          <FieldError message={percentError} />
+        </Section>
+
+        {/* Dates */}
+        <Section title="Reminders" hint="Tap one to choose its day and time.">
+          <Card>
+            {(Object.keys(schedules) as ScheduleKey[]).map((key) => (
+              <Pressable
+                key={key}
+                onPress={() => setPicking(key)}
+                accessibilityRole="button"
+                accessibilityLabel={`${scheduleNames[key]}: ${ordinal(schedules[key].day)} at ${formatTime(schedules[key].minute)}`}
+                style={({ pressed }) => [styles.reminderRow, { opacity: pressed ? 0.7 : 1 }]}
+              >
+                <View style={[styles.sourceIcon, { backgroundColor: theme.raised }]}>
+                  <CalendarDays color={theme.muted} size={18} />
+                </View>
+                <Text style={[styles.rowTitle, styles.reminderName, { color: theme.text }]}>{scheduleNames[key]}</Text>
+                <View style={[styles.pill, { backgroundColor: theme.raised, borderColor: theme.line }]}>
+                  <Text style={[styles.pillText, { color: theme.text }]}>{ordinal(schedules[key].day)}</Text>
+                  <Text style={[styles.pillText, { color: theme.muted }]}>{formatTime(schedules[key].minute)}</Text>
+                </View>
+                <ChevronRight color={theme.muted} size={18} />
+              </Pressable>
+            ))}
+          </Card>
+        </Section>
+        {picking && (
+          <DayTimePicker
+            visible
+            title={scheduleNames[picking]}
+            day={schedules[picking].day}
+            minute={schedules[picking].minute}
+            onClose={() => setPicking(null)}
+            onDone={(value) => {
+              setSchedules({ ...schedules, [picking]: value });
+              setPicking(null);
+            }}
+          />
+        )}
+
+        <Pressable
+          onPress={save}
+          disabled={!canSave}
+          accessibilityRole="button"
+          style={({ pressed }) => [
+            styles.button,
+            {
+              backgroundColor: canSave ? theme.text : theme.raised,
+              transform: [{ scale: pressed ? 0.98 : 1 }],
+            },
+          ]}
+        >
+          {saved && <Check color={theme.background} size={18} strokeWidth={2.6} />}
+          <Text style={[styles.buttonText, { color: canSave ? theme.background : theme.muted }]}>
+            {saved ? 'Saved' : canSave ? 'Save changes' : 'Fix the fields above'}
+          </Text>
         </Pressable>
       </View>
-
-      {/* Split */}
-      <Text style={[styles.section, { color: theme.text }]}>Monthly split</Text>
-      <Text style={[styles.hint, { color: theme.muted }]}>
-        {base === null ? 'Check the amounts' : `Adds up to ${formatEgp(base)} EGP, your base salary.`} Changes apply
-        from your next salary.
-      </Text>
-      {(Object.keys(amounts) as AccountKey[]).map((key) => (
-        <View key={key} style={styles.fieldRow}>
-          <View style={[styles.dot, { backgroundColor: accountColors[key] }]} />
-          <Text style={[styles.rowTitle, { color: theme.text, flex: 1 }]}>{accountNames[key]}</Text>
-          <TextInput
-            value={amounts[key]}
-            onChangeText={(t) => setAmounts({ ...amounts, [key]: t })}
-            keyboardType="decimal-pad"
-            style={[input, styles.numberInput, parsedAmounts[key] === null && styles.invalid]}
-            accessibilityLabel={`${accountNames[key]} monthly amount`}
-          />
-          <Text style={[styles.unit, { color: theme.muted }]}>EGP</Text>
-        </View>
-      ))}
-
-      <Text style={[styles.subsection, { color: theme.text }]}>Extra money (raises, freelance)</Text>
-      {extraKeys.map((key) => (
-        <View key={key} style={styles.fieldRow}>
-          <View style={[styles.dot, { backgroundColor: accountColors[key] }]} />
-          <Text style={[styles.rowTitle, { color: theme.text, flex: 1 }]}>{accountNames[key]}</Text>
-          <TextInput
-            value={percents[key]}
-            onChangeText={(t) => setPercents({ ...percents, [key]: t })}
-            keyboardType="number-pad"
-            style={[input, styles.numberInput]}
-            accessibilityLabel={`${accountNames[key]} share of extra money`}
-          />
-          <Text style={[styles.unit, { color: theme.muted }]}>%</Text>
-        </View>
-      ))}
-      {percentError && <Text style={styles.error}>{percentError}</Text>}
-
-      {/* Dates */}
-      <Text style={[styles.section, { color: theme.text }]}>Dates</Text>
-      <Text style={[styles.hint, { color: theme.muted }]}>Day of the month for each reminder.</Text>
-      {(Object.keys(days) as ScheduleKey[]).map((key) => (
-        <View key={key} style={styles.fieldRow}>
-          <Text style={[styles.rowTitle, { color: theme.text, flex: 1 }]}>{scheduleNames[key]}</Text>
-          <TextInput
-            value={days[key]}
-            onChangeText={(t) => setDays({ ...days, [key]: t })}
-            keyboardType="number-pad"
-            maxLength={2}
-            style={[input, styles.dayInput, !(parsedDays[key] >= 1 && parsedDays[key] <= 31) && styles.invalid]}
-            accessibilityLabel={`${scheduleNames[key]} day of month`}
-          />
-        </View>
-      ))}
-      {!daysValid && <Text style={styles.error}>Days go from 1 to 31</Text>}
-
-      <Pressable
-        onPress={save}
-        disabled={!canSave}
-        style={({ pressed }) => [
-          styles.button,
-          { backgroundColor: theme.text, opacity: !canSave ? 0.35 : pressed ? 0.85 : 1 },
-        ]}
-      >
-        <Text style={[styles.buttonText, { color: theme.background }]}>{saved ? 'Saved' : 'Save changes'}</Text>
-      </Pressable>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { padding: 20, paddingBottom: 40, gap: 10 },
-  section: { fontFamily: fonts.bold, fontSize: 20, marginTop: 20 },
-  subsection: { fontFamily: fonts.medium, fontSize: 15, marginTop: 14 },
+  page: { paddingBottom: 40 },
+  body: { paddingHorizontal: PAGE_PADDING },
   hint: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 19 },
-  sourceRow: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 16, padding: 14 },
+  sourceRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60 },
+  sourceIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  iconButton: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   rowTitle: { fontFamily: fonts.medium, fontSize: 15 },
-  remove: { fontFamily: fonts.medium, fontSize: 13 },
-  addBox: { borderWidth: 1, borderStyle: 'dashed', borderRadius: 16, padding: 14, gap: 10 },
+  reminderRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 8 },
+  reminderName: { flex: 1, lineHeight: 20 },
+  pill: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6, alignItems: 'flex-end' },
+  pillText: { fontFamily: fonts.medium, fontSize: 12.5, lineHeight: 17 },
+  form: { gap: 10, paddingVertical: 14 },
+  formHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  addRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60 },
+  baseInput: { fontFamily: fonts.bold },
+  status: { paddingVertical: 12, gap: 10 },
+  statusText: { fontFamily: fonts.medium, fontSize: 13 },
+  statusActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  smallChip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
+  formTitle: { fontFamily: fonts.medium, fontSize: 14 },
   input: {
     borderWidth: 1,
     borderRadius: 12,
@@ -249,18 +473,30 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 15,
   },
-  numberInput: { width: 96, textAlign: 'right', fontFamily: fonts.medium },
-  dayInput: { width: 56, textAlign: 'center', fontFamily: fonts.medium },
-  invalid: { borderColor: '#E5735C' },
-  unit: { fontFamily: fonts.medium, fontSize: 13, width: 30 },
-  fieldRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  numberInput: { width: '100%', textAlign: 'right', fontFamily: fonts.medium },
+  invalid: { borderColor: '#E5735C' }, // theme.danger
   dot: { width: 10, height: 10, borderRadius: 5 },
   chips: { flexDirection: 'row', gap: 8 },
   chip: { borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 },
   chipText: { fontFamily: fonts.medium, fontSize: 13 },
-  error: { fontFamily: fonts.medium, fontSize: 13, color: '#E5735C' },
-  secondaryButton: { borderWidth: 1.5, borderRadius: 12, paddingVertical: 10, alignItems: 'center' },
+  secondaryButton: {
+    flexDirection: 'row',
+    gap: 6,
+    borderWidth: 1.5,
+    borderRadius: 12,
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   secondaryText: { fontFamily: fonts.medium, fontSize: 15 },
-  button: { borderRadius: 16, paddingVertical: 16, alignItems: 'center', marginTop: 24 },
-  buttonText: { fontFamily: fonts.medium, fontSize: 16 },
+  button: {
+    flexDirection: 'row',
+    gap: 8,
+    borderRadius: 16,
+    paddingVertical: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 20,
+  },
+  buttonText: { fontFamily: fonts.bold, fontSize: 16 },
 });

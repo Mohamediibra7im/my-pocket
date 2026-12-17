@@ -110,7 +110,7 @@ export default function BackupScreen() {
           title="Save a backup"
           hint="One file with everything: accounts, movements, subscriptions and settings."
         >
-          <Card style={styles.card}>
+          <Card plain>
             <Pressable
               onPress={save}
               disabled={busy}
@@ -133,7 +133,7 @@ export default function BackupScreen() {
         </Section>
 
         <Section title="Restore" hint="Replaces everything in the app with a backup file.">
-          <Card style={styles.card}>
+          <Card plain>
             <View style={styles.note}>
               <TriangleAlert color={theme.warning} size={16} />
               <Text style={[styles.noteText, { color: theme.warning }]}>
@@ -189,7 +189,6 @@ export default function BackupScreen() {
 const styles = StyleSheet.create({
   page: { paddingBottom: 40 },
   body: { paddingHorizontal: PAGE_PADDING },
-  card: { paddingVertical: 16, gap: 12 },
   button: {
     flexDirection: 'row',
     gap: 8,

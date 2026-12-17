@@ -14,6 +14,7 @@ import { getBalances, recordSpend } from '../db/repo';
 import { fonts, useTheme } from '../theme';
 import { useAccounts } from '../db/accounts';
 import { Appear } from '../components/motion';
+import { ModeSwitch } from '../components/ModeSwitch';
 
 // Most spending comes from these, so they come first.
 const spendAccounts: AccountKey[] = ['daily', 'personal', 'growth', 'family', 'buffer', 'savings'];
@@ -59,7 +60,7 @@ export default function AddSpending() {
     >
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
-          <Text style={[styles.title, { color: theme.text }]}>Add spending</Text>
+          <ModeSwitch mode="spending" />
           <Pressable
             onPress={close}
             accessibilityRole="button"

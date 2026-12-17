@@ -81,12 +81,17 @@ export function Section({
   );
 }
 
-/** A rounded card whose children are separated by thin lines. */
-export function Card({ children, style }: { children: ReactNode; style?: ViewStyle }) {
+/**
+ * A rounded card. In a list card (the default) rows are separated by thin lines;
+ * `plain` cards hold a form or a block of content and get even spacing instead.
+ */
+export function Card({ children, style, plain = false }: { children: ReactNode; style?: ViewStyle; plain?: boolean }) {
   const theme = useTheme();
+  const surface = [styles.card, { backgroundColor: theme.card, borderColor: theme.line }];
+  if (plain) return <View style={[...surface, styles.plain, style]}>{children}</View>;
   const items = Children.toArray(children).filter(Boolean);
   return (
-    <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.line }, style]}>
+    <View style={[...surface, style]}>
       {items.map((child, i) => (
         <Fragment key={i}>
           {i > 0 && <View style={[styles.divider, { backgroundColor: theme.line }]} />}
@@ -141,12 +146,13 @@ const styles = StyleSheet.create({
   back: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
   subtitle: { fontFamily: fonts.regular, fontSize: 14 },
   section: { gap: 8, marginTop: 18 },
-  sectionHead: { gap: 2, paddingHorizontal: 4 },
+  sectionHead: { gap: 2 },
   sectionTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   sectionTitle: { fontFamily: fonts.bold, fontSize: 17 },
   hint: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 19 },
   card: { borderWidth: 1, borderRadius: 18, paddingHorizontal: 14 },
   divider: { height: 1 },
+  plain: { paddingVertical: 16, gap: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 54 },
   lead: { width: LEAD_WIDTH, alignItems: 'center' },
   label: { flex: 1, fontFamily: fonts.medium, fontSize: 15 },

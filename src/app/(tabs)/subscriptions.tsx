@@ -173,7 +173,7 @@ export default function Subscriptions() {
       <View style={styles.body}>
         {/* Pot */}
         <Section title="Subscriptions pot" hint="Money you set aside inside Personal.">
-          <Card style={styles.potCard}>
+          <Card plain>
             <View style={styles.potTop}>
               <Text style={[styles.big, { color: theme.text }]}>{formatEgp(pot.saved)}</Text>
               <Text style={[styles.unit, { color: theme.muted }]}>
@@ -486,7 +486,6 @@ const styles = StyleSheet.create({
   paidText: { fontFamily: fonts.medium, fontSize: 14 },
   page: { paddingBottom: 40 },
   body: { paddingHorizontal: PAGE_PADDING },
-  potCard: { paddingVertical: 16, gap: 12 },
   potTop: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
   big: { fontFamily: fonts.bold, fontSize: 32 },
   unit: { fontFamily: fonts.medium, fontSize: 14 },

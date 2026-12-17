@@ -1,15 +1,11 @@
-import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
 import { ArrowLeftRight } from 'lucide-react-native';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Donut } from '../../components/Donut';
 import { PAGE_PADDING, ScreenTitle, Section } from '../../components/ui';
 import { ProgressBar } from '../../components/ProgressBar';
-import { baseSalary } from '../../core/budget';
 import { formatEgp } from '../../core/money';
-import { getPlan, recordSalary } from '../../db/repo';
 import { useBalances } from '../../db/useBalances';
 import { fonts, useTheme } from '../../theme';
 import { useAccounts } from '../../db/accounts';
@@ -19,16 +15,12 @@ export default function Home() {
   const theme = useTheme();
   const { names: accountNames, colors: accountColors } = useAccounts();
   const insets = useSafeAreaInsets();
-  const db = useSQLiteContext();
-  const { balances, cycleStart, weekly, reload } = useBalances();
+  const { balances, cycleStart, weekly } = useBalances();
 
   if (!balances) return null;
 
-  async function gotSalary() {
-    if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    // ponytail: records the base salary until salary SMS detection lands.
-    await recordSalary(db, baseSalary(await getPlan(db)));
-    await reload();
+  function gotSalary() {
+    router.push('/income?type=salary');
   }
 
   if (cycleStart === null) {

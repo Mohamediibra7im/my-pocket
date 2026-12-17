@@ -55,7 +55,7 @@ export default function RootLayout() {
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.background } }}>
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="welcome" options={{ animation: 'fade' }} />
-            {['add', 'transfer', 'transaction/[id]'].map((name) => (
+            {['add', 'income', 'transfer', 'transaction/[id]'].map((name) => (
               <Stack.Screen key={name} name={name} options={sheetOptions} />
             ))}
           </Stack>

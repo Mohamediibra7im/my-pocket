@@ -64,28 +64,37 @@ export async function recordSalary(
   amount: number,
   sourceId: number | null = null,
   at = Date.now(),
+  note: string | null = null,
 ) {
   const plan = await getPlan(db);
   await db.withTransactionAsync(async () => {
     const { lastInsertRowId } = await db.runAsync(
-      "INSERT INTO transactions (created_at, kind, direction, amount, source_id) VALUES (?, 'salary', 'in', ?, ?)",
+      "INSERT INTO transactions (created_at, kind, direction, amount, source_id, merchant) VALUES (?, 'salary', 'in', ?, ?, ?)",
       at,
       amount,
       sourceId,
+      note,
     );
     await allocate(db, lastInsertRowId, splitSalary(amount, plan), at);
   });
 }
 
 /** Raises and freelance money are split by the extra percentages. */
-export async function recordExtra(db: SQLiteDatabase, amount: number, sourceId: number | null = null, at = Date.now()) {
+export async function recordExtra(
+  db: SQLiteDatabase,
+  amount: number,
+  sourceId: number | null = null,
+  at = Date.now(),
+  note: string | null = null,
+) {
   const plan = await getPlan(db);
   await db.withTransactionAsync(async () => {
     const { lastInsertRowId } = await db.runAsync(
-      "INSERT INTO transactions (created_at, kind, direction, amount, source_id) VALUES (?, 'extra', 'in', ?, ?)",
+      "INSERT INTO transactions (created_at, kind, direction, amount, source_id, merchant) VALUES (?, 'extra', 'in', ?, ?, ?)",
       at,
       amount,
       sourceId,
+      note,
     );
     await allocate(db, lastInsertRowId, splitExtra(amount, plan.extraPercents as Record<ExtraKey, number>), at);
   });

@@ -1,5 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { splitExtra, splitSalary, type AccountKey, type ExtraKey, type Plan } from '../core/budget';
+import { nextRenewal, type Cycle, type Subscription } from '../core/subscriptions';
 import type { ScheduleKey } from './schema';
 
 export type AccountRow = { key: AccountKey; monthly_amount: number; extra_percent: number; position: number };
@@ -173,5 +174,84 @@ export async function saveSchedules(db: SQLiteDatabase, days: Record<ScheduleKey
     for (const [key, day] of Object.entries(days)) {
       await db.runAsync('UPDATE schedules SET day = ? WHERE key = ?', day, key);
     }
+  });
+}
+
+type SubscriptionRow = {
+  id: number;
+  name: string;
+  price: number;
+  cycle: Cycle;
+  renews_on: string;
+  trial: number;
+  cancelled: number;
+};
+
+export async function getSubscriptions(db: SQLiteDatabase): Promise<Subscription[]> {
+  const rows = await db.getAllAsync<SubscriptionRow>(
+    'SELECT * FROM subscriptions WHERE cancelled = 0 ORDER BY renews_on, name',
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    price: r.price,
+    cycle: r.cycle,
+    renewsOn: r.renews_on,
+    trial: r.trial === 1,
+    cancelled: r.cancelled === 1,
+  }));
+}
+
+export async function addSubscription(db: SQLiteDatabase, s: Omit<Subscription, 'id' | 'cancelled'>) {
+  await db.runAsync(
+    'INSERT INTO subscriptions (name, price, cycle, renews_on, trial) VALUES (?, ?, ?, ?, ?)',
+    s.name,
+    s.price,
+    s.cycle,
+    s.renewsOn,
+    s.trial ? 1 : 0,
+  );
+}
+
+/** Kept for history; it just stops counting toward the pot. */
+export async function cancelSubscription(db: SQLiteDatabase, id: number) {
+  await db.runAsync('UPDATE subscriptions SET cancelled = 1 WHERE id = ?', id);
+}
+
+/** Saved and paid amounts of the pot in the current cycle, and which subscriptions were paid. */
+export async function getPot(db: SQLiteDatabase) {
+  const since = (await getCycleStart(db)) ?? 0;
+  const row = await db.getFirstAsync<{ saved: number; paid: number }>(
+    `SELECT COALESCE(SUM(CASE WHEN amount > 0 THEN amount END), 0) AS saved,
+            COALESCE(SUM(CASE WHEN amount < 0 THEN -amount END), 0) AS paid
+       FROM pot_moves WHERE created_at >= ?`,
+    since,
+  );
+  const paidRows = await db.getAllAsync<{ subscription_id: number }>(
+    'SELECT DISTINCT subscription_id FROM pot_moves WHERE amount < 0 AND created_at >= ?',
+    since,
+  );
+  return { saved: row?.saved ?? 0, paid: row?.paid ?? 0, paidIds: new Set(paidRows.map((r) => r.subscription_id)) };
+}
+
+export async function addToPot(db: SQLiteDatabase, amount: number, at = Date.now()) {
+  await db.runAsync('INSERT INTO pot_moves (created_at, amount) VALUES (?, ?)', at, amount);
+}
+
+/** Paying spends from Personal, takes it out of the pot, and moves the renewal date forward. */
+export async function markPaid(db: SQLiteDatabase, s: Subscription, at = Date.now()) {
+  await db.withTransactionAsync(async () => {
+    await recordSpend(db, { accountKey: 'personal', amount: s.price, merchant: s.name }, at);
+    await db.runAsync(
+      'INSERT INTO pot_moves (created_at, amount, subscription_id) VALUES (?, ?, ?)',
+      at,
+      -s.price,
+      s.id,
+    );
+    await db.runAsync(
+      'UPDATE subscriptions SET renews_on = ?, trial = 0 WHERE id = ?',
+      nextRenewal(s.renewsOn, s.cycle),
+      s.id,
+    );
   });
 }

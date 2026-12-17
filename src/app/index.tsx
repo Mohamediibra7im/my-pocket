@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Plus, Settings as SettingsIcon } from 'lucide-react-native';
+import { ChevronRight, Plus, Settings as SettingsIcon } from 'lucide-react-native';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,7 +24,7 @@ export default function Home() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const db = useSQLiteContext();
-  const { balances, cycleStart, recent, reload } = useBalances();
+  const { balances, cycleStart, recent, pot, reload } = useBalances();
 
   if (!balances) return null;
 
@@ -94,6 +94,28 @@ export default function Home() {
             <Text style={[styles.of, { color: theme.muted }]}>of {formatEgp(b.allocated)}</Text>
           </Animated.View>
         ))}
+
+        {pot && (
+          <Pressable
+            onPress={() => router.push('/subscriptions')}
+            accessibilityLabel="Subscriptions"
+            style={({ pressed }) => [
+              styles.card,
+              styles.row,
+              { backgroundColor: theme.card, borderColor: theme.line, opacity: pressed ? 0.85 : 1 },
+            ]}
+          >
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text style={[styles.name, { color: theme.text }]}>Subscriptions</Text>
+              <Text style={[styles.of, { color: theme.muted }]}>
+                {pot.target === 0
+                  ? 'Track renewals and save for them'
+                  : `Pot ${formatEgp(pot.saved)} of ${formatEgp(pot.target)} EGP`}
+              </Text>
+            </View>
+            <ChevronRight color={theme.muted} size={20} />
+          </Pressable>
+        )}
 
         {recent && recent.length > 0 && (
           <View style={styles.recent}>

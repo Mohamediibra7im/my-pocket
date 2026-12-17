@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { defaultPlan, type AccountKey } from '../core/budget';
 
-const LATEST = 2;
+const LATEST = 3;
 
 export type ScheduleKey = 'salary' | 'family' | 'savings' | 'buffer' | 'sweep';
 
@@ -96,6 +96,27 @@ export async function initializeDatabase(db: SQLiteDatabase) {
       for (const [key, day] of Object.entries(defaultScheduleDays)) {
         await db.runAsync('INSERT INTO schedules (key, day) VALUES (?, ?)', key, day);
       }
+    }
+    if (version.user_version < 3) {
+      // The subscriptions pot lives inside Personal: pot_moves only earmark Personal money.
+      // Paying a subscription is also a real 'spend' row on Personal.
+      await db.execAsync(`
+        CREATE TABLE subscriptions (
+          id INTEGER PRIMARY KEY NOT NULL,
+          name TEXT NOT NULL,
+          price INTEGER NOT NULL,
+          cycle TEXT NOT NULL CHECK (cycle IN ('monthly', 'yearly')),
+          renews_on TEXT NOT NULL,            -- YYYY-MM-DD
+          trial INTEGER NOT NULL DEFAULT 0,
+          cancelled INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE pot_moves (
+          id INTEGER PRIMARY KEY NOT NULL,
+          created_at INTEGER NOT NULL,
+          amount INTEGER NOT NULL,            -- positive: saved into the pot; negative: paid out
+          subscription_id INTEGER REFERENCES subscriptions(id)
+        );
+      `);
     }
     await db.execAsync(`PRAGMA user_version = ${LATEST}`);
   });

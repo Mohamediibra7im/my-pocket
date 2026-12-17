@@ -34,6 +34,17 @@
     "experiments": {
       "typedRoutes": true
     },
-    "backgroundColor": "#151311"
+    "backgroundColor": "#151311",
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "4d218058-8bbd-4187-8ed3-d85cbd2a9797"
+      }
+    },
+    "owner": "mohamediibra7im"
   }
 }

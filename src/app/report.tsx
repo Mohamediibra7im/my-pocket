@@ -1,6 +1,7 @@
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
+import { EmptyState } from '../components/EmptyState';
 import { useSQLiteContext } from 'expo-sqlite';
-import { ArrowDownLeft, ArrowUpRight, FileDown } from 'lucide-react-native';
+import { ArrowDownLeft, ArrowUpRight, ChartColumn, FileDown } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { reportHtml } from '../core/reportPdf';
@@ -111,7 +112,14 @@ export default function ReportScreen() {
         )}
 
         {!month && (
-          <Text style={[styles.empty, { color: theme.muted }]}>Your report starts once your first salary is in.</Text>
+          <EmptyState
+            Icon={ChartColumn}
+            color={theme.info}
+            title="No report yet"
+            body="Your report starts with your first salary. Add it, and every month gets its own report."
+            action="I got my salary"
+            onAction={() => router.push('/income?type=salary')}
+          />
         )}
 
         {data && month && (
@@ -227,7 +235,6 @@ const styles = StyleSheet.create({
   },
   switchItem: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 9 },
   switchText: { fontFamily: fonts.medium, fontSize: 13 },
-  empty: { fontFamily: fonts.regular, fontSize: 15, textAlign: 'center', marginTop: 60 },
   totals: { flexDirection: 'row', gap: 10, marginTop: 16 },
   total: { flex: 1, borderWidth: 1, borderRadius: 18, padding: 14, gap: 4 },
   totalLabel: { fontFamily: fonts.medium, fontSize: 13, marginTop: 4 },

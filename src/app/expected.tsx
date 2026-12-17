@@ -1,6 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { CalendarDays, ChevronRight, Plus, X } from 'lucide-react-native';
+import { CalendarDays, ChevronRight, HandCoins, Plus, X } from 'lucide-react-native';
+import { EmptyState } from '../components/EmptyState';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { CalendarPicker } from '../components/CalendarPicker';
@@ -89,123 +90,144 @@ export default function ExpectedScreen() {
           subtitle={items.length ? `${formatEgp(total)} EGP on the way` : 'Payments you know are coming'}
         />
         <View style={styles.body}>
-          <Section title="Coming in" hint="Tap “Got it” when the money arrives; it's split like any extra money.">
-            <Card>
-              {items.map((e, i) => {
-                const due = dueLabel(e.dueOn, today);
-                const confirm = deleting === e.id;
-                return (
-                  <Appear key={e.id} index={i} style={styles.row}>
-                    <View style={[styles.avatar, { backgroundColor: theme.raised }]}>
-                      <Text style={[styles.avatarText, { color: theme.success }]}>
-                        {e.name.charAt(0).toUpperCase()}
-                      </Text>
+          {items.length === 0 && !adding ? (
+            <EmptyState
+              Icon={HandCoins}
+              color={theme.success}
+              title="Nothing on the way"
+              body="Add money you know is coming, like a freelance payment, and plan with it before it lands."
+              action="Add expected money"
+              onAction={() => setAdding(true)}
+            />
+          ) : (
+            <Section title="Coming in" hint="Tap “Got it” when the money arrives; it's split like any extra money.">
+              <Card>
+                {items.map((e, i) => {
+                  const due = dueLabel(e.dueOn, today);
+                  const confirm = deleting === e.id;
+                  return (
+                    <Appear key={e.id} index={i} style={styles.row}>
+                      <View style={[styles.avatar, { backgroundColor: theme.raised }]}>
+                        <Text style={[styles.avatarText, { color: theme.success }]}>
+                          {e.name.charAt(0).toUpperCase()}
+                        </Text>
+                      </View>
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
+                          {e.name}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.meta,
+                            { color: confirm ? theme.danger : due.late ? theme.warning : theme.muted },
+                          ]}
+                        >
+                          {confirm ? 'Tap × again to delete' : `${formatEgp(e.amount)} EGP · ${due.text}`}
+                        </Text>
+                      </View>
+                      <Pressable
+                        onPress={() => gotIt(e)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Got the money from ${e.name}`}
+                        style={({ pressed }) => [
+                          styles.gotIt,
+                          { borderColor: theme.success, opacity: pressed ? 0.7 : 1 },
+                        ]}
+                      >
+                        <Text style={[styles.gotItText, { color: theme.success }]}>Got it</Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={() => remove(e.id)}
+                        accessibilityRole="button"
+                        accessibilityLabel={confirm ? `Tap again to delete ${e.name}` : `Delete ${e.name}`}
+                        hitSlop={8}
+                        style={[styles.delete, confirm && { backgroundColor: theme.danger }]}
+                      >
+                        <X color={confirm ? theme.background : theme.muted} size={16} />
+                      </Pressable>
+                    </Appear>
+                  );
+                })}
+
+                {adding ? (
+                  <View style={styles.form}>
+                    <View style={styles.formHead}>
+                      <Text style={[styles.formTitle, { color: theme.text }]}>New expected payment</Text>
+                      <Pressable
+                        onPress={resetForm}
+                        accessibilityRole="button"
+                        accessibilityLabel="Cancel"
+                        hitSlop={10}
+                      >
+                        <X color={theme.muted} size={18} />
+                      </Pressable>
                     </View>
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
-                        {e.name}
-                      </Text>
-                      <Text style={[styles.meta, { color: due.late ? theme.warning : theme.muted }]}>
-                        {formatEgp(e.amount)} EGP · {due.text}
-                      </Text>
-                    </View>
+                    <TextInput
+                      value={name}
+                      onChangeText={setName}
+                      placeholder="From, e.g. Scori"
+                      placeholderTextColor={theme.muted}
+                      style={[input, errors.name && styles.invalid]}
+                      maxLength={60}
+                      accessibilityLabel="Who it's from"
+                    />
+                    <FieldError message={errors.name} />
+                    <TextInput
+                      value={amount}
+                      onChangeText={setAmount}
+                      placeholder="Amount in EGP"
+                      placeholderTextColor={theme.muted}
+                      keyboardType="decimal-pad"
+                      style={[input, errors.amount && styles.invalid]}
+                      accessibilityLabel="Amount"
+                    />
+                    <FieldError message={errors.amount} />
                     <Pressable
-                      onPress={() => gotIt(e)}
+                      onPress={() => setPickingDate(true)}
                       accessibilityRole="button"
-                      accessibilityLabel={`Got the money from ${e.name}`}
+                      accessibilityLabel="Expected date"
                       style={({ pressed }) => [
-                        styles.gotIt,
-                        { borderColor: theme.success, opacity: pressed ? 0.7 : 1 },
+                        styles.dateField,
+                        {
+                          backgroundColor: theme.background,
+                          borderColor: errors.date ? theme.danger : theme.line,
+                          opacity: pressed ? 0.7 : 1,
+                        },
                       ]}
                     >
-                      <Text style={[styles.gotItText, { color: theme.success }]}>Got it</Text>
+                      <CalendarDays color={theme.muted} size={18} />
+                      <Text style={[styles.dateText, { color: dueOn ? theme.text : theme.muted }]}>
+                        {dueOn ? `Expected ${formatDate(dueOn)}` : 'When do you expect it?'}
+                      </Text>
+                      <ChevronRight color={theme.muted} size={18} />
                     </Pressable>
+                    <FieldError message={errors.date} />
                     <Pressable
-                      onPress={() => remove(e.id)}
+                      onPress={add}
                       accessibilityRole="button"
-                      accessibilityLabel={confirm ? `Tap again to delete ${e.name}` : `Delete ${e.name}`}
-                      hitSlop={8}
-                      style={[styles.delete, confirm && { backgroundColor: theme.danger }]}
+                      style={({ pressed }) => [
+                        styles.addButton,
+                        { backgroundColor: theme.text, opacity: tried && !valid ? 0.4 : pressed ? 0.85 : 1 },
+                      ]}
                     >
-                      <X color={confirm ? theme.background : theme.muted} size={16} />
-                    </Pressable>
-                  </Appear>
-                );
-              })}
-
-              {adding ? (
-                <View style={styles.form}>
-                  <View style={styles.formHead}>
-                    <Text style={[styles.formTitle, { color: theme.text }]}>New expected payment</Text>
-                    <Pressable onPress={resetForm} accessibilityRole="button" accessibilityLabel="Cancel" hitSlop={10}>
-                      <X color={theme.muted} size={18} />
+                      <Text style={[styles.addButtonText, { color: theme.background }]}>Add expected payment</Text>
                     </Pressable>
                   </View>
-                  <TextInput
-                    value={name}
-                    onChangeText={setName}
-                    placeholder="From, e.g. Scori"
-                    placeholderTextColor={theme.muted}
-                    style={[input, errors.name && styles.invalid]}
-                    maxLength={60}
-                    accessibilityLabel="Who it's from"
-                  />
-                  <FieldError message={errors.name} />
-                  <TextInput
-                    value={amount}
-                    onChangeText={setAmount}
-                    placeholder="Amount in EGP"
-                    placeholderTextColor={theme.muted}
-                    keyboardType="decimal-pad"
-                    style={[input, errors.amount && styles.invalid]}
-                    accessibilityLabel="Amount"
-                  />
-                  <FieldError message={errors.amount} />
+                ) : (
                   <Pressable
-                    onPress={() => setPickingDate(true)}
+                    onPress={() => setAdding(true)}
                     accessibilityRole="button"
-                    accessibilityLabel="Expected date"
-                    style={({ pressed }) => [
-                      styles.dateField,
-                      {
-                        backgroundColor: theme.background,
-                        borderColor: errors.date ? theme.danger : theme.line,
-                        opacity: pressed ? 0.7 : 1,
-                      },
-                    ]}
+                    style={({ pressed }) => [styles.addRow, { opacity: pressed ? 0.6 : 1 }]}
                   >
-                    <CalendarDays color={theme.muted} size={18} />
-                    <Text style={[styles.dateText, { color: dueOn ? theme.text : theme.muted }]}>
-                      {dueOn ? `Expected ${formatDate(dueOn)}` : 'When do you expect it?'}
-                    </Text>
-                    <ChevronRight color={theme.muted} size={18} />
+                    <View style={[styles.avatar, { backgroundColor: theme.raised }]}>
+                      <Plus color={theme.text} size={18} strokeWidth={2.2} />
+                    </View>
+                    <Text style={[styles.rowTitle, { color: theme.text }]}>Add expected money</Text>
                   </Pressable>
-                  <FieldError message={errors.date} />
-                  <Pressable
-                    onPress={add}
-                    accessibilityRole="button"
-                    style={({ pressed }) => [
-                      styles.addButton,
-                      { backgroundColor: theme.text, opacity: tried && !valid ? 0.4 : pressed ? 0.85 : 1 },
-                    ]}
-                  >
-                    <Text style={[styles.addButtonText, { color: theme.background }]}>Add expected payment</Text>
-                  </Pressable>
-                </View>
-              ) : (
-                <Pressable
-                  onPress={() => setAdding(true)}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [styles.addRow, { opacity: pressed ? 0.6 : 1 }]}
-                >
-                  <View style={[styles.avatar, { backgroundColor: theme.raised }]}>
-                    <Plus color={theme.text} size={18} strokeWidth={2.2} />
-                  </View>
-                  <Text style={[styles.rowTitle, { color: theme.text }]}>Add expected money</Text>
-                </Pressable>
-              )}
-            </Card>
-          </Section>
+                )}
+              </Card>
+            </Section>
+          )}
         </View>
       </ScrollView>
 

@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { CalendarDays, Check, ChevronRight, Plus, X } from 'lucide-react-native';
+import { CalendarDays, Check, ChevronRight, Plus, Repeat, X } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { CalendarPicker } from '../../components/CalendarPicker';
@@ -25,6 +25,7 @@ import {
 import { fonts, statusColors, useTheme } from '../../theme';
 import { useAccounts } from '../../db/accounts';
 import { Appear, exit, reflow } from '../../components/motion';
+import { EmptyState } from '../../components/EmptyState';
 
 /** Overdue is red, today or tomorrow is yellow, later is plain. */
 function renewalTone(renewsOn: string): 'danger' | 'warning' | null {
@@ -230,216 +231,227 @@ export default function Subscriptions() {
         </Section>
 
         {/* List + add */}
-        <Section
-          title="Yours"
-          hint={
-            subs.length
-              ? `${subs.length} ${subs.length === 1 ? 'subscription' : 'subscriptions'}. Tap one to edit it.`
-              : 'Nothing yet. Add your first one.'
-          }
-        >
-          <Card>
-            {subs.map((s) => {
-              const paid = pot.paidIds.has(s.id);
-              const tone = renewalTone(s.renewsOn);
-              return (
-                <Appear index={0} key={s.id} exiting={exit} layout={reflow} style={styles.subItem}>
-                  <Pressable
-                    onPress={() => edit(s)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Edit ${s.name}`}
-                    style={({ pressed }) => [styles.subRow, { opacity: pressed ? 0.6 : 1 }]}
-                  >
-                    <View style={[styles.avatar, { backgroundColor: theme.raised }]}>
-                      <Text style={[styles.avatarText, { color: potColor }]}>
-                        {s.name.trim().charAt(0).toUpperCase()}
-                      </Text>
-                    </View>
-                    <View style={{ flex: 1, gap: 3 }}>
-                      <View style={styles.inline}>
-                        <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
-                          {s.name}
-                        </Text>
-                        {s.trial && (
-                          <View style={[styles.badge, { borderColor: theme.warning }]}>
-                            <Text style={[styles.badgeText, { color: theme.warning }]}>Trial</Text>
-                          </View>
-                        )}
-                      </View>
-                      <Text style={[styles.meta, { color: tone ? theme[tone] : theme.muted }]} numberOfLines={1}>
-                        {renewalText(s.renewsOn)}
-                      </Text>
-                    </View>
-                    <View style={styles.price}>
-                      <Text style={[styles.priceValue, { color: theme.text }]}>{formatEgp(s.price)}</Text>
-                      <Text style={[styles.priceUnit, { color: theme.muted }]}>
-                        EGP / {s.cycle === 'monthly' ? 'month' : 'year'}
-                      </Text>
-                    </View>
-                  </Pressable>
-                  {paid ? (
-                    <View style={[styles.paidBar, { backgroundColor: theme.raised }]}>
-                      <Check color={theme.success} size={16} strokeWidth={2.6} />
-                      <Text style={[styles.paidText, { color: theme.success }]}>Paid this month</Text>
-                    </View>
-                  ) : (
+        {subs.length === 0 && !adding ? (
+          <EmptyState
+            Icon={Repeat}
+            color={accountColors.personal}
+            title="No subscriptions yet"
+            body="Add Netflix, your phone plan or anything that renews. The pot above saves for them every month."
+            action="Add a subscription"
+            onAction={() => setAdding(true)}
+          />
+        ) : (
+          <Section
+            title="Yours"
+            hint={
+              subs.length
+                ? `${subs.length} ${subs.length === 1 ? 'subscription' : 'subscriptions'}. Tap one to edit it.`
+                : 'Nothing yet. Add your first one.'
+            }
+          >
+            <Card>
+              {subs.map((s) => {
+                const paid = pot.paidIds.has(s.id);
+                const tone = renewalTone(s.renewsOn);
+                return (
+                  <Appear index={0} key={s.id} exiting={exit} layout={reflow} style={styles.subItem}>
                     <Pressable
-                      onPress={() => pay(s)}
+                      onPress={() => edit(s)}
                       accessibilityRole="button"
-                      accessibilityLabel={`Mark ${s.name} as paid`}
-                      style={({ pressed }) => [
-                        styles.payButton,
-                        { borderColor: theme.line, backgroundColor: theme.raised, opacity: pressed ? 0.7 : 1 },
-                      ]}
+                      accessibilityLabel={`Edit ${s.name}`}
+                      style={({ pressed }) => [styles.subRow, { opacity: pressed ? 0.6 : 1 }]}
                     >
-                      <Check color={theme.text} size={16} strokeWidth={2.4} />
-                      <Text style={[styles.smallButtonText, { color: theme.text }]}>Mark as paid</Text>
+                      <View style={[styles.avatar, { backgroundColor: theme.raised }]}>
+                        <Text style={[styles.avatarText, { color: potColor }]}>
+                          {s.name.trim().charAt(0).toUpperCase()}
+                        </Text>
+                      </View>
+                      <View style={{ flex: 1, gap: 3 }}>
+                        <View style={styles.inline}>
+                          <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
+                            {s.name}
+                          </Text>
+                          {s.trial && (
+                            <View style={[styles.badge, { borderColor: theme.warning }]}>
+                              <Text style={[styles.badgeText, { color: theme.warning }]}>Trial</Text>
+                            </View>
+                          )}
+                        </View>
+                        <Text style={[styles.meta, { color: tone ? theme[tone] : theme.muted }]} numberOfLines={1}>
+                          {renewalText(s.renewsOn)}
+                        </Text>
+                      </View>
+                      <View style={styles.price}>
+                        <Text style={[styles.priceValue, { color: theme.text }]}>{formatEgp(s.price)}</Text>
+                        <Text style={[styles.priceUnit, { color: theme.muted }]}>
+                          EGP / {s.cycle === 'monthly' ? 'month' : 'year'}
+                        </Text>
+                      </View>
                     </Pressable>
-                  )}
-                </Appear>
-              );
-            })}
+                    {paid ? (
+                      <View style={[styles.paidBar, { backgroundColor: theme.raised }]}>
+                        <Check color={theme.success} size={16} strokeWidth={2.6} />
+                        <Text style={[styles.paidText, { color: theme.success }]}>Paid this month</Text>
+                      </View>
+                    ) : (
+                      <Pressable
+                        onPress={() => pay(s)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Mark ${s.name} as paid`}
+                        style={({ pressed }) => [
+                          styles.payButton,
+                          { borderColor: theme.line, backgroundColor: theme.raised, opacity: pressed ? 0.7 : 1 },
+                        ]}
+                      >
+                        <Check color={theme.text} size={16} strokeWidth={2.4} />
+                        <Text style={[styles.smallButtonText, { color: theme.text }]}>Mark as paid</Text>
+                      </Pressable>
+                    )}
+                  </Appear>
+                );
+              })}
 
-            {adding ? (
-              <View style={styles.form}>
-                <View style={styles.formHead}>
-                  <Text style={[styles.formTitle, { color: theme.text }]}>
-                    {editingId === null ? 'New subscription' : 'Edit subscription'}
-                  </Text>
+              {adding ? (
+                <View style={styles.form}>
+                  <View style={styles.formHead}>
+                    <Text style={[styles.formTitle, { color: theme.text }]}>
+                      {editingId === null ? 'New subscription' : 'Edit subscription'}
+                    </Text>
+                    <Pressable
+                      onPress={resetForm}
+                      accessibilityRole="button"
+                      accessibilityLabel="Cancel adding"
+                      hitSlop={10}
+                    >
+                      <X color={theme.muted} size={18} />
+                    </Pressable>
+                  </View>
+                  <TextInput
+                    value={name}
+                    onChangeText={setName}
+                    placeholder="Name, e.g. Netflix"
+                    placeholderTextColor={theme.muted}
+                    style={[input, errors.name && styles.invalid]}
+                    maxLength={60}
+                    accessibilityLabel="Subscription name"
+                  />
+                  <FieldError message={errors.name} />
+                  <TextInput
+                    value={price}
+                    onChangeText={setPrice}
+                    placeholder="Price in EGP"
+                    placeholderTextColor={theme.muted}
+                    keyboardType="decimal-pad"
+                    style={[input, errors.price && styles.invalid]}
+                    accessibilityLabel="Price"
+                  />
+                  <FieldError message={errors.price} />
+                  <View style={styles.chips}>
+                    <Pressable
+                      onPress={() => setCycle('monthly')}
+                      accessibilityRole="radio"
+                      style={chip(cycle === 'monthly')}
+                    >
+                      <Text style={chipText(cycle === 'monthly')}>Monthly</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => setCycle('yearly')}
+                      accessibilityRole="radio"
+                      style={chip(cycle === 'yearly')}
+                    >
+                      <Text style={chipText(cycle === 'yearly')}>Yearly</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => setTrial(!trial)}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: trial }}
+                      style={chip(trial)}
+                    >
+                      <Text style={chipText(trial)}>Free trial</Text>
+                    </Pressable>
+                  </View>
                   <Pressable
-                    onPress={resetForm}
+                    onPress={() => setPickingDate(true)}
                     accessibilityRole="button"
-                    accessibilityLabel="Cancel adding"
-                    hitSlop={10}
-                  >
-                    <X color={theme.muted} size={18} />
-                  </Pressable>
-                </View>
-                <TextInput
-                  value={name}
-                  onChangeText={setName}
-                  placeholder="Name, e.g. Netflix"
-                  placeholderTextColor={theme.muted}
-                  style={[input, errors.name && styles.invalid]}
-                  maxLength={60}
-                  accessibilityLabel="Subscription name"
-                />
-                <FieldError message={errors.name} />
-                <TextInput
-                  value={price}
-                  onChangeText={setPrice}
-                  placeholder="Price in EGP"
-                  placeholderTextColor={theme.muted}
-                  keyboardType="decimal-pad"
-                  style={[input, errors.price && styles.invalid]}
-                  accessibilityLabel="Price"
-                />
-                <FieldError message={errors.price} />
-                <View style={styles.chips}>
-                  <Pressable
-                    onPress={() => setCycle('monthly')}
-                    accessibilityRole="radio"
-                    style={chip(cycle === 'monthly')}
-                  >
-                    <Text style={chipText(cycle === 'monthly')}>Monthly</Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => setCycle('yearly')}
-                    accessibilityRole="radio"
-                    style={chip(cycle === 'yearly')}
-                  >
-                    <Text style={chipText(cycle === 'yearly')}>Yearly</Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => setTrial(!trial)}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: trial }}
-                    style={chip(trial)}
-                  >
-                    <Text style={chipText(trial)}>Free trial</Text>
-                  </Pressable>
-                </View>
-                <Pressable
-                  onPress={() => setPickingDate(true)}
-                  accessibilityRole="button"
-                  accessibilityLabel="Next renewal date"
-                  style={({ pressed }) => [
-                    styles.dateField,
-                    {
-                      backgroundColor: theme.background,
-                      borderColor: errors.date ? theme.danger : theme.line,
-                      opacity: pressed ? 0.7 : 1,
-                    },
-                  ]}
-                >
-                  <CalendarDays color={theme.muted} size={18} />
-                  <Text style={[styles.dateText, { color: renews ? theme.text : theme.muted }]}>
-                    {renews ? `Renews ${formatDate(renews)}` : 'Next renewal date'}
-                  </Text>
-                  <ChevronRight color={theme.muted} size={18} />
-                </Pressable>
-                <FieldError message={errors.date} />
-                <Pressable
-                  onPress={add}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [
-                    styles.addButton,
-                    { backgroundColor: theme.text, opacity: tried && !valid ? 0.4 : pressed ? 0.85 : 1 },
-                  ]}
-                >
-                  <Text style={[styles.addButtonText, { color: theme.background }]}>
-                    {editingId === null ? 'Add subscription' : 'Save changes'}
-                  </Text>
-                </Pressable>
-                {editingId !== null && (
-                  <Pressable
-                    onPress={async () => {
-                      const sub = subs.find((x) => x.id === editingId);
-                      if (sub) await cancel(sub);
-                      resetForm();
-                    }}
-                    accessibilityRole="button"
+                    accessibilityLabel="Next renewal date"
                     style={({ pressed }) => [
-                      styles.deleteButton,
-                      { borderColor: theme.warning, opacity: pressed ? 0.8 : 1 },
-                    ]}
-                  >
-                    <Text style={[styles.addButtonText, { color: theme.warning }]}>I cancelled it</Text>
-                  </Pressable>
-                )}
-                {editingId !== null && (
-                  <Pressable
-                    onPress={remove}
-                    accessibilityRole="button"
-                    style={({ pressed }) => [
-                      styles.deleteButton,
+                      styles.dateField,
                       {
-                        borderColor: theme.danger,
-                        backgroundColor: confirmDelete ? theme.danger : 'transparent',
-                        opacity: pressed ? 0.8 : 1,
+                        backgroundColor: theme.background,
+                        borderColor: errors.date ? theme.danger : theme.line,
+                        opacity: pressed ? 0.7 : 1,
                       },
                     ]}
                   >
-                    <Text style={[styles.addButtonText, { color: confirmDelete ? theme.background : theme.danger }]}>
-                      {confirmDelete ? 'Tap again to delete for good' : 'Delete subscription'}
+                    <CalendarDays color={theme.muted} size={18} />
+                    <Text style={[styles.dateText, { color: renews ? theme.text : theme.muted }]}>
+                      {renews ? `Renews ${formatDate(renews)}` : 'Next renewal date'}
+                    </Text>
+                    <ChevronRight color={theme.muted} size={18} />
+                  </Pressable>
+                  <FieldError message={errors.date} />
+                  <Pressable
+                    onPress={add}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [
+                      styles.addButton,
+                      { backgroundColor: theme.text, opacity: tried && !valid ? 0.4 : pressed ? 0.85 : 1 },
+                    ]}
+                  >
+                    <Text style={[styles.addButtonText, { color: theme.background }]}>
+                      {editingId === null ? 'Add subscription' : 'Save changes'}
                     </Text>
                   </Pressable>
-                )}
-              </View>
-            ) : (
-              <Pressable
-                onPress={() => setAdding(true)}
-                accessibilityRole="button"
-                style={({ pressed }) => [styles.addRow, { opacity: pressed ? 0.6 : 1 }]}
-              >
-                <View style={[styles.iconBox, { backgroundColor: theme.raised }]}>
-                  <Plus color={theme.text} size={18} strokeWidth={2.2} />
+                  {editingId !== null && (
+                    <Pressable
+                      onPress={async () => {
+                        const sub = subs.find((x) => x.id === editingId);
+                        if (sub) await cancel(sub);
+                        resetForm();
+                      }}
+                      accessibilityRole="button"
+                      style={({ pressed }) => [
+                        styles.deleteButton,
+                        { borderColor: theme.warning, opacity: pressed ? 0.8 : 1 },
+                      ]}
+                    >
+                      <Text style={[styles.addButtonText, { color: theme.warning }]}>I cancelled it</Text>
+                    </Pressable>
+                  )}
+                  {editingId !== null && (
+                    <Pressable
+                      onPress={remove}
+                      accessibilityRole="button"
+                      style={({ pressed }) => [
+                        styles.deleteButton,
+                        {
+                          borderColor: theme.danger,
+                          backgroundColor: confirmDelete ? theme.danger : 'transparent',
+                          opacity: pressed ? 0.8 : 1,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.addButtonText, { color: confirmDelete ? theme.background : theme.danger }]}>
+                        {confirmDelete ? 'Tap again to delete for good' : 'Delete subscription'}
+                      </Text>
+                    </Pressable>
+                  )}
                 </View>
-                <Text style={[styles.rowTitle, { color: theme.text }]}>Add a subscription</Text>
-              </Pressable>
-            )}
-          </Card>
-        </Section>
+              ) : (
+                <Pressable
+                  onPress={() => setAdding(true)}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.addRow, { opacity: pressed ? 0.6 : 1 }]}
+                >
+                  <View style={[styles.iconBox, { backgroundColor: theme.raised }]}>
+                    <Plus color={theme.text} size={18} strokeWidth={2.2} />
+                  </View>
+                  <Text style={[styles.rowTitle, { color: theme.text }]}>Add a subscription</Text>
+                </Pressable>
+              )}
+            </Card>
+          </Section>
+        )}
       </View>
 
       <CalendarPicker

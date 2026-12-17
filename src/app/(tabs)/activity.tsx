@@ -1,6 +1,15 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { ArrowDownLeft, ArrowUpRight, ChartColumn, ChevronRight, Search, X } from 'lucide-react-native';
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  ChartColumn,
+  ChevronRight,
+  ReceiptText,
+  Search,
+  SearchX,
+  X,
+} from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { AccountKey } from '../../core/budget';
@@ -11,6 +20,7 @@ import { getRecent, type RecentTransaction } from '../../db/repo';
 import { fonts, useTheme } from '../../theme';
 import { useAccounts } from '../../db/accounts';
 import { Appear } from '../../components/motion';
+import { EmptyState } from '../../components/EmptyState';
 
 function dayTitle(ms: number) {
   const day = new Date(ms).toDateString();
@@ -45,7 +55,6 @@ export default function Activity() {
 
   if (!items) return null;
 
-  const filtering = query.trim() !== '' || kind !== 'all' || account !== null;
   const shown = filterMovements(items, { query, kind, account }, (t) => title(t, accountNames));
 
   // Group by day, newest first, with each day's money in and out.
@@ -162,25 +171,29 @@ export default function Activity() {
           </View>
         )}
         {items.length === 0 && (
-          <Text style={[styles.empty, { color: theme.muted }]}>Your salary and spending will show up here.</Text>
+          <EmptyState
+            Icon={ReceiptText}
+            color={theme.info}
+            title="No activity yet"
+            body="Your salary, spending and moves between accounts will show up here, day by day."
+            action="Add spending"
+            onAction={() => router.push('/add')}
+          />
         )}
         {items.length > 0 && days.length === 0 && (
-          <View style={styles.noMatch}>
-            <Text style={[styles.empty, { color: theme.muted, marginTop: 0 }]}>Nothing matches these filters.</Text>
-            {filtering && (
-              <Pressable
-                onPress={() => {
-                  setQuery('');
-                  setKind('all');
-                  setAccount(null);
-                }}
-                accessibilityRole="button"
-                style={({ pressed }) => [styles.chip, { borderColor: theme.line, opacity: pressed ? 0.6 : 1 }]}
-              >
-                <Text style={[styles.chipText, { color: theme.text }]}>Clear filters</Text>
-              </Pressable>
-            )}
-          </View>
+          <EmptyState
+            Icon={SearchX}
+            color={theme.muted}
+            title="Nothing matches"
+            body="Try another word, or clear the filters to see everything."
+            action="Clear filters"
+            secondary
+            onAction={() => {
+              setQuery('');
+              setKind('all');
+              setAccount(null);
+            }}
+          />
         )}
         {days.map((day, d) => (
           <Section
@@ -279,7 +292,6 @@ const styles = StyleSheet.create({
   chipText: { fontFamily: fonts.medium, fontSize: 13 },
   chipDivider: { width: 1, height: 20 },
   dot: { width: 7, height: 7, borderRadius: 4 },
-  noMatch: { alignItems: 'center', gap: 12, marginTop: 48 },
   totals: { flexDirection: 'row', gap: 6 },
   total: {
     flexDirection: 'row',
@@ -297,5 +309,4 @@ const styles = StyleSheet.create({
   rowTitle: { fontFamily: fonts.medium, fontSize: 15 },
   meta: { fontFamily: fonts.regular, fontSize: 12.5 },
   amount: { fontFamily: fonts.bold, fontSize: 15 },
-  empty: { fontFamily: fonts.regular, fontSize: 15, textAlign: 'center', marginTop: 60 },
 });

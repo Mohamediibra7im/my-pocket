@@ -107,7 +107,7 @@ export default function AddSpending() {
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={[styles.sheet, { backgroundColor: theme.background }]}
+      style={[styles.sheet, { backgroundColor: theme.background, paddingTop: insets.top }]}
     >
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>

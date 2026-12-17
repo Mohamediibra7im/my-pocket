@@ -9,6 +9,7 @@ const sub = (s: Partial<Subscription>): Subscription => ({
   renewsOn: '2027-01-05',
   trial: false,
   cancelled: false,
+  icon: null,
   ...s,
 });
 
@@ -29,8 +30,19 @@ describe('potTarget', () => {
 });
 
 describe('potStatus', () => {
+  test('a renewal paid without saving first still covers this month', () => {
+    expect(potStatus({ target: 200 * EGP, saved: 0, paid: 200 * EGP })).toMatchObject({
+      missing: 0,
+      balance: 0,
+      progress: 1,
+    });
+    // One of two subscriptions paid: the other still needs saving for.
+    expect(potStatus({ target: 400 * EGP, saved: 0, paid: 200 * EGP }).missing).toBe(200 * EGP);
+  });
+
   test('shows progress and what is still missing', () => {
     expect(potStatus({ target: 400 * EGP, saved: 300 * EGP, paid: 0 })).toEqual({
+      covered: 300 * EGP,
       balance: 300 * EGP,
       progress: 0.75,
       missing: 100 * EGP,
@@ -39,6 +51,7 @@ describe('potStatus', () => {
 
   test('paying moves money out of the pot without changing progress', () => {
     expect(potStatus({ target: 400 * EGP, saved: 400 * EGP, paid: 200 * EGP })).toEqual({
+      covered: 400 * EGP,
       balance: 200 * EGP,
       progress: 1,
       missing: 0,
@@ -50,7 +63,7 @@ describe('potStatus', () => {
   });
 
   test('no subscriptions means nothing to save', () => {
-    expect(potStatus({ target: 0, saved: 0, paid: 0 })).toEqual({ balance: 0, progress: 1, missing: 0 });
+    expect(potStatus({ target: 0, saved: 0, paid: 0 })).toEqual({ covered: 0, balance: 0, progress: 1, missing: 0 });
   });
 });
 

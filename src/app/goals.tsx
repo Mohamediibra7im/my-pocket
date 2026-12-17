@@ -1,6 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Plus, Target, X } from 'lucide-react-native';
+import { Plus, Target, Trash2, X } from 'lucide-react-native';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -14,10 +15,12 @@ import { checkAmount, checkName } from '../core/validation';
 import { useAccounts } from '../db/accounts';
 import { addGoal, addToGoal, deleteGoal, getGoals, getSavingsTotal, type Goal } from '../db/repo';
 import { fonts, statusColors, useTheme } from '../theme';
+import { useKeyboardScroll } from '../components/useKeyboardScroll';
 
 /** Goals set aside part of what's already in Savings, so you see what each one still needs. */
 export default function GoalsScreen() {
   const theme = useTheme();
+  const keyboard = useKeyboardScroll();
   const db = useSQLiteContext();
   const { names, colors } = useAccounts();
   const [goals, setGoals] = useState<Goal[]>([]);
@@ -71,7 +74,7 @@ export default function GoalsScreen() {
   }
 
   async function remove(id: number) {
-    if (deleting !== id) return setDeleting(id);
+    setDeleting(null);
     await deleteGoal(db, id);
     setDeleting(null);
     await load();
@@ -80,170 +83,184 @@ export default function GoalsScreen() {
   const input = [styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.line }];
 
   return (
-    <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
-      <SubHeader title="Savings goals" subtitle={`${formatEgp(free)} EGP free in ${names.savings}`} />
-      <View style={styles.body}>
-        {goals.length === 0 && !adding ? (
-          <EmptyState
-            Icon={Target}
-            color={colors.savings}
-            title="Save for something"
-            body={`Make a goal, like a new laptop, then set aside part of ${names.savings} for it and watch it fill up.`}
-            action="Add a goal"
-            onAction={() => setAdding(true)}
-          />
-        ) : (
-          <Section title="Goals" hint={`Set aside part of ${names.savings} for each goal. No money moves.`}>
-            <Card>
-              {goals.map((g, i) => {
-                const done = g.saved >= g.target;
-                const open = topUp?.id === g.id;
-                const confirm = deleting === g.id;
-                return (
-                  <Appear key={g.id} index={i} style={styles.goal}>
-                    <View style={styles.goalHead}>
-                      <Text style={[styles.goalName, { color: theme.text }]} numberOfLines={1}>
-                        {g.name}
-                      </Text>
-                      <Text style={[styles.meta, { color: done ? theme.success : theme.muted }]}>
-                        {done ? 'Reached' : `${Math.floor((g.saved / g.target) * 100)}%`}
-                      </Text>
-                      <Pressable
-                        onPress={() => remove(g.id)}
-                        accessibilityRole="button"
-                        accessibilityLabel={confirm ? `Tap again to delete ${g.name}` : `Delete ${g.name}`}
-                        hitSlop={8}
-                        style={[styles.delete, confirm && { backgroundColor: theme.danger }]}
-                      >
-                        <X color={confirm ? theme.background : theme.muted} size={16} />
-                      </Pressable>
-                    </View>
-                    <ProgressBar
-                      progress={Math.min(1, g.saved / g.target)}
-                      color={done ? theme.success : colors.savings}
-                      track={theme.line}
-                    />
-                    <View style={styles.goalFoot}>
-                      <Text style={[styles.meta, { color: confirm ? theme.danger : theme.muted }]}>
-                        {confirm ? 'Tap × again to delete' : `${formatEgp(g.saved)} of ${formatEgp(g.target)} EGP`}
-                      </Text>
-                      {!done && !open && (
+    <View style={{ flex: 1 }}>
+      <ScrollView {...keyboard.scrollProps} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+        <SubHeader title="Savings goals" subtitle={`${formatEgp(free)} EGP free in ${names.savings}`} />
+        <View style={styles.body}>
+          {goals.length === 0 && !adding ? (
+            <EmptyState
+              Icon={Target}
+              color={colors.savings}
+              title="Save for something"
+              body={`Make a goal, like a new laptop, then set aside part of ${names.savings} for it and watch it fill up.`}
+              action="Add a goal"
+              onAction={() => setAdding(true)}
+            />
+          ) : (
+            <Section title="Goals" hint={`Set aside part of ${names.savings} for each goal. No money moves.`}>
+              <Card>
+                {goals.map((g, i) => {
+                  const done = g.saved >= g.target;
+                  const open = topUp?.id === g.id;
+                  return (
+                    <Appear key={g.id} index={i} style={styles.goal}>
+                      <View style={styles.goalHead}>
+                        <Text style={[styles.goalName, { color: theme.text }]} numberOfLines={1}>
+                          {g.name}
+                        </Text>
+                        <Text style={[styles.meta, { color: done ? theme.success : theme.muted }]}>
+                          {done ? 'Reached' : `${Math.floor((g.saved / g.target) * 100)}%`}
+                        </Text>
                         <Pressable
-                          onPress={() => setTopUp({ id: g.id, text: '', error: null })}
+                          onPress={() => setDeleting(g.id)}
                           accessibilityRole="button"
-                          accessibilityLabel={`Set aside money for ${g.name}`}
-                          style={({ pressed }) => [
-                            styles.small,
-                            { borderColor: theme.line, opacity: pressed ? 0.7 : 1 },
-                          ]}
+                          accessibilityLabel={`Delete ${g.name}`}
+                          hitSlop={8}
+                          style={styles.delete}
                         >
-                          <Text style={[styles.smallText, { color: theme.text }]}>Set aside</Text>
+                          <X color={theme.muted} size={16} />
                         </Pressable>
-                      )}
-                    </View>
-                    {open && (
-                      <View style={{ gap: 6 }}>
-                        <View style={styles.topUpRow}>
-                          <TextInput
-                            value={topUp.text}
-                            onChangeText={(text) => setTopUp({ ...topUp, text, error: null })}
-                            placeholder={`Amount, up to ${formatEgp(Math.min(free, g.target - g.saved))}`}
-                            placeholderTextColor={theme.muted}
-                            keyboardType="decimal-pad"
-                            autoFocus
-                            style={[input, { flex: 1 }, topUp.error && styles.invalid]}
-                            accessibilityLabel={`Amount to set aside for ${g.name}`}
-                          />
+                      </View>
+                      <ProgressBar
+                        progress={Math.min(1, g.saved / g.target)}
+                        color={done ? theme.success : colors.savings}
+                        track={theme.line}
+                      />
+                      <View style={styles.goalFoot}>
+                        <Text style={[styles.meta, { color: theme.muted }]}>
+                          {`${formatEgp(g.saved)} of ${formatEgp(g.target)} EGP`}
+                        </Text>
+                        {!done && !open && (
                           <Pressable
-                            onPress={() => confirmTopUp(g)}
+                            onPress={() => setTopUp({ id: g.id, text: '', error: null })}
                             accessibilityRole="button"
+                            accessibilityLabel={`Set aside money for ${g.name}`}
                             style={({ pressed }) => [
-                              styles.confirm,
-                              { backgroundColor: theme.text, opacity: pressed ? 0.85 : 1 },
+                              styles.small,
+                              { borderColor: theme.line, opacity: pressed ? 0.7 : 1 },
                             ]}
                           >
-                            <Text style={[styles.smallText, { color: theme.background }]}>Add</Text>
+                            <Text style={[styles.smallText, { color: theme.text }]}>Set aside</Text>
                           </Pressable>
-                          <Pressable
-                            onPress={() => setTopUp(null)}
-                            accessibilityRole="button"
-                            accessibilityLabel="Cancel"
-                            hitSlop={8}
-                          >
-                            <X color={theme.muted} size={18} />
-                          </Pressable>
-                        </View>
-                        <FieldError message={topUp.error} />
+                        )}
                       </View>
-                    )}
-                  </Appear>
-                );
-              })}
+                      {open && (
+                        <View style={{ gap: 6 }}>
+                          <View style={styles.topUpRow}>
+                            <TextInput
+                              onFocus={keyboard.onFocus}
+                              value={topUp.text}
+                              onChangeText={(text) => setTopUp({ ...topUp, text, error: null })}
+                              placeholder={`Amount, up to ${formatEgp(Math.min(free, g.target - g.saved))}`}
+                              placeholderTextColor={theme.muted}
+                              keyboardType="decimal-pad"
+                              autoFocus
+                              style={[input, { flex: 1 }, topUp.error && styles.invalid]}
+                              accessibilityLabel={`Amount to set aside for ${g.name}`}
+                            />
+                            <Pressable
+                              onPress={() => confirmTopUp(g)}
+                              accessibilityRole="button"
+                              style={({ pressed }) => [
+                                styles.confirm,
+                                { backgroundColor: theme.text, opacity: pressed ? 0.85 : 1 },
+                              ]}
+                            >
+                              <Text style={[styles.smallText, { color: theme.background }]}>Add</Text>
+                            </Pressable>
+                            <Pressable
+                              onPress={() => setTopUp(null)}
+                              accessibilityRole="button"
+                              accessibilityLabel="Cancel"
+                              hitSlop={8}
+                            >
+                              <X color={theme.muted} size={18} />
+                            </Pressable>
+                          </View>
+                          <FieldError message={topUp.error} />
+                        </View>
+                      )}
+                    </Appear>
+                  );
+                })}
 
-              {adding ? (
-                <View style={styles.form}>
-                  <View style={styles.formHead}>
-                    <Text style={[styles.formTitle, { color: theme.text }]}>New goal</Text>
+                {adding ? (
+                  <View style={styles.form}>
+                    <View style={styles.formHead}>
+                      <Text style={[styles.formTitle, { color: theme.text }]}>New goal</Text>
+                      <Pressable
+                        onPress={() => {
+                          setAdding(false);
+                          setTried(false);
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel="Cancel"
+                        hitSlop={10}
+                      >
+                        <X color={theme.muted} size={18} />
+                      </Pressable>
+                    </View>
+                    <TextInput
+                      onFocus={keyboard.onFocus}
+                      value={name}
+                      onChangeText={setName}
+                      placeholder="Name, e.g. New laptop"
+                      placeholderTextColor={theme.muted}
+                      style={[input, errors.name && styles.invalid]}
+                      maxLength={60}
+                      accessibilityLabel="Goal name"
+                    />
+                    <FieldError message={errors.name} />
+                    <TextInput
+                      onFocus={keyboard.onFocus}
+                      value={target}
+                      onChangeText={setTarget}
+                      placeholder="Target in EGP"
+                      placeholderTextColor={theme.muted}
+                      keyboardType="decimal-pad"
+                      style={[input, errors.target && styles.invalid]}
+                      accessibilityLabel="Target amount"
+                    />
+                    <FieldError message={errors.target} />
                     <Pressable
-                      onPress={() => {
-                        setAdding(false);
-                        setTried(false);
-                      }}
+                      onPress={create}
                       accessibilityRole="button"
-                      accessibilityLabel="Cancel"
-                      hitSlop={10}
+                      style={({ pressed }) => [
+                        styles.addButton,
+                        { backgroundColor: theme.text, opacity: pressed ? 0.85 : 1 },
+                      ]}
                     >
-                      <X color={theme.muted} size={18} />
+                      <Text style={[styles.addButtonText, { color: theme.background }]}>Add goal</Text>
                     </Pressable>
                   </View>
-                  <TextInput
-                    value={name}
-                    onChangeText={setName}
-                    placeholder="Name, e.g. New laptop"
-                    placeholderTextColor={theme.muted}
-                    style={[input, errors.name && styles.invalid]}
-                    maxLength={60}
-                    accessibilityLabel="Goal name"
-                  />
-                  <FieldError message={errors.name} />
-                  <TextInput
-                    value={target}
-                    onChangeText={setTarget}
-                    placeholder="Target in EGP"
-                    placeholderTextColor={theme.muted}
-                    keyboardType="decimal-pad"
-                    style={[input, errors.target && styles.invalid]}
-                    accessibilityLabel="Target amount"
-                  />
-                  <FieldError message={errors.target} />
+                ) : (
                   <Pressable
-                    onPress={create}
+                    onPress={() => setAdding(true)}
                     accessibilityRole="button"
-                    style={({ pressed }) => [
-                      styles.addButton,
-                      { backgroundColor: theme.text, opacity: pressed ? 0.85 : 1 },
-                    ]}
+                    style={({ pressed }) => [styles.addRow, { opacity: pressed ? 0.6 : 1 }]}
                   >
-                    <Text style={[styles.addButtonText, { color: theme.background }]}>Add goal</Text>
+                    <View style={[styles.iconBox, { backgroundColor: theme.raised }]}>
+                      <Plus color={theme.text} size={18} strokeWidth={2.2} />
+                    </View>
+                    <Text style={[styles.goalName, { color: theme.text }]}>Add a goal</Text>
                   </Pressable>
-                </View>
-              ) : (
-                <Pressable
-                  onPress={() => setAdding(true)}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [styles.addRow, { opacity: pressed ? 0.6 : 1 }]}
-                >
-                  <View style={[styles.iconBox, { backgroundColor: theme.raised }]}>
-                    <Plus color={theme.text} size={18} strokeWidth={2.2} />
-                  </View>
-                  <Text style={[styles.goalName, { color: theme.text }]}>Add a goal</Text>
-                </Pressable>
-              )}
-            </Card>
-          </Section>
-        )}
-      </View>
-    </ScrollView>
+                )}
+              </Card>
+            </Section>
+          )}
+        </View>
+        <View style={{ height: keyboard.space }} />
+      </ScrollView>
+      <ConfirmDialog
+        visible={deleting !== null}
+        Icon={Trash2}
+        title={`Delete ${goals.find((x) => x.id === deleting)?.name ?? 'this goal'}?`}
+        body="The money set aside for it goes back to free savings. Nothing moves out of Savings."
+        confirmLabel="Delete"
+        onCancel={() => setDeleting(null)}
+        onConfirm={() => deleting !== null && remove(deleting)}
+      />
+    </View>
   );
 }
 

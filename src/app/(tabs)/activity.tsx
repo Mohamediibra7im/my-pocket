@@ -2,6 +2,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import {
   ArrowDownLeft,
+  ArrowLeftRight,
   ArrowUpRight,
   ChartColumn,
   ChevronRight,
@@ -64,6 +65,8 @@ export default function Activity() {
     if (days.at(-1)?.title !== heading) days.push({ title: heading, items: [], out: 0, in: 0 });
     const day = days.at(-1)!;
     day.items.push(t);
+    // Moving money between your own accounts is neither spending nor income.
+    if (t.kind === 'transfer') continue;
     if (t.direction === 'out') day.out += t.amount ?? 0;
     if (t.direction === 'in') day.in += t.amount ?? 0;
   }
@@ -219,6 +222,7 @@ export default function Activity() {
             <Card>
               {day.items.map((t, i) => {
                 const out = t.direction === 'out';
+                const moved = t.kind === 'transfer';
                 const color = t.account_key ? accountColors[t.account_key] : theme.muted;
                 return (
                   <Appear index={d * 3 + i} key={t.id}>
@@ -229,23 +233,31 @@ export default function Activity() {
                       style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}
                     >
                       <View style={[styles.iconBox, { backgroundColor: theme.raised }]}>
-                        {out ? <ArrowUpRight color={color} size={18} /> : <ArrowDownLeft color={color} size={18} />}
+                        {moved ? (
+                          <ArrowLeftRight color={color} size={18} />
+                        ) : out ? (
+                          <ArrowUpRight color={color} size={18} />
+                        ) : (
+                          <ArrowDownLeft color={color} size={18} />
+                        )}
                       </View>
                       <View style={{ flex: 1 }}>
                         <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
                           {title(t, accountNames)}
                         </Text>
                         <Text style={[styles.meta, { color: theme.muted }]}>
-                          {t.account_key
-                            ? accountNames[t.account_key]
-                            : t.kind === 'salary'
-                              ? 'Split across accounts'
-                              : ''}
+                          {moved && t.account_key
+                            ? `From ${accountNames[t.account_key]}`
+                            : t.account_key
+                              ? accountNames[t.account_key]
+                              : t.kind === 'salary'
+                                ? 'Split across accounts'
+                                : ''}
                           {t.status === 'review' ? ' · needs review' : ''}
                         </Text>
                       </View>
-                      <Text style={[styles.amount, { color: out ? theme.text : theme.success }]}>
-                        {t.amount === null ? '—' : `${out ? '−' : '+'}${formatEgp(t.amount)}`}
+                      <Text style={[styles.amount, { color: moved ? theme.muted : out ? theme.text : theme.success }]}>
+                        {t.amount === null ? '—' : `${moved ? '' : out ? '−' : '+'}${formatEgp(t.amount)}`}
                       </Text>
                     </Pressable>
                   </Appear>

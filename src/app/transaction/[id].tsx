@@ -4,7 +4,6 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { ArrowRight, MapPin, Trash2, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FieldError } from '../../components/FieldError';
 import { amountStyle, Card } from '../../components/ui';
@@ -14,7 +13,8 @@ import { checkAmount, checkName } from '../../core/validation';
 import { deleteTransaction, getTransaction, updateSpend, type TransactionDetail } from '../../db/repo';
 import { fonts, useTheme } from '../../theme';
 import { useAccounts } from '../../db/accounts';
-import { Appear, swap } from '../../components/motion';
+import { Appear } from '../../components/motion';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 
 const spendAccounts: AccountKey[] = ['daily', 'personal', 'growth', 'family', 'buffer', 'savings'];
 
@@ -82,7 +82,7 @@ export default function TransactionScreen() {
   }
 
   async function remove() {
-    if (!confirming) return setConfirming(true);
+    setConfirming(false);
     await deleteTransaction(db, t!.id);
     if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     close();
@@ -97,7 +97,7 @@ export default function TransactionScreen() {
   });
 
   return (
-    <View style={[styles.sheet, { backgroundColor: theme.background }]}>
+    <View style={[styles.sheet, { backgroundColor: theme.background, paddingTop: insets.top }]}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
           <View>
@@ -212,22 +212,19 @@ export default function TransactionScreen() {
 
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16), borderTopColor: theme.line }]}>
         <Pressable
-          onPress={remove}
+          onPress={() => setConfirming(true)}
           accessibilityRole="button"
           style={({ pressed }) => [
             styles.deleteButton,
             !editable && { flex: 1 },
             {
               borderColor: theme.danger,
-              backgroundColor: confirming ? theme.danger : 'transparent',
               opacity: pressed ? 0.8 : 1,
             },
           ]}
         >
-          <Trash2 color={confirming ? theme.background : theme.danger} size={16} />
-          <Text style={[styles.deleteText, { color: confirming ? theme.background : theme.danger }]}>
-            {confirming ? 'Tap again to delete' : 'Delete'}
-          </Text>
+          <Trash2 color={theme.danger} size={16} />
+          <Text style={[styles.deleteText, { color: theme.danger }]}>Delete</Text>
         </Pressable>
         {editable && (
           <Pressable
@@ -245,11 +242,21 @@ export default function TransactionScreen() {
           </Pressable>
         )}
       </View>
-      {confirming && (
-        <Animated.Text entering={swap} style={[styles.confirmHint, { color: theme.muted, bottom: insets.bottom + 84 }]}>
-          This can’t be undone.
-        </Animated.Text>
-      )}
+      <ConfirmDialog
+        visible={confirming}
+        Icon={Trash2}
+        title={`Delete ${t.kind === 'salary' ? 'this salary' : t.kind === 'extra' ? 'this money in' : t.kind === 'transfer' ? 'this move' : 'this spending'}?`}
+        body={
+          t.kind === 'salary' || t.kind === 'extra'
+            ? 'It and its split across your accounts are removed for good.'
+            : t.kind === 'transfer'
+              ? 'Both sides of the move are undone: the money goes back where it came from.'
+              : 'It’s removed for good, and the money goes back to its account.'
+        }
+        confirmLabel="Delete"
+        onCancel={() => setConfirming(false)}
+        onConfirm={remove}
+      />
     </View>
   );
 }
@@ -328,5 +335,4 @@ const styles = StyleSheet.create({
   deleteText: { fontFamily: fonts.bold, fontSize: 15 },
   button: { borderRadius: 16, paddingVertical: 16, alignItems: 'center' },
   buttonText: { fontFamily: fonts.bold, fontSize: 16 },
-  confirmHint: { position: 'absolute', alignSelf: 'center', fontFamily: fonts.regular, fontSize: 12 },
 });

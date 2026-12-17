@@ -1,9 +1,9 @@
 import * as Haptics from 'expo-haptics';
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { CalendarDays, Check, ChevronRight, Plus, Repeat, X } from 'lucide-react-native';
+import { Ban, CalendarDays, Check, ChevronRight, Pencil, Plus, Repeat, Trash2, X } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, Keyboard } from 'react-native';
 import { CalendarPicker } from '../../components/CalendarPicker';
 import { FieldError } from '../../components/FieldError';
 import { ProgressBar } from '../../components/ProgressBar';
@@ -26,6 +26,11 @@ import { fonts, statusColors, useTheme } from '../../theme';
 import { useAccounts } from '../../db/accounts';
 import { Appear, exit, reflow } from '../../components/motion';
 import { EmptyState } from '../../components/EmptyState';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { IconPicker } from '../../components/IconPicker';
+import { ServiceIcon } from '../../components/ServiceIcon';
+import { matchService } from '../../core/services';
+import { useKeyboardScroll } from '../../components/useKeyboardScroll';
 
 /** Overdue is red, today or tomorrow is yellow, later is plain. */
 function renewalTone(renewsOn: string): 'danger' | 'warning' | null {
@@ -43,6 +48,7 @@ function renewalText(renewsOn: string) {
 
 export default function Subscriptions() {
   const theme = useTheme();
+  const keyboard = useKeyboardScroll();
   const { colors: accountColors } = useAccounts();
   const potColor = accountColors.personal;
   const db = useSQLiteContext();
@@ -54,8 +60,12 @@ export default function Subscriptions() {
   const [adding, setAdding] = useState(false);
   // When set, the form edits this subscription instead of adding a new one.
   const [editingId, setEditingId] = useState<number | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  // The icon action waiting for its second tap.
+  const [confirming, setConfirming] = useState<'cancel' | 'delete' | null>(null);
   const [name, setName] = useState('');
+  // The icon you picked; until you pick one, the name chooses it ("Netflix" gets Netflix's logo).
+  const [pickedIcon, setPickedIcon] = useState<{ key: string | null } | null>(null);
+  const [pickingIcon, setPickingIcon] = useState(false);
   const [price, setPrice] = useState('');
   const [cycle, setCycle] = useState<Cycle>('monthly');
   const [renews, setRenews] = useState<string | null>(null);
@@ -99,9 +109,11 @@ export default function Subscriptions() {
     date: dateError && (tried || renews !== null) ? dateError : null,
   };
   const valid = nameCheck.ok && priceCheck.ok && dateError === null;
+  const icon = pickedIcon ? pickedIcon.key : matchService(name);
 
   function resetForm() {
     setName('');
+    setPickedIcon(null);
     setPrice('');
     setCycle('monthly');
     setRenews(null);
@@ -109,24 +121,24 @@ export default function Subscriptions() {
     setTried(false);
     setAdding(false);
     setEditingId(null);
-    setConfirmDelete(false);
+    setConfirming(null);
   }
 
   function edit(s: Subscription) {
     setEditingId(s.id);
     setName(s.name);
+    setPickedIcon({ key: s.icon });
     setPrice(toInputAmount(s.price));
     setCycle(s.cycle);
     setRenews(s.renewsOn);
     setTrial(s.trial);
     setTried(false);
-    setConfirmDelete(false);
+    setConfirming(null);
     setAdding(true);
   }
 
   async function remove() {
     if (editingId === null) return;
-    if (!confirmDelete) return setConfirmDelete(true);
     await deleteSubscription(db, editingId);
     resetForm();
     await load();
@@ -142,7 +154,7 @@ export default function Subscriptions() {
   async function add() {
     setTried(true);
     if (!valid || !nameCheck.ok || !nameCheck.value || !priceCheck.ok || renews === null) return;
-    const values = { name: nameCheck.value, price: priceCheck.value, cycle, renewsOn: renews, trial };
+    const values = { name: nameCheck.value, price: priceCheck.value, cycle, renewsOn: renews, trial, icon };
     if (editingId === null) await addSubscription(db, values);
     else await updateSubscription(db, editingId, values);
     resetForm();
@@ -169,66 +181,72 @@ export default function Subscriptions() {
   const chipText = (selected: boolean) => [styles.chipText, { color: selected ? theme.background : theme.text }];
 
   return (
-    <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+    <ScrollView {...keyboard.scrollProps} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
       <ScreenTitle title="Subscriptions" subtitle="Save for renewals, a little at a time" />
       <View style={styles.body}>
         {/* Pot */}
-        <Section title="Subscriptions pot" hint="Money you set aside inside Personal.">
-          <Card plain>
-            <View style={styles.potTop}>
-              <Text style={[styles.big, { color: theme.text }]}>{formatEgp(pot.saved)}</Text>
-              <Text style={[styles.unit, { color: theme.muted }]}>
-                {target === 0 ? 'EGP saved' : `of ${formatEgp(target)} EGP`}
-              </Text>
-            </View>
-            {target > 0 && (
-              <ProgressBar
-                progress={status.progress}
-                color={status.missing > 0 ? potColor : theme.success}
-                track={theme.line}
-                height={8}
-              />
-            )}
-            <Text
-              style={[
-                styles.potHint,
-                { color: target === 0 ? theme.muted : status.missing > 0 ? theme.warning : theme.success },
-              ]}
-            >
-              {target === 0
-                ? 'Add a subscription to set a target.'
-                : status.missing > 0
-                  ? `Save ${formatEgp(status.missing)} EGP more this month.`
-                  : `Covered. ${formatEgp(status.balance)} EGP left in the pot.`}
-            </Text>
-            <View style={styles.inline}>
-              <TextInput
-                value={potInput}
-                onChangeText={setPotInput}
-                placeholder="Amount"
-                placeholderTextColor={theme.muted}
-                keyboardType="decimal-pad"
-                style={[input, styles.potInput, potCheck.ok === false && potCheck.error && styles.invalid]}
-                accessibilityLabel="Amount to add to the pot"
-                onSubmitEditing={savePot}
-              />
-              <Pressable
-                onPress={savePot}
-                disabled={potAmount === null}
-                accessibilityRole="button"
-                style={({ pressed }) => [
-                  styles.smallButton,
-                  { backgroundColor: potAmount === null ? theme.raised : theme.text, opacity: pressed ? 0.8 : 1 },
+        {/* The pot only makes sense once there is something to save for. */}
+        {subs.length > 0 && (
+          <Section title="Subscriptions pot" hint="Money you set aside inside Personal.">
+            <Card plain>
+              <View style={styles.potTop}>
+                <Text style={[styles.big, { color: theme.text }]}>{formatEgp(status.covered)}</Text>
+                <Text style={[styles.unit, { color: theme.muted }]}>
+                  {target === 0 ? 'EGP saved' : `of ${formatEgp(target)} EGP`}
+                </Text>
+              </View>
+              {target > 0 && (
+                <ProgressBar
+                  progress={status.progress}
+                  color={status.missing > 0 ? potColor : theme.success}
+                  track={theme.line}
+                  height={8}
+                />
+              )}
+              <Text
+                style={[
+                  styles.potHint,
+                  { color: target === 0 ? theme.muted : status.missing > 0 ? theme.warning : theme.success },
                 ]}
               >
-                <Text style={[styles.smallButtonText, { color: potAmount === null ? theme.muted : theme.background }]}>
-                  Add to pot
-                </Text>
-              </Pressable>
-            </View>
-            <FieldError message={potCheck.ok ? null : potCheck.error} />
-          </Card>
-        </Section>
+                {target === 0
+                  ? 'Add a subscription to set a target.'
+                  : status.missing > 0
+                    ? `Save ${formatEgp(status.missing)} EGP more this month.`
+                    : `Covered. ${formatEgp(status.balance)} EGP left in the pot.`}
+              </Text>
+              <View style={styles.inline}>
+                <TextInput
+                  onFocus={keyboard.onFocus}
+                  value={potInput}
+                  onChangeText={setPotInput}
+                  placeholder="Amount"
+                  placeholderTextColor={theme.muted}
+                  keyboardType="decimal-pad"
+                  style={[input, styles.potInput, potCheck.ok === false && potCheck.error && styles.invalid]}
+                  accessibilityLabel="Amount to add to the pot"
+                  onSubmitEditing={savePot}
+                />
+                <Pressable
+                  onPress={savePot}
+                  disabled={potAmount === null}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [
+                    styles.smallButton,
+                    { backgroundColor: potAmount === null ? theme.raised : theme.text, opacity: pressed ? 0.8 : 1 },
+                  ]}
+                >
+                  <Text
+                    style={[styles.smallButtonText, { color: potAmount === null ? theme.muted : theme.background }]}
+                  >
+                    Add to pot
+                  </Text>
+                </Pressable>
+              </View>
+              <FieldError message={potCheck.ok ? null : potCheck.error} />
+            </Card>
+          </Section>
+        )}
 
         {/* List + add */}
         {subs.length === 0 && !adding ? (
@@ -236,7 +254,7 @@ export default function Subscriptions() {
             Icon={Repeat}
             color={accountColors.personal}
             title="No subscriptions yet"
-            body="Add Netflix, your phone plan or anything that renews. The pot above saves for them every month."
+            body="Add Netflix, your phone plan or anything that renews. A pot inside Personal then saves for them, a little each month."
             action="Add a subscription"
             onAction={() => setAdding(true)}
           />
@@ -261,11 +279,7 @@ export default function Subscriptions() {
                       accessibilityLabel={`Edit ${s.name}`}
                       style={({ pressed }) => [styles.subRow, { opacity: pressed ? 0.6 : 1 }]}
                     >
-                      <View style={[styles.avatar, { backgroundColor: theme.raised }]}>
-                        <Text style={[styles.avatarText, { color: potColor }]}>
-                          {s.name.trim().charAt(0).toUpperCase()}
-                        </Text>
-                      </View>
+                      <ServiceIcon iconKey={s.icon} name={s.name} size={40} fallbackColor={potColor} />
                       <View style={{ flex: 1, gap: 3 }}>
                         <View style={styles.inline}>
                           <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
@@ -326,17 +340,35 @@ export default function Subscriptions() {
                       <X color={theme.muted} size={18} />
                     </Pressable>
                   </View>
-                  <TextInput
-                    value={name}
-                    onChangeText={setName}
-                    placeholder="Name, e.g. Netflix"
-                    placeholderTextColor={theme.muted}
-                    style={[input, errors.name && styles.invalid]}
-                    maxLength={60}
-                    accessibilityLabel="Subscription name"
-                  />
+                  <View style={styles.nameRow}>
+                    <Pressable
+                      onPress={() => {
+                        Keyboard.dismiss();
+                        setPickingIcon(true);
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel="Change the icon"
+                      style={({ pressed }) => [{ opacity: pressed ? 0.7 : 1 }]}
+                    >
+                      <ServiceIcon iconKey={icon} name={name || '+'} size={46} fallbackColor={potColor} />
+                      <View style={[styles.editBadge, { backgroundColor: theme.text, borderColor: theme.card }]}>
+                        <Pencil color={theme.background} size={10} strokeWidth={2.6} />
+                      </View>
+                    </Pressable>
+                    <TextInput
+                      onFocus={keyboard.onFocus}
+                      value={name}
+                      onChangeText={setName}
+                      placeholder="Name, e.g. Netflix"
+                      placeholderTextColor={theme.muted}
+                      style={[input, { flex: 1 }, errors.name && styles.invalid]}
+                      maxLength={60}
+                      accessibilityLabel="Subscription name"
+                    />
+                  </View>
                   <FieldError message={errors.name} />
                   <TextInput
+                    onFocus={keyboard.onFocus}
                     value={price}
                     onChangeText={setPrice}
                     placeholder="Price in EGP"
@@ -371,7 +403,10 @@ export default function Subscriptions() {
                     </Pressable>
                   </View>
                   <Pressable
-                    onPress={() => setPickingDate(true)}
+                    onPress={() => {
+                      Keyboard.dismiss();
+                      setPickingDate(true);
+                    }}
                     accessibilityRole="button"
                     accessibilityLabel="Next renewal date"
                     style={({ pressed }) => [
@@ -390,52 +425,54 @@ export default function Subscriptions() {
                     <ChevronRight color={theme.muted} size={18} />
                   </Pressable>
                   <FieldError message={errors.date} />
-                  <Pressable
-                    onPress={add}
-                    accessibilityRole="button"
-                    style={({ pressed }) => [
-                      styles.addButton,
-                      { backgroundColor: theme.text, opacity: tried && !valid ? 0.4 : pressed ? 0.85 : 1 },
-                    ]}
-                  >
-                    <Text style={[styles.addButtonText, { color: theme.background }]}>
-                      {editingId === null ? 'Add subscription' : 'Save changes'}
-                    </Text>
-                  </Pressable>
-                  {editingId !== null && (
+                  {/* One row: save takes the room; "I cancelled it" and delete are icons that ask for a second tap. */}
+                  <View style={styles.actionRow}>
                     <Pressable
-                      onPress={async () => {
-                        const sub = subs.find((x) => x.id === editingId);
-                        if (sub) await cancel(sub);
-                        resetForm();
-                      }}
+                      onPress={add}
                       accessibilityRole="button"
                       style={({ pressed }) => [
-                        styles.deleteButton,
-                        { borderColor: theme.warning, opacity: pressed ? 0.8 : 1 },
+                        styles.addButton,
+                        styles.saveButton,
+                        { backgroundColor: theme.text, opacity: tried && !valid ? 0.4 : pressed ? 0.85 : 1 },
                       ]}
                     >
-                      <Text style={[styles.addButtonText, { color: theme.warning }]}>I cancelled it</Text>
-                    </Pressable>
-                  )}
-                  {editingId !== null && (
-                    <Pressable
-                      onPress={remove}
-                      accessibilityRole="button"
-                      style={({ pressed }) => [
-                        styles.deleteButton,
-                        {
-                          borderColor: theme.danger,
-                          backgroundColor: confirmDelete ? theme.danger : 'transparent',
-                          opacity: pressed ? 0.8 : 1,
-                        },
-                      ]}
-                    >
-                      <Text style={[styles.addButtonText, { color: confirmDelete ? theme.background : theme.danger }]}>
-                        {confirmDelete ? 'Tap again to delete for good' : 'Delete subscription'}
+                      <Text style={[styles.addButtonText, { color: theme.background }]}>
+                        {editingId === null ? 'Add subscription' : 'Save changes'}
                       </Text>
                     </Pressable>
-                  )}
+                    {editingId !== null && (
+                      <>
+                        <Pressable
+                          onPress={() => setConfirming('cancel')}
+                          accessibilityRole="button"
+                          accessibilityLabel="I cancelled it"
+                          style={({ pressed }) => [
+                            styles.iconAction,
+                            {
+                              borderColor: theme.warning,
+                              opacity: pressed ? 0.8 : 1,
+                            },
+                          ]}
+                        >
+                          <Ban color={theme.warning} size={20} />
+                        </Pressable>
+                        <Pressable
+                          onPress={() => setConfirming('delete')}
+                          accessibilityRole="button"
+                          accessibilityLabel="Delete"
+                          style={({ pressed }) => [
+                            styles.iconAction,
+                            {
+                              borderColor: theme.danger,
+                              opacity: pressed ? 0.8 : 1,
+                            },
+                          ]}
+                        >
+                          <Trash2 color={theme.danger} size={20} />
+                        </Pressable>
+                      </>
+                    )}
+                  </View>
                 </View>
               ) : (
                 <Pressable
@@ -454,6 +491,43 @@ export default function Subscriptions() {
         )}
       </View>
 
+      <ConfirmDialog
+        visible={confirming === 'delete'}
+        Icon={Trash2}
+        title={`Delete ${name.trim() || 'this subscription'}?`}
+        body="It's removed for good. Payments you already made stay in Activity."
+        confirmLabel="Delete"
+        onCancel={() => setConfirming(null)}
+        onConfirm={async () => {
+          setConfirming(null);
+          await remove();
+        }}
+      />
+      <ConfirmDialog
+        visible={confirming === 'cancel'}
+        tone="warning"
+        Icon={Ban}
+        title={`Cancelled ${name.trim() || 'it'}?`}
+        body="It stops renewing here and no longer counts toward the pot. Its past payments stay."
+        confirmLabel="Yes, cancelled"
+        onCancel={() => setConfirming(null)}
+        onConfirm={async () => {
+          setConfirming(null);
+          const sub = subs.find((x) => x.id === editingId);
+          if (sub) await cancel(sub);
+          resetForm();
+        }}
+      />
+      <IconPicker
+        visible={pickingIcon}
+        name={name}
+        value={icon}
+        onClose={() => setPickingIcon(false)}
+        onPick={(key) => {
+          setPickedIcon({ key });
+          setPickingIcon(false);
+        }}
+      />
       <CalendarPicker
         visible={pickingDate}
         title="Next renewal"
@@ -464,6 +538,7 @@ export default function Subscriptions() {
           setPickingDate(false);
         }}
       />
+      <View style={{ height: keyboard.space }} />
     </ScrollView>
   );
 }
@@ -471,8 +546,18 @@ export default function Subscriptions() {
 const styles = StyleSheet.create({
   subItem: { paddingVertical: 12, gap: 10 },
   subRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  avatar: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { fontFamily: fonts.bold, fontSize: 17 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  editBadge: {
+    position: 'absolute',
+    right: -4,
+    bottom: -4,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   rowTitle: { fontFamily: fonts.bold, fontSize: 15, flexShrink: 1 },
   meta: { fontFamily: fonts.regular, fontSize: 12.5 },
   price: { alignItems: 'flex-end' },
@@ -536,6 +621,8 @@ const styles = StyleSheet.create({
   },
   dateText: { flex: 1, fontFamily: fonts.regular, fontSize: 15 },
   addButton: { borderRadius: 14, paddingVertical: 14, alignItems: 'center', marginTop: 4 },
-  deleteButton: { borderWidth: 1.5, borderRadius: 14, paddingVertical: 13, alignItems: 'center' },
   addButtonText: { fontFamily: fonts.bold, fontSize: 15 },
+  actionRow: { flexDirection: 'row', gap: 8, marginTop: 4 },
+  saveButton: { flex: 1, marginTop: 0 },
+  iconAction: { width: 50, borderWidth: 1.5, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
 });

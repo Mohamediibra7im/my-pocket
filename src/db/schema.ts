@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { defaultPlan, type AccountKey } from '../core/budget';
 
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 const LATEST = SCHEMA_VERSION;
 
 export type ScheduleKey = 'salary' | 'family' | 'savings' | 'buffer' | 'sweep';
@@ -175,6 +175,10 @@ export async function initializeDatabase(db: SQLiteDatabase) {
            WHERE kind = 'spend' AND merchant IS NOT NULL AND trim(merchant) != '' AND account_key IS NOT NULL
            ORDER BY created_at, id;
       `);
+    }
+    if (version.user_version < 10) {
+      // The logo or icon you picked for a subscription (a key from core/services); empty means its initial.
+      await db.execAsync('ALTER TABLE subscriptions ADD COLUMN icon TEXT');
     }
     await db.execAsync(`PRAGMA user_version = ${LATEST}`);
   });

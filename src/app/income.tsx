@@ -75,7 +75,7 @@ export default function Income() {
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={[styles.sheet, { backgroundColor: theme.background }]}
+      style={[styles.sheet, { backgroundColor: theme.background, paddingTop: insets.top }]}
     >
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
@@ -100,7 +100,7 @@ export default function Income() {
               placeholder="0"
               placeholderTextColor={theme.muted}
               keyboardType="decimal-pad"
-              autoFocus
+              autoFocus={params.type === 'extra' && !params.amount}
               style={[styles.amountInput, { color: theme.text, ...amountStyle(amountText, 52) }]}
               accessibilityLabel="Amount received in EGP"
             />

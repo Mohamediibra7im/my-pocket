@@ -3,7 +3,8 @@ import { Stack } from 'expo-router';
 import { SQLiteProvider } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { Platform } from 'react-native';
+import { Platform, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { AccountsProvider } from '../db/accounts';
 import { initializeDatabase } from '../db/schema';
@@ -33,18 +34,16 @@ function useWebStyles(thumb: string, focus: string) {
 
 // Small screens (add, move money, a movement's details) open as a sheet on phones.
 // formSheet is a native presentation; the browser preview gets a plain screen.
+// Adding money, moving it and editing a movement get the whole screen, rising from the bottom.
 const sheetOptions = {
-  presentation: Platform.OS === 'web' ? ('card' as const) : ('formSheet' as const),
-  // On web there is no native sheet, so the screen rises from the bottom instead of sliding in sideways.
-  animation: Platform.OS === 'web' ? ('fade_from_bottom' as const) : undefined,
-  sheetAllowedDetents: [0.85],
-  sheetGrabberVisible: true,
-  sheetCornerRadius: 28,
+  presentation: Platform.OS === 'web' ? ('card' as const) : ('fullScreenModal' as const),
+  animation: Platform.OS === 'web' ? ('fade_from_bottom' as const) : ('slide_from_bottom' as const),
 };
 
 export default function RootLayout() {
   const [loaded] = useFonts({ Lexend_400Regular, Lexend_500Medium, Lexend_700Bold });
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   useWebStyles(theme.line, theme.muted);
   if (!loaded) return null;
   return (
@@ -59,6 +58,18 @@ export default function RootLayout() {
               <Stack.Screen key={name} name={name} options={sheetOptions} />
             ))}
           </Stack>
+          {/* Android draws apps under the status bar: keep scrolled content from showing behind the clock. */}
+          <View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 0,
+              height: insets.top,
+              backgroundColor: theme.background,
+            }}
+          />
         </AccountsProvider>
       </SQLiteProvider>
     </GestureHandlerRootView>

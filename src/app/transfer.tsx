@@ -86,7 +86,7 @@ export default function Transfer() {
   );
 
   return (
-    <View style={[styles.sheet, { backgroundColor: theme.background }]}>
+    <View style={[styles.sheet, { backgroundColor: theme.background, paddingTop: insets.top }]}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
           <Text style={[styles.title, { color: theme.text }]}>Move money</Text>

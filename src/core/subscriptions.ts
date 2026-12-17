@@ -10,6 +10,8 @@ export type Subscription = {
   renewsOn: string;
   trial: boolean;
   cancelled: boolean;
+  /** A key from core/services, or null to show the name's first letter. */
+  icon: string | null;
 };
 
 /**
@@ -22,11 +24,17 @@ export function potTarget(subs: Subscription[]): number {
     .reduce((sum, s) => sum + (s.cycle === 'monthly' ? s.price : Math.ceil(s.price / 12)), 0);
 }
 
+/**
+ * How far this month's subscriptions are covered. A renewal paid straight from Personal counts
+ * as covered too, so covered is whichever is larger: what you saved or what you already paid.
+ */
 export function potStatus({ target, saved, paid }: { target: number; saved: number; paid: number }) {
+  const covered = Math.max(saved, paid);
   return {
-    balance: saved - paid,
-    progress: target === 0 ? 1 : Math.min(1, saved / target),
-    missing: Math.max(0, target - saved),
+    covered,
+    balance: Math.max(0, saved - paid),
+    progress: target === 0 ? 1 : Math.min(1, covered / target),
+    missing: Math.max(0, target - covered),
   };
 }
 

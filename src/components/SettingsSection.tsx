@@ -35,6 +35,7 @@ import { scheduleNames, type ScheduleKey } from '../db/schema';
 import { fonts, statusColors, useTheme } from '../theme';
 import { palette, useAccounts } from '../db/accounts';
 import { Appear, exit, reflow } from './motion';
+import { useKeyboardScroll } from './useKeyboardScroll';
 
 const sourceKinds: { kind: Source['kind']; label: string }[] = [
   { kind: 'main', label: 'Main' },
@@ -59,6 +60,7 @@ export const sectionTitles: Record<SettingsSectionKey, { title: string; subtitle
 /** One part of Settings, shown on its own page. All parts share the same loading and checks. */
 export function SettingsSection({ section }: { section: SettingsSectionKey }) {
   const theme = useTheme();
+  const keyboard = useKeyboardScroll();
   const { names: accountNames, colors: accountColors, save: saveAccount } = useAccounts();
   // Which account is being renamed / recoloured, and its draft values.
   const [editingAccount, setEditingAccount] = useState<AccountKey | null>(null);
@@ -190,7 +192,7 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
   ];
 
   return (
-    <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+    <ScrollView {...keyboard.scrollProps} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
       <SubHeader title={sectionTitles[section].title} subtitle={sectionTitles[section].subtitle} />
       <View style={styles.body}>
         {/* Sources */}
@@ -243,6 +245,7 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
                     </Pressable>
                   </View>
                   <TextInput
+                    onFocus={keyboard.onFocus}
                     value={newName}
                     onChangeText={setNewName}
                     placeholder="Name, e.g. QNB card"
@@ -253,6 +256,7 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
                   />
                   <FieldError message={sourceErrors.name} />
                   <TextInput
+                    onFocus={keyboard.onFocus}
                     value={newIdentifier}
                     onChangeText={setNewIdentifier}
                     placeholder="Last 4 digits or wallet number"
@@ -332,6 +336,7 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
                       </Pressable>
                     </View>
                     <TextInput
+                      onFocus={keyboard.onFocus}
                       value={accountName}
                       onChangeText={setAccountName}
                       placeholder="Account name"
@@ -454,6 +459,7 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
                   unit="EGP"
                   field={
                     <TextInput
+                      onFocus={keyboard.onFocus}
                       value={baseText}
                       onChangeText={setBaseText}
                       keyboardType="decimal-pad"
@@ -472,6 +478,7 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
                     invalid={parsedAmounts[key] === null}
                     field={
                       <TextInput
+                        onFocus={keyboard.onFocus}
                         value={amounts[key]}
                         onChangeText={(t) => setAmounts({ ...amounts, [key]: t })}
                         keyboardType="decimal-pad"
@@ -546,6 +553,7 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
                     invalid={!!percentError}
                     field={
                       <TextInput
+                        onFocus={keyboard.onFocus}
                         value={percents[key]}
                         onChangeText={(t) => setPercents({ ...percents, [key]: t })}
                         keyboardType="number-pad"
@@ -580,6 +588,7 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
           </>
         )}
       </View>
+      <View style={{ height: keyboard.space }} />
     </ScrollView>
   );
 }

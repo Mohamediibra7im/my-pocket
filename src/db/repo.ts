@@ -223,6 +223,7 @@ type SubscriptionRow = {
   renews_on: string;
   trial: number;
   cancelled: number;
+  icon: string | null;
 };
 
 export async function getSubscriptions(db: SQLiteDatabase): Promise<Subscription[]> {
@@ -237,17 +238,19 @@ export async function getSubscriptions(db: SQLiteDatabase): Promise<Subscription
     renewsOn: r.renews_on,
     trial: r.trial === 1,
     cancelled: r.cancelled === 1,
+    icon: r.icon ?? null,
   }));
 }
 
 export async function addSubscription(db: SQLiteDatabase, s: Omit<Subscription, 'id' | 'cancelled'>) {
   await db.runAsync(
-    'INSERT INTO subscriptions (name, price, cycle, renews_on, trial) VALUES (?, ?, ?, ?, ?)',
+    'INSERT INTO subscriptions (name, price, cycle, renews_on, trial, icon) VALUES (?, ?, ?, ?, ?, ?)',
     s.name,
     s.price,
     s.cycle,
     s.renewsOn,
     s.trial ? 1 : 0,
+    s.icon,
   );
 }
 
@@ -391,12 +394,13 @@ export async function transfer(
 
 export async function updateSubscription(db: SQLiteDatabase, id: number, s: Omit<Subscription, 'id' | 'cancelled'>) {
   await db.runAsync(
-    'UPDATE subscriptions SET name = ?, price = ?, cycle = ?, renews_on = ?, trial = ? WHERE id = ?',
+    'UPDATE subscriptions SET name = ?, price = ?, cycle = ?, renews_on = ?, trial = ?, icon = ? WHERE id = ?',
     s.name,
     s.price,
     s.cycle,
     s.renewsOn,
     s.trial ? 1 : 0,
+    s.icon,
     id,
   );
 }

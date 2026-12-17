@@ -1,9 +1,10 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { CalendarDays, ChevronRight, HandCoins, Plus, X } from 'lucide-react-native';
+import { CalendarDays, ChevronRight, HandCoins, Plus, Trash2, X } from 'lucide-react-native';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, Keyboard } from 'react-native';
 import { CalendarPicker } from '../components/CalendarPicker';
 import { FieldError } from '../components/FieldError';
 import { Appear } from '../components/motion';
@@ -15,10 +16,12 @@ import { todayIso } from '../core/subscriptions';
 import { checkAmount, checkName } from '../core/validation';
 import { addExpected, deleteExpected, getExpected, type Expected } from '../db/repo';
 import { fonts, statusColors, useTheme } from '../theme';
+import { useKeyboardScroll } from '../components/useKeyboardScroll';
 
 /** Money you know is coming: add it ahead, then tap "Got it" when it lands. */
 export default function ExpectedScreen() {
   const theme = useTheme();
+  const keyboard = useKeyboardScroll();
   const db = useSQLiteContext();
   const [items, setItems] = useState<Expected[]>([]);
   const [adding, setAdding] = useState(false);
@@ -64,7 +67,7 @@ export default function ExpectedScreen() {
   }
 
   async function remove(id: number) {
-    if (deleting !== id) return setDeleting(id);
+    setDeleting(null);
     await deleteExpected(db, id);
     setDeleting(null);
     await load();
@@ -84,7 +87,7 @@ export default function ExpectedScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+      <ScrollView {...keyboard.scrollProps} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
         <SubHeader
           title="Expected money"
           subtitle={items.length ? `${formatEgp(total)} EGP on the way` : 'Payments you know are coming'}
@@ -104,7 +107,6 @@ export default function ExpectedScreen() {
               <Card>
                 {items.map((e, i) => {
                   const due = dueLabel(e.dueOn, today);
-                  const confirm = deleting === e.id;
                   return (
                     <Appear key={e.id} index={i} style={styles.row}>
                       <View style={[styles.avatar, { backgroundColor: theme.raised }]}>
@@ -116,13 +118,8 @@ export default function ExpectedScreen() {
                         <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
                           {e.name}
                         </Text>
-                        <Text
-                          style={[
-                            styles.meta,
-                            { color: confirm ? theme.danger : due.late ? theme.warning : theme.muted },
-                          ]}
-                        >
-                          {confirm ? 'Tap × again to delete' : `${formatEgp(e.amount)} EGP · ${due.text}`}
+                        <Text style={[styles.meta, { color: due.late ? theme.warning : theme.muted }]}>
+                          {`${formatEgp(e.amount)} EGP · ${due.text}`}
                         </Text>
                       </View>
                       <Pressable
@@ -137,13 +134,13 @@ export default function ExpectedScreen() {
                         <Text style={[styles.gotItText, { color: theme.success }]}>Got it</Text>
                       </Pressable>
                       <Pressable
-                        onPress={() => remove(e.id)}
+                        onPress={() => setDeleting(e.id)}
                         accessibilityRole="button"
-                        accessibilityLabel={confirm ? `Tap again to delete ${e.name}` : `Delete ${e.name}`}
+                        accessibilityLabel={`Delete ${e.name}`}
                         hitSlop={8}
-                        style={[styles.delete, confirm && { backgroundColor: theme.danger }]}
+                        style={styles.delete}
                       >
-                        <X color={confirm ? theme.background : theme.muted} size={16} />
+                        <X color={theme.muted} size={16} />
                       </Pressable>
                     </Appear>
                   );
@@ -163,6 +160,7 @@ export default function ExpectedScreen() {
                       </Pressable>
                     </View>
                     <TextInput
+                      onFocus={keyboard.onFocus}
                       value={name}
                       onChangeText={setName}
                       placeholder="From, e.g. Scori"
@@ -173,6 +171,7 @@ export default function ExpectedScreen() {
                     />
                     <FieldError message={errors.name} />
                     <TextInput
+                      onFocus={keyboard.onFocus}
                       value={amount}
                       onChangeText={setAmount}
                       placeholder="Amount in EGP"
@@ -183,7 +182,10 @@ export default function ExpectedScreen() {
                     />
                     <FieldError message={errors.amount} />
                     <Pressable
-                      onPress={() => setPickingDate(true)}
+                      onPress={() => {
+                        Keyboard.dismiss();
+                        setPickingDate(true);
+                      }}
                       accessibilityRole="button"
                       accessibilityLabel="Expected date"
                       style={({ pressed }) => [
@@ -229,8 +231,18 @@ export default function ExpectedScreen() {
             </Section>
           )}
         </View>
+        <View style={{ height: keyboard.space }} />
       </ScrollView>
 
+      <ConfirmDialog
+        visible={deleting !== null}
+        Icon={Trash2}
+        title={`Delete ${items.find((x) => x.id === deleting)?.name ?? 'this expected payment'}?`}
+        body="It's removed from what's coming in. Money you already recorded stays."
+        confirmLabel="Delete"
+        onCancel={() => setDeleting(null)}
+        onConfirm={() => deleting !== null && remove(deleting)}
+      />
       <CalendarPicker
         visible={pickingDate}
         title="Expected on"

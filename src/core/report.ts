@@ -48,3 +48,39 @@ export function summarize(rows: ReportRow[], topN = 5): Report {
 export function change(now: number, before: number): number | null {
   return before === 0 ? null : Math.round(((now - before) / before) * 100);
 }
+
+export type PeriodChoice =
+  { kind: 'this-month' } | { kind: 'last-month' } | { kind: 'today' } | { kind: 'custom'; from: string; to: string };
+
+export type Period = { from: number; to: number; previous: { from: number; to: number } | null };
+
+const DAY = 86_400_000;
+const startOfDay = (iso: string) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).getTime();
+};
+
+/**
+ * The time window [from, to) a report covers, and the one before it to compare with.
+ * Months run salary to salary; today and picked dates run whole days and compare with the
+ * same number of days just before. Null when there's no salary yet for a month report.
+ */
+export function periodRange(choice: PeriodChoice, salaryStarts: number[], now: number): Period | null {
+  if (choice.kind === 'this-month' || choice.kind === 'last-month') {
+    const i = choice.kind === 'this-month' ? 0 : 1;
+    const from = salaryStarts[i];
+    if (from === undefined) return null;
+    const to = i === 0 ? now + 1 : salaryStarts[0];
+    const before = salaryStarts[i + 1];
+    return { from, to, previous: before === undefined ? null : { from: before, to: from } };
+  }
+  const today = new Date(now);
+  const todayIso = `${today.getFullYear()}-${today.getMonth() + 1}-${today.getDate()}`;
+  const [a, b] =
+    choice.kind === 'today'
+      ? [todayIso, todayIso]
+      : [choice.from, choice.to].sort((x, y) => startOfDay(x) - startOfDay(y));
+  const from = startOfDay(a);
+  const to = startOfDay(b) + DAY;
+  return { from, to, previous: { from: from - (to - from), to: from } };
+}

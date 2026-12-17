@@ -1,4 +1,4 @@
-import { change, summarize, type ReportRow } from './report';
+import { change, periodRange, summarize, type ReportRow } from './report';
 
 const r = (
   kind: ReportRow['kind'],
@@ -45,4 +45,43 @@ test('change compared with last month', () => {
   expect(change(1200, 1000)).toBe(20);
   expect(change(800, 1000)).toBe(-20);
   expect(change(500, 0)).toBeNull();
+});
+
+describe('periodRange', () => {
+  const at = (y: number, m: number, d: number, h = 0) => new Date(y, m - 1, d, h).getTime();
+  const starts = [at(2026, 12, 20, 9), at(2026, 11, 20, 9), at(2026, 10, 20, 9)];
+  const now = at(2026, 12, 25, 15);
+
+  test('this month runs from the latest salary to now, compared with the month before', () => {
+    expect(periodRange({ kind: 'this-month' }, starts, now)).toEqual({
+      from: starts[0],
+      to: now + 1,
+      previous: { from: starts[1], to: starts[0] },
+    });
+  });
+
+  test('last month runs salary to salary', () => {
+    expect(periodRange({ kind: 'last-month' }, starts, now)).toEqual({
+      from: starts[1],
+      to: starts[0],
+      previous: { from: starts[2], to: starts[1] },
+    });
+    expect(periodRange({ kind: 'last-month' }, starts.slice(0, 1), now)).toBeNull();
+  });
+
+  test('today is the whole day, compared with yesterday', () => {
+    expect(periodRange({ kind: 'today' }, [], now)).toEqual({
+      from: at(2026, 12, 25),
+      to: at(2026, 12, 26),
+      previous: { from: at(2026, 12, 24), to: at(2026, 12, 25) },
+    });
+  });
+
+  test('picked dates include both days, in either order, compared with as many days before', () => {
+    expect(periodRange({ kind: 'custom', from: '2026-12-09', to: '2026-12-03' }, [], now)).toEqual({
+      from: at(2026, 12, 3),
+      to: at(2026, 12, 10),
+      previous: { from: at(2026, 11, 26), to: at(2026, 12, 3) },
+    });
+  });
 });

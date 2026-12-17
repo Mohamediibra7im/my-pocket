@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { EmptyState } from '../components/EmptyState';
 import { useSQLiteContext } from 'expo-sqlite';
-import { ArrowDownLeft, ArrowUpRight, ChartColumn, FileDown } from 'lucide-react-native';
+import { ArrowDownLeft, ArrowUpRight, CalendarRange, ChartColumn, FileDown } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { reportHtml } from '../core/reportPdf';
@@ -13,23 +13,35 @@ import { Appear } from '../components/motion';
 import { ProgressBar } from '../components/ProgressBar';
 import { Card, PAGE_PADDING, Section, SubHeader } from '../components/ui';
 import { formatEgp } from '../core/money';
-import { change, summarize, type Report } from '../core/report';
+import { change, periodRange, summarize, type PeriodChoice, type Report } from '../core/report';
+import { CalendarPicker } from '../components/CalendarPicker';
 import { useAccounts } from '../db/accounts';
 import { getMovementsBetween, getSalaryStarts } from '../db/repo';
 import { fonts, useTheme } from '../theme';
 
-type Month = { label: string; from: number; to: number };
+const range = (from: number, to: number) => {
+  const a = new Date(from).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const b = new Date(to).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  return a === b ? a : `${a} – ${b}`;
+};
 
-const range = (from: number, to: number) =>
-  `${new Date(from).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} – ${new Date(to).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`;
+const chips: { kind: PeriodChoice['kind']; label: string }[] = [
+  { kind: 'this-month', label: 'This month' },
+  { kind: 'last-month', label: 'Last month' },
+  { kind: 'today', label: 'Today' },
+  { kind: 'custom', label: 'Pick dates' },
+];
 
-/** Where the money went this month (salary to now) or last month, compared with the month before. */
+/** Where the money went in a month, today or any dates you pick, compared with the period before. */
 export default function ReportScreen() {
   const theme = useTheme();
   const db = useSQLiteContext();
   const { names, colors } = useAccounts();
-  const [months, setMonths] = useState<Month[] | null>(null);
-  const [which, setWhich] = useState(0);
+  const [starts, setStarts] = useState<number[] | null>(null);
+  const [now, setNow] = useState<number | null>(null);
+  const [choice, setChoice] = useState<PeriodChoice>({ kind: 'this-month' });
+  // Picking dates: first the start, then the end.
+  const [picking, setPicking] = useState<null | { step: 'from' } | { step: 'to'; from: string }>(null);
   const [data, setData] = useState<{ now: Report; before: Report | null } | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [making, setMaking] = useState(false);
@@ -37,31 +49,28 @@ export default function ReportScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      getSalaryStarts(db).then((starts) => {
-        const m: Month[] = starts.slice(0, 3).map((from, i) => ({
-          label: i === 0 ? 'This month' : i === 1 ? 'Last month' : 'Before',
-          from,
-          to: i === 0 ? Date.now() + 1 : starts[i - 1],
-        }));
-        setMonths(m);
-      });
+      // "Now" is read when the page opens, not on every render.
+      setNow(Date.now());
+      getSalaryStarts(db).then(setStarts);
     }, [db]),
   );
 
-  const month = months?.[which];
-  const previous = months?.[which + 1];
+  const period = starts && now !== null ? periodRange(choice, starts, now) : null;
+  const month = period;
+  const previous = period?.previous ?? null;
 
   useFocusEffect(
     useCallback(() => {
-      if (!month) return;
+      if (!period) return setData(null);
       Promise.all([
-        getMovementsBetween(db, month.from, month.to),
+        getMovementsBetween(db, period.from, period.to),
         previous ? getMovementsBetween(db, previous.from, previous.to) : Promise.resolve(null),
       ]).then(([now, before]) => setData({ now: summarize(now), before: before ? summarize(before) : null }));
-    }, [db, month, previous]),
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [db, period?.from, period?.to, previous?.from, previous?.to]),
   );
 
-  if (!months) return null;
+  if (!starts) return null;
 
   /** The report as a designed A4 PDF: share sheet on phones, print dialog ("Save as PDF") in a browser. */
   async function downloadPdf() {
@@ -87,38 +96,70 @@ export default function ReportScreen() {
     }
   }
 
-  const tabs = months.slice(0, 2);
   const diff = data?.before ? change(data.now.spent, data.before.spent) : null;
+  const than =
+    choice.kind === 'today' ? 'yesterday' : choice.kind === 'custom' ? 'the days before' : 'the month before';
   const maxAccount = Math.max(1, ...(data?.now.byAccount.map((a) => a.spent) ?? [1]));
 
   return (
     <ScrollView contentContainerStyle={styles.page}>
-      <SubHeader title="Report" subtitle={month ? range(month.from, month.to - 1) : 'Starts with your first salary'} />
+      <SubHeader title="Report" subtitle={month ? range(month.from, month.to - 1) : 'Pick a period'} />
       <View style={styles.body}>
-        {tabs.length > 1 && (
-          <View style={[styles.switch, { backgroundColor: theme.raised, borderColor: theme.line }]}>
-            {tabs.map((m, i) => (
+        {/* One bar, four equal parts: nothing to scroll. Dates is an icon; the range shows below. */}
+        <View style={[styles.segments, { backgroundColor: theme.raised, borderColor: theme.line }]}>
+          {chips.map((c) => {
+            const selected = choice.kind === c.kind;
+            return (
               <Pressable
-                key={m.label}
-                onPress={() => setWhich(i)}
+                key={c.kind}
+                onPress={() =>
+                  c.kind === 'custom' ? setPicking({ step: 'from' }) : setChoice({ kind: c.kind } as PeriodChoice)
+                }
                 accessibilityRole="tab"
-                accessibilityState={{ selected: i === which }}
-                style={[styles.switchItem, i === which && { backgroundColor: theme.text }]}
+                accessibilityLabel={c.label}
+                accessibilityState={{ selected }}
+                style={[
+                  styles.segment,
+                  c.kind === 'custom' && styles.segmentIcon,
+                  selected && { backgroundColor: theme.text },
+                ]}
               >
-                <Text style={[styles.switchText, { color: i === which ? theme.background : theme.muted }]}>
-                  {m.label}
-                </Text>
+                {c.kind === 'custom' ? (
+                  <CalendarRange color={selected ? theme.background : theme.muted} size={18} />
+                ) : (
+                  <Text
+                    style={[styles.segmentText, { color: selected ? theme.background : theme.muted }]}
+                    numberOfLines={1}
+                  >
+                    {c.label}
+                  </Text>
+                )}
               </Pressable>
-            ))}
-          </View>
+            );
+          })}
+        </View>
+        {choice.kind === 'custom' && period && (
+          <Pressable
+            onPress={() => setPicking({ step: 'from' })}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.rangeRow, { opacity: pressed ? 0.6 : 1 }]}
+          >
+            <CalendarRange color={theme.muted} size={15} />
+            <Text style={[styles.rangeText, { color: theme.text }]}>{range(period.from, period.to - 1)}</Text>
+            <Text style={[styles.rangeChange, { color: theme.info }]}>Change</Text>
+          </Pressable>
         )}
 
-        {!month && (
+        {!month && (choice.kind === 'this-month' || choice.kind === 'last-month') && (
           <EmptyState
             Icon={ChartColumn}
             color={theme.info}
-            title="No report yet"
-            body="Your report starts with your first salary. Add it, and every month gets its own report."
+            title={choice.kind === 'last-month' ? 'No last month yet' : 'No report yet'}
+            body={
+              choice.kind === 'last-month'
+                ? 'Last month appears after your second salary. Pick dates to see any days you like.'
+                : 'Your report starts with your first salary. Add it, and every month gets its own report.'
+            }
             action="I got my salary"
             onAction={() => router.push('/income?type=salary')}
           />
@@ -136,7 +177,11 @@ export default function ReportScreen() {
                 </Text>
                 {diff !== null && (
                   <Text style={[styles.change, { color: diff > 0 ? theme.warning : theme.success }]}>
-                    {diff > 0 ? `${diff}% more` : diff < 0 ? `${-diff}% less` : 'Same'} than before
+                    {diff > 0
+                      ? `${diff}% more than ${than}`
+                      : diff < 0
+                        ? `${-diff}% less than ${than}`
+                        : `Same as ${than}`}
                   </Text>
                 )}
               </View>
@@ -219,6 +264,19 @@ export default function ReportScreen() {
           </>
         )}
       </View>
+      <CalendarPicker
+        visible={picking !== null}
+        title={picking?.step === 'to' ? 'To (pick the same day for one day)' : 'From'}
+        value={picking?.step === 'to' ? picking.from : null}
+        onClose={() => setPicking(null)}
+        onDone={(iso) => {
+          if (picking?.step === 'from') setPicking({ step: 'to', from: iso });
+          else if (picking?.step === 'to') {
+            setChoice({ kind: 'custom', from: picking.from, to: iso });
+            setPicking(null);
+          }
+        }}
+      />
     </ScrollView>
   );
 }
@@ -236,17 +294,13 @@ const styles = StyleSheet.create({
   pdfText: { fontFamily: fonts.bold, fontSize: 16 },
   page: { paddingBottom: 40 },
   body: { paddingHorizontal: PAGE_PADDING, gap: 4 },
-  switch: {
-    flexDirection: 'row',
-    alignSelf: 'flex-start',
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 3,
-    gap: 3,
-    marginTop: 8,
-  },
-  switchItem: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 9 },
-  switchText: { fontFamily: fonts.medium, fontSize: 13 },
+  segments: { flexDirection: 'row', borderWidth: 1, borderRadius: 14, padding: 3, gap: 3, marginTop: 8 },
+  segment: { flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 11, paddingVertical: 9 },
+  segmentIcon: { flex: 0, width: 48 },
+  segmentText: { fontFamily: fonts.medium, fontSize: 13 },
+  rangeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
+  rangeText: { flex: 1, fontFamily: fonts.medium, fontSize: 14 },
+  rangeChange: { fontFamily: fonts.medium, fontSize: 13.5 },
   totals: { flexDirection: 'row', gap: 10, marginTop: 16 },
   total: { flex: 1, borderWidth: 1, borderRadius: 18, padding: 14, gap: 4 },
   totalLabel: { fontFamily: fonts.medium, fontSize: 13, marginTop: 4 },

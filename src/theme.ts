@@ -1,28 +1,22 @@
-import { useColorScheme } from 'react-native';
+// The app is dark only.
 
 export const accountColors = {
-  family: '#2E4A6E',
-  daily: '#D9663D',
-  personal: '#A8739F',
-  growth: '#3E8E8A',
-  savings: '#5E9B6E',
-  buffer: '#E0A526',
+  family: '#7B9BD1',
+  daily: '#E8825A',
+  personal: '#C795BF',
+  growth: '#5DB5AE',
+  savings: '#7CBE8E',
+  buffer: '#EBB84A',
 } as const;
 
-const light = {
-  background: '#F5EDE1',
-  card: '#FBF6EE',
-  text: '#2A2420',
-  muted: '#8A7F72',
-  line: '#E6DBCB',
-};
-
-const dark: typeof light = {
-  background: '#1C1A18',
-  card: '#26231F',
+const theme = {
+  background: '#151311',
+  card: '#201D1A',
+  raised: '#2A2622',
   text: '#F3ECE2',
-  muted: '#A39889',
-  line: '#3A352F',
+  muted: '#9A8F82',
+  line: '#34302B',
+  danger: '#E5735C',
 };
 
 export const fonts = {
@@ -32,5 +26,5 @@ export const fonts = {
 };
 
 export function useTheme() {
-  return useColorScheme() === 'dark' ? dark : light;
+  return theme;
 }

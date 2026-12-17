@@ -102,10 +102,7 @@ export default function Subscriptions() {
   const chipText = (selected: boolean) => [styles.chipText, { color: selected ? theme.background : theme.text }];
 
   return (
-    <ScrollView
-      contentContainerStyle={styles.page}
-      keyboardShouldPersistTaps="handled"
-    >
+    <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
       {/* Pot */}
       <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.line }]}>
         <Text style={[styles.label, { color: theme.muted }]}>Subscriptions pot · inside Personal</Text>
@@ -271,5 +268,5 @@ const styles = StyleSheet.create({
   addBox: { borderWidth: 1, borderStyle: 'dashed', borderRadius: 16, padding: 14, gap: 10 },
   chip: { borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
   chipText: { fontFamily: fonts.medium, fontSize: 13 },
-  error: { fontFamily: fonts.medium, fontSize: 13, color: '#C2452D' },
+  error: { fontFamily: fonts.medium, fontSize: 13, color: '#E5735C' },
 });

@@ -103,10 +103,7 @@ export default function Settings() {
   const input = [styles.input, { color: theme.text, backgroundColor: theme.card, borderColor: theme.line }];
 
   return (
-    <ScrollView
-      contentContainerStyle={styles.page}
-      keyboardShouldPersistTaps="handled"
-    >
+    <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
       {/* Sources */}
       <Text style={[styles.section, { color: theme.text }]}>Where your money is</Text>
       <Text style={[styles.hint, { color: theme.muted }]}>My Pocket finds these in your bank and wallet messages.</Text>
@@ -254,14 +251,14 @@ const styles = StyleSheet.create({
   },
   numberInput: { width: 96, textAlign: 'right', fontFamily: fonts.medium },
   dayInput: { width: 56, textAlign: 'center', fontFamily: fonts.medium },
-  invalid: { borderColor: '#C2452D' },
+  invalid: { borderColor: '#E5735C' },
   unit: { fontFamily: fonts.medium, fontSize: 13, width: 30 },
   fieldRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   dot: { width: 10, height: 10, borderRadius: 5 },
   chips: { flexDirection: 'row', gap: 8 },
   chip: { borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 },
   chipText: { fontFamily: fonts.medium, fontSize: 13 },
-  error: { fontFamily: fonts.medium, fontSize: 13, color: '#C2452D' },
+  error: { fontFamily: fonts.medium, fontSize: 13, color: '#E5735C' },
   secondaryButton: { borderWidth: 1.5, borderRadius: 12, paddingVertical: 10, alignItems: 'center' },
   secondaryText: { fontFamily: fonts.medium, fontSize: 15 },
   button: { borderRadius: 16, paddingVertical: 16, alignItems: 'center', marginTop: 24 },

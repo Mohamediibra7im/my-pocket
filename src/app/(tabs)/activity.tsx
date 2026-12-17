@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { ArrowDownLeft, ArrowUpRight, Search, X } from 'lucide-react-native';
+import { ArrowDownLeft, ArrowUpRight, ChartColumn, ChevronRight, Search, X } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { AccountKey } from '../../core/budget';
@@ -63,6 +63,25 @@ export default function Activity() {
     <ScrollView contentContainerStyle={styles.page}>
       <ScreenTitle title="Activity" subtitle="Every pound in and out" />
       <View style={styles.body}>
+        {items.length > 0 && (
+          <Pressable
+            onPress={() => router.push('/report')}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.reportLink,
+              { backgroundColor: theme.card, borderColor: theme.line, opacity: pressed ? 0.7 : 1 },
+            ]}
+          >
+            <View style={[styles.iconBox, { backgroundColor: theme.raised }]}>
+              <ChartColumn color={theme.text} size={18} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.rowTitle, { color: theme.text }]}>Monthly report</Text>
+              <Text style={[styles.meta, { color: theme.muted }]}>Where your money went, and a PDF to keep</Text>
+            </View>
+            <ChevronRight color={theme.muted} size={18} />
+          </Pressable>
+        )}
         {items.length > 0 && (
           <View style={styles.filters}>
             <View style={[styles.search, { backgroundColor: theme.card, borderColor: theme.line }]}>
@@ -228,6 +247,15 @@ export default function Activity() {
 }
 
 const styles = StyleSheet.create({
+  reportLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderWidth: 1,
+    borderRadius: 18,
+    padding: 12,
+    marginTop: 12,
+  },
   filters: { gap: 10, marginTop: 12 },
   search: {
     flexDirection: 'row',

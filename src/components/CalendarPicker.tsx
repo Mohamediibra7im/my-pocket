@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -38,13 +38,17 @@ export function CalendarPicker({
   const [gridWidth, setGridWidth] = useState(0);
   const boxW = Math.floor((gridWidth - GAP * 6) / 7);
 
-  useEffect(() => {
-    if (!visible) return;
-    const start = value ?? today;
-    setSelected(start);
-    const [y, m] = start.split('-').map(Number);
-    setView({ y, m });
-  }, [visible, value, today]);
+  // Start from the given date every time the sheet opens.
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+    if (visible) {
+      const start = value ?? today;
+      setSelected(start);
+      const [y, m] = start.split('-').map(Number);
+      setView({ y, m });
+    }
+  }
 
   const move = (delta: number) => {
     const index = view.y * 12 + (view.m - 1) + delta;

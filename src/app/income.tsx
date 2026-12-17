@@ -13,7 +13,7 @@ import { baseSalary, splitExtra, splitSalary, type AccountKey, type ExtraKey, ty
 import { formatEgp } from '../core/money';
 import { checkAmount, checkName } from '../core/validation';
 import { useAccounts } from '../db/accounts';
-import { getPlan, recordExtra, recordSalary } from '../db/repo';
+import { getPlan, markExpectedReceived, recordExtra, recordSalary } from '../db/repo';
 import { fonts, useTheme } from '../theme';
 
 type Kind = 'salary' | 'extra';
@@ -28,19 +28,20 @@ export default function Income() {
   const insets = useSafeAreaInsets();
   const db = useSQLiteContext();
   const { names, colors } = useAccounts();
-  const params = useLocalSearchParams<{ type?: string }>();
+  // From an expected payment: ?type=extra&amount=9500&from=Scori&expected=3
+  const params = useLocalSearchParams<{ type?: string; amount?: string; from?: string; expected?: string }>();
   const [kind, setKind] = useState<Kind>(params.type === 'extra' ? 'extra' : 'salary');
-  const [amountText, setAmountText] = useState('');
-  const [from, setFrom] = useState('');
+  const [amountText, setAmountText] = useState(params.amount ?? '');
+  const [from, setFrom] = useState(params.from ?? '');
   const [plan, setPlan] = useState<Plan | null>(null);
 
   useEffect(() => {
     getPlan(db).then((p) => {
       setPlan(p);
       // Salary starts filled with your usual amount.
-      if (params.type !== 'extra') setAmountText(String(baseSalary(p) / 100));
+      if (params.type !== 'extra' && !params.amount) setAmountText(String(baseSalary(p) / 100));
     });
-  }, [db, params.type]);
+  }, [db, params.type, params.amount]);
 
   const amountCheck = checkAmount(amountText);
   const amount = amountCheck.ok ? amountCheck.value : null;
@@ -64,8 +65,9 @@ export default function Income() {
 
   async function save() {
     if (!canSave || amount === null || !fromCheck.ok) return;
-    if (kind === 'salary') await recordSalary(db, amount, null, Date.now(), fromCheck.value);
-    else await recordExtra(db, amount, null, Date.now(), fromCheck.value);
+    if (kind === 'salary') await recordSalary(db, amount, null, undefined, fromCheck.value);
+    else await recordExtra(db, amount, null, undefined, fromCheck.value);
+    if (params.expected) await markExpectedReceived(db, Number(params.expected));
     if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     close();
   }

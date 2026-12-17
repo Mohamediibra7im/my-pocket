@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -42,12 +42,14 @@ export function DayTimePicker({
   const boxW = Math.floor((gridWidth - GAP * 6) / 7);
 
   // Start from the saved values every time the sheet opens.
-  useEffect(() => {
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
     if (visible) {
       setDay(initialDay);
       setClock(splitTime(initialMinute));
     }
-  }, [visible, initialDay, initialMinute]);
+  }
 
   const cell = (selected: boolean) => [
     styles.cell,

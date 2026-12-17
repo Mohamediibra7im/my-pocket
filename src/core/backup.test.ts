@@ -35,3 +35,23 @@ test('refuses a backup with a table missing', () => {
 test('names the file by date', () => {
   expect(backupFileName(new Date(2026, 11, 17))).toBe('my-pocket-backup-2026-12-17.json');
 });
+
+test('a backup from before expected money still restores', () => {
+  const old = {
+    app: 'my-pocket',
+    schemaVersion: 6,
+    exportedAt: '',
+    tables: {
+      accounts: [],
+      sources: [],
+      schedules: [],
+      subscriptions: [],
+      transactions: [],
+      pot_moves: [],
+      place_rules: [],
+    },
+  };
+  const result = checkBackup(old, 7);
+  expect(result.ok && result.backup.tables.expected).toEqual([]);
+  expect(result.ok && result.backup.tables.goals).toEqual([]);
+});

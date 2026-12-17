@@ -137,7 +137,7 @@ export default function BackupScreen() {
             <View style={styles.note}>
               <TriangleAlert color={theme.warning} size={16} />
               <Text style={[styles.noteText, { color: theme.warning }]}>
-                What's in the app now will be replaced. Save a backup first if you need it.
+                What’s in the app now will be replaced. Save a backup first if you need it.
               </Text>
             </View>
             <Pressable

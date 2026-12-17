@@ -1,0 +1,262 @@
+import { router, useFocusEffect } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
+import { CalendarDays, ChevronRight, Plus, X } from 'lucide-react-native';
+import { useCallback, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { CalendarPicker } from '../components/CalendarPicker';
+import { FieldError } from '../components/FieldError';
+import { Appear } from '../components/motion';
+import { Card, PAGE_PADDING, Section, SubHeader } from '../components/ui';
+import { dueLabel } from '../core/expected';
+import { formatEgp } from '../core/money';
+import { formatDate } from '../core/reminders';
+import { todayIso } from '../core/subscriptions';
+import { checkAmount, checkName } from '../core/validation';
+import { addExpected, deleteExpected, getExpected, type Expected } from '../db/repo';
+import { fonts, statusColors, useTheme } from '../theme';
+
+/** Money you know is coming: add it ahead, then tap "Got it" when it lands. */
+export default function ExpectedScreen() {
+  const theme = useTheme();
+  const db = useSQLiteContext();
+  const [items, setItems] = useState<Expected[]>([]);
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState('');
+  const [amount, setAmount] = useState('');
+  const [dueOn, setDueOn] = useState<string | null>(null);
+  const [pickingDate, setPickingDate] = useState(false);
+  const [tried, setTried] = useState(false);
+  const [deleting, setDeleting] = useState<number | null>(null);
+
+  const load = useCallback(() => getExpected(db).then(setItems), [db]);
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load]),
+  );
+
+  const today = todayIso();
+  const nameCheck = checkName(name, 'Name');
+  const amountCheck = checkAmount(amount);
+  const errors = {
+    name: !nameCheck.ok && (tried || name !== '') ? nameCheck.error : null,
+    amount: !amountCheck.ok ? (amountCheck.error ?? (tried ? 'Amount is required' : null)) : null,
+    date: tried && dueOn === null ? 'Pick when you expect it' : null,
+  };
+  const valid = nameCheck.ok && amountCheck.ok && dueOn !== null;
+  const total = items.reduce((sum, e) => sum + e.amount, 0);
+
+  function resetForm() {
+    setAdding(false);
+    setName('');
+    setAmount('');
+    setDueOn(null);
+    setTried(false);
+  }
+
+  async function add() {
+    setTried(true);
+    if (!valid || !nameCheck.ok || !nameCheck.value || !amountCheck.ok || dueOn === null) return;
+    await addExpected(db, { name: nameCheck.value, amount: amountCheck.value, dueOn });
+    resetForm();
+    await load();
+  }
+
+  async function remove(id: number) {
+    if (deleting !== id) return setDeleting(id);
+    await deleteExpected(db, id);
+    setDeleting(null);
+    await load();
+  }
+
+  function gotIt(e: Expected) {
+    const params = new URLSearchParams({
+      type: 'extra',
+      amount: String(e.amount / 100),
+      from: e.name,
+      expected: String(e.id),
+    });
+    router.push(`/income?${params}` as never);
+  }
+
+  const input = [styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.line }];
+
+  return (
+    <View style={{ flex: 1 }}>
+      <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+        <SubHeader
+          title="Expected money"
+          subtitle={items.length ? `${formatEgp(total)} EGP on the way` : 'Payments you know are coming'}
+        />
+        <View style={styles.body}>
+          <Section title="Coming in" hint="Tap “Got it” when the money arrives; it's split like any extra money.">
+            <Card>
+              {items.map((e, i) => {
+                const due = dueLabel(e.dueOn, today);
+                const confirm = deleting === e.id;
+                return (
+                  <Appear key={e.id} index={i} style={styles.row}>
+                    <View style={[styles.avatar, { backgroundColor: theme.raised }]}>
+                      <Text style={[styles.avatarText, { color: theme.success }]}>
+                        {e.name.charAt(0).toUpperCase()}
+                      </Text>
+                    </View>
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
+                        {e.name}
+                      </Text>
+                      <Text style={[styles.meta, { color: due.late ? theme.warning : theme.muted }]}>
+                        {formatEgp(e.amount)} EGP · {due.text}
+                      </Text>
+                    </View>
+                    <Pressable
+                      onPress={() => gotIt(e)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Got the money from ${e.name}`}
+                      style={({ pressed }) => [
+                        styles.gotIt,
+                        { borderColor: theme.success, opacity: pressed ? 0.7 : 1 },
+                      ]}
+                    >
+                      <Text style={[styles.gotItText, { color: theme.success }]}>Got it</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => remove(e.id)}
+                      accessibilityRole="button"
+                      accessibilityLabel={confirm ? `Tap again to delete ${e.name}` : `Delete ${e.name}`}
+                      hitSlop={8}
+                      style={[styles.delete, confirm && { backgroundColor: theme.danger }]}
+                    >
+                      <X color={confirm ? theme.background : theme.muted} size={16} />
+                    </Pressable>
+                  </Appear>
+                );
+              })}
+
+              {adding ? (
+                <View style={styles.form}>
+                  <View style={styles.formHead}>
+                    <Text style={[styles.formTitle, { color: theme.text }]}>New expected payment</Text>
+                    <Pressable onPress={resetForm} accessibilityRole="button" accessibilityLabel="Cancel" hitSlop={10}>
+                      <X color={theme.muted} size={18} />
+                    </Pressable>
+                  </View>
+                  <TextInput
+                    value={name}
+                    onChangeText={setName}
+                    placeholder="From, e.g. Scori"
+                    placeholderTextColor={theme.muted}
+                    style={[input, errors.name && styles.invalid]}
+                    maxLength={60}
+                    accessibilityLabel="Who it's from"
+                  />
+                  <FieldError message={errors.name} />
+                  <TextInput
+                    value={amount}
+                    onChangeText={setAmount}
+                    placeholder="Amount in EGP"
+                    placeholderTextColor={theme.muted}
+                    keyboardType="decimal-pad"
+                    style={[input, errors.amount && styles.invalid]}
+                    accessibilityLabel="Amount"
+                  />
+                  <FieldError message={errors.amount} />
+                  <Pressable
+                    onPress={() => setPickingDate(true)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Expected date"
+                    style={({ pressed }) => [
+                      styles.dateField,
+                      {
+                        backgroundColor: theme.background,
+                        borderColor: errors.date ? theme.danger : theme.line,
+                        opacity: pressed ? 0.7 : 1,
+                      },
+                    ]}
+                  >
+                    <CalendarDays color={theme.muted} size={18} />
+                    <Text style={[styles.dateText, { color: dueOn ? theme.text : theme.muted }]}>
+                      {dueOn ? `Expected ${formatDate(dueOn)}` : 'When do you expect it?'}
+                    </Text>
+                    <ChevronRight color={theme.muted} size={18} />
+                  </Pressable>
+                  <FieldError message={errors.date} />
+                  <Pressable
+                    onPress={add}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [
+                      styles.addButton,
+                      { backgroundColor: theme.text, opacity: tried && !valid ? 0.4 : pressed ? 0.85 : 1 },
+                    ]}
+                  >
+                    <Text style={[styles.addButtonText, { color: theme.background }]}>Add expected payment</Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <Pressable
+                  onPress={() => setAdding(true)}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.addRow, { opacity: pressed ? 0.6 : 1 }]}
+                >
+                  <View style={[styles.avatar, { backgroundColor: theme.raised }]}>
+                    <Plus color={theme.text} size={18} strokeWidth={2.2} />
+                  </View>
+                  <Text style={[styles.rowTitle, { color: theme.text }]}>Add expected money</Text>
+                </Pressable>
+              )}
+            </Card>
+          </Section>
+        </View>
+      </ScrollView>
+
+      <CalendarPicker
+        visible={pickingDate}
+        title="Expected on"
+        value={dueOn}
+        onClose={() => setPickingDate(false)}
+        onDone={(iso) => {
+          setDueOn(iso);
+          setPickingDate(false);
+        }}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { paddingBottom: 40 },
+  body: { paddingHorizontal: PAGE_PADDING },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 68 },
+  avatar: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { fontFamily: fonts.bold, fontSize: 17 },
+  rowTitle: { fontFamily: fonts.bold, fontSize: 15, flexShrink: 1 },
+  meta: { fontFamily: fonts.regular, fontSize: 12.5 },
+  gotIt: { borderWidth: 1.5, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6 },
+  gotItText: { fontFamily: fonts.medium, fontSize: 13 },
+  delete: { width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  addRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64 },
+  form: { gap: 10, paddingVertical: 14 },
+  formHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  formTitle: { fontFamily: fonts.medium, fontSize: 14 },
+  input: {
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    fontFamily: fonts.regular,
+    fontSize: 15,
+  },
+  invalid: { borderColor: statusColors.danger },
+  dateField: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+  },
+  dateText: { flex: 1, fontFamily: fonts.regular, fontSize: 15 },
+  addButton: { borderRadius: 14, paddingVertical: 14, alignItems: 'center', marginTop: 4 },
+  addButtonText: { fontFamily: fonts.bold, fontSize: 15 },
+});

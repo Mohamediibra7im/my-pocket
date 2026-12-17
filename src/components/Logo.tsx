@@ -21,15 +21,15 @@ export function Logo({
 }) {
   const r = 26;
   const c = 2 * Math.PI * r;
-  let at = 0;
+  // Where each segment starts along the ring.
+  const starts = ring.map((_, i) => ring.slice(0, i).reduce((sum, s) => sum + s.share, 0));
   return (
     <Svg width={size} height={size} viewBox="0 0 120 120">
       {/* Ring, behind the pocket */}
       <G transform="rotate(-90 60 44)">
-        {ring.map((seg) => {
+        {ring.map((seg, i) => {
           const length = seg.share * c - 2.5;
-          const offset = -at * c;
-          at += seg.share;
+          const offset = -starts[i] * c;
           return (
             <Circle
               key={seg.color}

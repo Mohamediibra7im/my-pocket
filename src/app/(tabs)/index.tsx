@@ -1,5 +1,11 @@
-import { router } from 'expo-router';
-import { ArrowLeftRight } from 'lucide-react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
+import { useCallback, useState } from 'react';
+import { dueLabel } from '../../core/expected';
+import { todayIso } from '../../core/subscriptions';
+import { getExpected, type Expected } from '../../db/repo';
+import { ArrowDownLeft, ArrowLeftRight, ChevronRight, TriangleAlert } from 'lucide-react-native';
+import { lowAccounts } from '../../core/alerts';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Donut } from '../../components/Donut';
@@ -16,6 +22,14 @@ export default function Home() {
   const { names: accountNames, colors: accountColors } = useAccounts();
   const insets = useSafeAreaInsets();
   const { balances, cycleStart, weekly } = useBalances();
+  const db = useSQLiteContext();
+  const [expected, setExpected] = useState<Expected[]>([]);
+  useFocusEffect(
+    useCallback(() => {
+      getExpected(db).then(setExpected);
+    }, [db]),
+  );
+  const next = expected[0];
 
   if (!balances) return null;
 
@@ -41,6 +55,7 @@ export default function Home() {
   }
 
   const shown = balances.filter((b) => b.allocated > 0 || b.left !== 0);
+  const alerts = lowAccounts(balances);
 
   return (
     <ScrollView contentContainerStyle={styles.scroll}>
@@ -93,6 +108,43 @@ export default function Home() {
           </Appear>
         )}
 
+        {alerts.length > 0 && (
+          <Appear
+            index={1}
+            style={[styles.card, styles.alertCard, { backgroundColor: theme.card, borderColor: theme.line }]}
+          >
+            {alerts.map((a) => {
+              const color = a.level === 'danger' ? theme.danger : theme.warning;
+              return (
+                <View key={a.key} style={styles.alertRow}>
+                  <TriangleAlert color={color} size={18} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.alertTitle, { color }]}>
+                      {a.level === 'danger'
+                        ? `${accountNames[a.key]} is over by ${formatEgp(-a.left)} EGP`
+                        : `${accountNames[a.key]} is running low`}
+                    </Text>
+                    <Text style={[styles.small, { color: theme.muted }]}>
+                      {formatEgp(Math.max(0, a.left))} EGP left of {formatEgp(a.allocated)}
+                    </Text>
+                  </View>
+                  <Pressable
+                    onPress={() => router.push('/transfer')}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Move money to ${accountNames[a.key]}`}
+                    style={({ pressed }) => [
+                      styles.alertAction,
+                      { borderColor: theme.line, opacity: pressed ? 0.6 : 1 },
+                    ]}
+                  >
+                    <Text style={[styles.alertActionText, { color: theme.text }]}>Top up</Text>
+                  </Pressable>
+                </View>
+              );
+            })}
+          </Appear>
+        )}
+
         <Section title="Accounts" hint="What's left in each, this month.">
           <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.line }]}>
             {shown.map((b, i) => (
@@ -128,12 +180,53 @@ export default function Home() {
           <ArrowLeftRight color={theme.text} size={18} />
           <Text style={[styles.moveText, { color: theme.text }]}>Move money between accounts</Text>
         </Pressable>
+        {next && (
+          <Pressable
+            onPress={() => router.push('/expected')}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.comingCard,
+              { borderColor: theme.line, backgroundColor: theme.card, opacity: pressed ? 0.7 : 1 },
+            ]}
+          >
+            <View style={[styles.comingIcon, { backgroundColor: theme.raised }]}>
+              <ArrowDownLeft color={theme.success} size={18} />
+            </View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={[styles.alertTitle, { color: theme.text }]} numberOfLines={1}>
+                {formatEgp(next.amount)} EGP from {next.name}
+              </Text>
+              <Text
+                style={[styles.small, { color: dueLabel(next.dueOn, todayIso()).late ? theme.warning : theme.muted }]}
+              >
+                Coming in · {dueLabel(next.dueOn, todayIso()).text}
+                {expected.length > 1 ? ` · ${expected.length - 1} more` : ''}
+              </Text>
+            </View>
+            <ChevronRight color={theme.muted} size={18} />
+          </Pressable>
+        )}
       </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
+  alertCard: { gap: 12 },
+  comingCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderWidth: 1,
+    borderRadius: 18,
+    padding: 14,
+    marginTop: 10,
+  },
+  comingIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  alertRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  alertTitle: { fontFamily: fonts.medium, fontSize: 14 },
+  alertAction: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6 },
+  alertActionText: { fontFamily: fonts.medium, fontSize: 13 },
   moveButton: {
     flexDirection: 'row',
     alignItems: 'center',

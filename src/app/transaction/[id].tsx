@@ -247,7 +247,7 @@ export default function TransactionScreen() {
       </View>
       {confirming && (
         <Animated.Text entering={swap} style={[styles.confirmHint, { color: theme.muted, bottom: insets.bottom + 84 }]}>
-          This can't be undone.
+          This can’t be undone.
         </Animated.Text>
       )}
     </View>

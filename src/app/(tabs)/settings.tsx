@@ -5,8 +5,10 @@ import {
   ChevronRight,
   CreditCard,
   DatabaseBackup,
+  HandCoins,
   Palette,
   PieChart,
+  Target,
   type LucideIcon,
 } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
@@ -17,7 +19,7 @@ import { baseSalary, type AccountKey } from '../../core/budget';
 import { formatEgp } from '../../core/money';
 import { formatTime, ordinal } from '../../core/reminders';
 import { useAccounts } from '../../db/accounts';
-import { getPlan, getSchedules, getSources } from '../../db/repo';
+import { getExpected, getGoals, getPlan, getSchedules, getSources } from '../../db/repo';
 import { fonts, useTheme } from '../../theme';
 
 type Item = { href: Href; Icon: LucideIcon; title: string; summary: string; extra?: React.ReactNode };
@@ -27,16 +29,25 @@ export default function Settings() {
   const theme = useTheme();
   const db = useSQLiteContext();
   const { names, colors } = useAccounts();
-  const [summary, setSummary] = useState<{ sources: number; base: number; salary: string } | null>(null);
+  const [summary, setSummary] = useState<{
+    sources: number;
+    base: number;
+    salary: string;
+    expected: number;
+    goals: number;
+  } | null>(null);
 
   useFocusEffect(
     useCallback(() => {
-      Promise.all([getSources(db), getPlan(db), getSchedules(db)]).then(([sources, plan, schedules]) =>
-        setSummary({
-          sources: sources.length,
-          base: baseSalary(plan),
-          salary: `Salary on the ${ordinal(schedules.salary.day)} at ${formatTime(schedules.salary.minute)}`,
-        }),
+      Promise.all([getSources(db), getPlan(db), getSchedules(db), getExpected(db), getGoals(db)]).then(
+        ([sources, plan, schedules, expected, goals]) =>
+          setSummary({
+            sources: sources.length,
+            base: baseSalary(plan),
+            expected: expected.length,
+            goals: goals.length,
+            salary: `Salary on the ${ordinal(schedules.salary.day)} at ${formatTime(schedules.salary.minute)}`,
+          }),
       );
     }, [db]),
   );
@@ -63,6 +74,18 @@ export default function Settings() {
           ))}
         </View>
       ),
+    },
+    {
+      href: '/goals',
+      Icon: Target,
+      title: 'Savings goals',
+      summary: summary.goals === 0 ? 'No goals yet' : `${summary.goals} ${summary.goals === 1 ? 'goal' : 'goals'}`,
+    },
+    {
+      href: '/expected',
+      Icon: HandCoins,
+      title: 'Expected money',
+      summary: summary.expected === 0 ? 'Nothing on the way' : `${summary.expected} on the way`,
     },
     {
       href: '/manage/sources',

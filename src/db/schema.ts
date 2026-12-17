@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { defaultPlan, type AccountKey } from '../core/budget';
 
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 8;
 const LATEST = SCHEMA_VERSION;
 
 export type ScheduleKey = 'salary' | 'family' | 'savings' | 'buffer' | 'sweep';
@@ -142,6 +142,29 @@ export async function initializeDatabase(db: SQLiteDatabase) {
       await db.execAsync(`
         ALTER TABLE accounts ADD COLUMN name TEXT;
         ALTER TABLE accounts ADD COLUMN color TEXT;
+      `);
+    }
+    if (version.user_version < 7) {
+      // Money you know is coming (a freelance payment, say). received_at is set once it arrives.
+      await db.execAsync(`
+        CREATE TABLE expected (
+          id INTEGER PRIMARY KEY NOT NULL,
+          name TEXT NOT NULL,
+          amount INTEGER NOT NULL CHECK (amount > 0),  -- piasters
+          due_on TEXT NOT NULL,                        -- yyyy-mm-dd
+          received_at INTEGER
+        );
+      `);
+    }
+    if (version.user_version < 8) {
+      // A goal sets aside part of what's in Savings; no money moves.
+      await db.execAsync(`
+        CREATE TABLE goals (
+          id INTEGER PRIMARY KEY NOT NULL,
+          name TEXT NOT NULL,
+          target INTEGER NOT NULL CHECK (target > 0),  -- piasters
+          saved INTEGER NOT NULL DEFAULT 0 CHECK (saved >= 0)
+        );
       `);
     }
     await db.execAsync(`PRAGMA user_version = ${LATEST}`);

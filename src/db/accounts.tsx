@@ -1,4 +1,4 @@
-import { useSQLiteContext } from 'expo-sqlite';
+import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { AccountKey } from '../core/budget';
 import { accountColors as defaultColors } from '../theme';
@@ -20,24 +20,26 @@ const fallback: AccountMeta = {
 };
 const AccountsContext = createContext<AccountMeta>(fallback);
 
+async function readMeta(db: SQLiteDatabase) {
+  const rows = await db.getAllAsync<{ key: AccountKey; name: string | null; color: string | null }>(
+    'SELECT key, name, color FROM accounts',
+  );
+  return {
+    names: { ...defaultNames, ...Object.fromEntries(rows.filter((r) => r.name).map((r) => [r.key, r.name])) },
+    colors: { ...defaultColors, ...Object.fromEntries(rows.filter((r) => r.color).map((r) => [r.key, r.color])) },
+  };
+}
+
 /** Loads your account names and colours once and shares them with every screen. */
 export function AccountsProvider({ children }: { children: ReactNode }) {
   const db = useSQLiteContext();
   const [meta, setMeta] = useState({ names: defaultNames, colors: defaultColors });
 
-  const load = useCallback(async () => {
-    const rows = await db.getAllAsync<{ key: AccountKey; name: string | null; color: string | null }>(
-      'SELECT key, name, color FROM accounts',
-    );
-    setMeta({
-      names: { ...defaultNames, ...Object.fromEntries(rows.filter((r) => r.name).map((r) => [r.key, r.name])) },
-      colors: { ...defaultColors, ...Object.fromEntries(rows.filter((r) => r.color).map((r) => [r.key, r.color])) },
-    });
-  }, [db]);
+  const load = useCallback(() => readMeta(db).then(setMeta), [db]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    readMeta(db).then(setMeta);
+  }, [db]);
 
   const save = useCallback(
     async (key: AccountKey, name: string, color: string) => {

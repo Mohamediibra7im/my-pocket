@@ -386,3 +386,75 @@ export async function deleteSubscription(db: SQLiteDatabase, id: number) {
     await db.runAsync('DELETE FROM subscriptions WHERE id = ?', id);
   });
 }
+
+/** When each salary arrived, newest first. Each one starts a month. */
+export async function getSalaryStarts(db: SQLiteDatabase): Promise<number[]> {
+  const rows = await db.getAllAsync<{ created_at: number }>(
+    "SELECT created_at FROM transactions WHERE kind = 'salary' AND status = 'confirmed' ORDER BY created_at DESC",
+  );
+  return rows.map((r) => r.created_at);
+}
+
+/** Money movements in [from, to), without salary splits or the receiving side of transfers. */
+export async function getMovementsBetween(db: SQLiteDatabase, from: number, to: number) {
+  return db.getAllAsync<{
+    kind: 'salary' | 'extra' | 'spend' | 'transfer';
+    amount: number | null;
+    account_key: AccountKey | null;
+    merchant: string | null;
+  }>(
+    `SELECT kind, amount, account_key, merchant FROM transactions
+      WHERE parent_id IS NULL AND kind != 'allocation' AND status = 'confirmed'
+        AND created_at >= ? AND created_at < ?`,
+    from,
+    to,
+  );
+}
+
+export type Expected = { id: number; name: string; amount: number; dueOn: string };
+
+/** Money still to come, soonest first. */
+export async function getExpected(db: SQLiteDatabase): Promise<Expected[]> {
+  return db.getAllAsync<Expected>(
+    'SELECT id, name, amount, due_on AS dueOn FROM expected WHERE received_at IS NULL ORDER BY due_on, id',
+  );
+}
+
+export async function addExpected(db: SQLiteDatabase, e: Omit<Expected, 'id'>) {
+  await db.runAsync('INSERT INTO expected (name, amount, due_on) VALUES (?, ?, ?)', e.name, e.amount, e.dueOn);
+}
+
+export async function deleteExpected(db: SQLiteDatabase, id: number) {
+  await db.runAsync('DELETE FROM expected WHERE id = ?', id);
+}
+
+export async function markExpectedReceived(db: SQLiteDatabase, id: number, at = Date.now()) {
+  await db.runAsync('UPDATE expected SET received_at = ? WHERE id = ?', at, id);
+}
+
+/** Everything in Savings, across all months. */
+export async function getSavingsTotal(db: SQLiteDatabase): Promise<number> {
+  const row = await db.getFirstAsync<{ total: number }>(
+    `SELECT COALESCE(SUM(CASE WHEN direction = 'in' THEN amount WHEN direction = 'out' THEN -amount END), 0) AS total
+       FROM transactions WHERE account_key = 'savings' AND status = 'confirmed'`,
+  );
+  return row?.total ?? 0;
+}
+
+export type Goal = { id: number; name: string; target: number; saved: number };
+
+export async function getGoals(db: SQLiteDatabase): Promise<Goal[]> {
+  return db.getAllAsync<Goal>('SELECT id, name, target, saved FROM goals ORDER BY id');
+}
+
+export async function addGoal(db: SQLiteDatabase, name: string, target: number) {
+  await db.runAsync('INSERT INTO goals (name, target) VALUES (?, ?)', name, target);
+}
+
+export async function addToGoal(db: SQLiteDatabase, id: number, amount: number) {
+  await db.runAsync('UPDATE goals SET saved = saved + ? WHERE id = ?', amount, id);
+}
+
+export async function deleteGoal(db: SQLiteDatabase, id: number) {
+  await db.runAsync('DELETE FROM goals WHERE id = ?', id);
+}

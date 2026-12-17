@@ -8,6 +8,8 @@ export const BACKUP_TABLES = [
   'transactions',
   'pot_moves',
   'place_rules',
+  'expected',
+  'goals',
 ] as const;
 export type BackupTable = (typeof BACKUP_TABLES)[number];
 
@@ -31,6 +33,9 @@ export function checkBackup(
   if (b.schemaVersion > currentSchema) {
     return { ok: false, error: 'This backup comes from a newer version of the app. Update the app first.' };
   }
+  // Backups made before expected money existed simply have none.
+  b.tables.expected ??= [];
+  b.tables.goals ??= [];
   for (const t of BACKUP_TABLES) {
     if (!Array.isArray(b.tables[t])) return { ok: false, error: `The backup is missing its ${t.replace('_', ' ')}` };
   }

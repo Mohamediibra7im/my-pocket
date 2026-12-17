@@ -6,8 +6,8 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Card, PAGE_PADDING, ScreenTitle, Section } from '../../components/ui';
 import { formatEgp } from '../../core/money';
 import { getRecent, type RecentTransaction } from '../../db/repo';
-import { accountNames } from '../../db/schema';
-import { accountColors, fonts, useTheme } from '../../theme';
+import { fonts, useTheme } from '../../theme';
+import { useAccounts } from '../../db/accounts';
 import { Appear } from '../../components/motion';
 
 function dayTitle(ms: number) {
@@ -18,7 +18,7 @@ function dayTitle(ms: number) {
   return new Date(ms).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' });
 }
 
-function title(t: RecentTransaction) {
+function title(t: RecentTransaction, accountNames: Record<string, string>) {
   if (t.merchant) return t.merchant;
   if (t.kind === 'salary') return 'Salary';
   if (t.kind === 'extra') return 'Extra money';
@@ -28,6 +28,7 @@ function title(t: RecentTransaction) {
 
 export default function Activity() {
   const theme = useTheme();
+  const { names: accountNames, colors: accountColors } = useAccounts();
   const db = useSQLiteContext();
   const [items, setItems] = useState<RecentTransaction[] | null>(null);
 
@@ -87,7 +88,7 @@ export default function Activity() {
                     <Pressable
                       onPress={() => router.push(`/transaction/${t.id}`)}
                       accessibilityRole="button"
-                      accessibilityLabel={`${title(t)}, ${t.amount === null ? '' : formatEgp(t.amount)} EGP`}
+                      accessibilityLabel={`${title(t, accountNames)}, ${t.amount === null ? '' : formatEgp(t.amount)} EGP`}
                       style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}
                     >
                       <View style={[styles.iconBox, { backgroundColor: theme.raised }]}>
@@ -95,7 +96,7 @@ export default function Activity() {
                       </View>
                       <View style={{ flex: 1 }}>
                         <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
-                          {title(t)}
+                          {title(t, accountNames)}
                         </Text>
                         <Text style={[styles.meta, { color: theme.muted }]}>
                           {t.account_key

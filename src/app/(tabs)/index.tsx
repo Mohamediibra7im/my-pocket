@@ -10,13 +10,14 @@ import { ProgressBar } from '../../components/ProgressBar';
 import { baseSalary } from '../../core/budget';
 import { formatEgp } from '../../core/money';
 import { getPlan, recordSalary } from '../../db/repo';
-import { accountNames } from '../../db/schema';
 import { useBalances } from '../../db/useBalances';
-import { accountColors, fonts, useTheme } from '../../theme';
+import { fonts, useTheme } from '../../theme';
+import { useAccounts } from '../../db/accounts';
 import { Appear } from '../../components/motion';
 
 export default function Home() {
   const theme = useTheme();
+  const { names: accountNames, colors: accountColors } = useAccounts();
   const insets = useSafeAreaInsets();
   const db = useSQLiteContext();
   const { balances, cycleStart, weekly, reload } = useBalances();

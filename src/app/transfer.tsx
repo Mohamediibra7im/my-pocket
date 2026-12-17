@@ -11,8 +11,8 @@ import type { AccountKey } from '../core/budget';
 import { formatEgp } from '../core/money';
 import { checkAmount } from '../core/validation';
 import { getBalances, transfer } from '../db/repo';
-import { accountNames } from '../db/schema';
-import { accountColors, fonts, useTheme } from '../theme';
+import { fonts, useTheme } from '../theme';
+import { useAccounts } from '../db/accounts';
 import { Appear } from '../components/motion';
 
 const accounts: AccountKey[] = ['daily', 'personal', 'growth', 'family', 'buffer', 'savings'];
@@ -20,6 +20,7 @@ const accounts: AccountKey[] = ['daily', 'personal', 'growth', 'family', 'buffer
 /** Move money from one account to another, e.g. Buffer → Daily when the week runs short. */
 export default function Transfer() {
   const theme = useTheme();
+  const { names: accountNames, colors: accountColors } = useAccounts();
   const insets = useSafeAreaInsets();
   const db = useSQLiteContext();
   const [from, setFrom] = useState<AccountKey>('buffer');

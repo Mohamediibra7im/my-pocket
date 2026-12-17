@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { AccountsProvider } from '../db/accounts';
 import { initializeDatabase } from '../db/schema';
 import { useTheme } from '../theme';
 
@@ -49,14 +50,16 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SQLiteProvider databaseName="mypocket.db" onInit={initializeDatabase}>
-        <StatusBar style="light" />
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.background } }}>
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="welcome" options={{ animation: 'fade' }} />
-          {['add', 'transfer', 'transaction/[id]'].map((name) => (
-            <Stack.Screen key={name} name={name} options={sheetOptions} />
-          ))}
-        </Stack>
+        <AccountsProvider>
+          <StatusBar style="light" />
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.background } }}>
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="welcome" options={{ animation: 'fade' }} />
+            {['add', 'transfer', 'transaction/[id]'].map((name) => (
+              <Stack.Screen key={name} name={name} options={sheetOptions} />
+            ))}
+          </Stack>
+        </AccountsProvider>
       </SQLiteProvider>
     </GestureHandlerRootView>
   );

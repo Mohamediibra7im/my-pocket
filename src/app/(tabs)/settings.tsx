@@ -31,8 +31,9 @@ import {
   type Schedule,
   type Source,
 } from '../../db/repo';
-import { accountNames, scheduleNames, type ScheduleKey } from '../../db/schema';
-import { accountColors, fonts, statusColors, useTheme } from '../../theme';
+import { scheduleNames, type ScheduleKey } from '../../db/schema';
+import { fonts, statusColors, useTheme } from '../../theme';
+import { palette, useAccounts } from '../../db/accounts';
 import { Appear, exit, reflow } from '../../components/motion';
 
 const sourceKinds: { kind: Source['kind']; label: string }[] = [
@@ -48,6 +49,11 @@ const toPiasters = (text: string) => (text.trim() === '' || Number(text) === 0 ?
 
 export default function Settings() {
   const theme = useTheme();
+  const { names: accountNames, colors: accountColors, save: saveAccount } = useAccounts();
+  // Which account is being renamed / recoloured, and its draft values.
+  const [editingAccount, setEditingAccount] = useState<AccountKey | null>(null);
+  const [accountName, setAccountName] = useState('');
+  const [accountColor, setAccountColor] = useState('');
   const db = useSQLiteContext();
 
   const [sources, setSources] = useState<Source[]>([]);
@@ -96,6 +102,30 @@ export default function Settings() {
   // The split must add up to the base salary exactly.
   const unassigned = base !== null && assigned !== null ? base - assigned : null;
   const canSave = amountsValid && base !== null && unassigned === 0 && !percentError;
+
+  const accountNameCheck = checkName(accountName, 'Name', { max: 20 });
+  const accountNameTaken =
+    accountNameCheck.ok &&
+    (Object.keys(accountNames) as AccountKey[]).some(
+      (k) => k !== editingAccount && accountNames[k].toLowerCase() === accountNameCheck.value?.toLowerCase(),
+    );
+  const accountError = !accountNameCheck.ok
+    ? accountNameCheck.error
+    : accountNameTaken
+      ? 'Another account already has this name'
+      : null;
+
+  function startEditingAccount(key: AccountKey) {
+    setEditingAccount(key);
+    setAccountName(accountNames[key]);
+    setAccountColor(accountColors[key]);
+  }
+
+  async function saveAccountMeta() {
+    if (!editingAccount || accountError || !accountNameCheck.ok || !accountNameCheck.value) return;
+    await saveAccount(editingAccount, accountNameCheck.value, accountColor);
+    setEditingAccount(null);
+  }
 
   const nameCheck = checkName(newName, 'Name', { max: 30 });
   const idCheck = checkIdentifier(newIdentifier);
@@ -267,6 +297,85 @@ export default function Settings() {
                 </View>
                 <Text style={[styles.rowTitle, { color: theme.text }]}>Add a card or wallet</Text>
               </Pressable>
+            )}
+          </Card>
+        </Section>
+
+        {/* Accounts: names and colours */}
+        <Section title="Accounts" hint="Tap one to rename it or change its colour.">
+          <Card>
+            {(Object.keys(accountNames) as AccountKey[]).map((key) =>
+              editingAccount === key ? (
+                <View key={key} style={styles.form}>
+                  <View style={styles.formHead}>
+                    <Text style={[styles.formTitle, { color: theme.text }]}>Edit account</Text>
+                    <Pressable
+                      onPress={() => setEditingAccount(null)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Cancel editing"
+                      hitSlop={10}
+                    >
+                      <X color={theme.muted} size={18} />
+                    </Pressable>
+                  </View>
+                  <TextInput
+                    value={accountName}
+                    onChangeText={setAccountName}
+                    placeholder="Account name"
+                    placeholderTextColor={theme.muted}
+                    style={[input, accountError && styles.invalid]}
+                    maxLength={30}
+                    accessibilityLabel="Account name"
+                  />
+                  <FieldError message={accountError} />
+                  <View style={styles.swatches}>
+                    {palette.map((c) => (
+                      <Pressable
+                        key={c}
+                        onPress={() => setAccountColor(c)}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: c === accountColor }}
+                        accessibilityLabel={`Colour ${c}`}
+                        style={[
+                          styles.swatch,
+                          { backgroundColor: c, borderColor: c === accountColor ? theme.text : 'transparent' },
+                        ]}
+                      >
+                        {c === accountColor && <Check color={theme.background} size={16} strokeWidth={3} />}
+                      </Pressable>
+                    ))}
+                  </View>
+                  <Pressable
+                    onPress={saveAccountMeta}
+                    disabled={!!accountError}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [
+                      styles.secondaryButton,
+                      {
+                        borderColor: accountError ? theme.line : theme.text,
+                        backgroundColor: accountError ? 'transparent' : theme.text,
+                        opacity: pressed ? 0.8 : 1,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.secondaryText, { color: accountError ? theme.muted : theme.background }]}>
+                      Save
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <Pressable
+                  key={key}
+                  onPress={() => startEditingAccount(key)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Edit ${accountNames[key]}`}
+                  style={({ pressed }) => [styles.accountRow, { opacity: pressed ? 0.6 : 1 }]}
+                >
+                  <View style={[styles.sourceIcon, { backgroundColor: accountColors[key] }]} />
+                  <Text style={[styles.rowTitle, { color: theme.text, flex: 1 }]}>{accountNames[key]}</Text>
+                  <ChevronRight color={theme.muted} size={18} />
+                </Pressable>
+              ),
             )}
           </Card>
         </Section>
@@ -454,6 +563,9 @@ export default function Settings() {
 }
 
 const styles = StyleSheet.create({
+  accountRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56 },
+  swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  swatch: { width: 34, height: 34, borderRadius: 17, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   page: { paddingBottom: 40 },
   body: { paddingHorizontal: PAGE_PADDING },
   hint: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 19 },

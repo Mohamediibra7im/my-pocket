@@ -12,8 +12,8 @@ import type { AccountKey } from '../../core/budget';
 import { formatEgp } from '../../core/money';
 import { checkAmount, checkName } from '../../core/validation';
 import { deleteTransaction, getTransaction, updateSpend, type TransactionDetail } from '../../db/repo';
-import { accountNames } from '../../db/schema';
-import { accountColors, fonts, useTheme } from '../../theme';
+import { fonts, useTheme } from '../../theme';
+import { useAccounts } from '../../db/accounts';
 import { Appear, swap } from '../../components/motion';
 
 const spendAccounts: AccountKey[] = ['daily', 'personal', 'growth', 'family', 'buffer', 'savings'];
@@ -27,6 +27,7 @@ const kindTitle: Record<TransactionDetail['kind'], string> = {
 
 export default function TransactionScreen() {
   const theme = useTheme();
+  const { names: accountNames, colors: accountColors } = useAccounts();
   const insets = useSafeAreaInsets();
   const db = useSQLiteContext();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -255,6 +256,7 @@ export default function TransactionScreen() {
 
 function AccountTag({ keyName }: { keyName: AccountKey }) {
   const theme = useTheme();
+  const { names: accountNames, colors: accountColors } = useAccounts();
   return (
     <View style={[styles.tag, { backgroundColor: theme.card, borderColor: theme.line }]}>
       <View style={[styles.chipDot, { backgroundColor: accountColors[keyName] }]} />

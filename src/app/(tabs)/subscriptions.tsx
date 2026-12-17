@@ -22,10 +22,9 @@ import {
   markPaid,
   updateSubscription,
 } from '../../db/repo';
-import { accountColors, fonts, statusColors, useTheme } from '../../theme';
+import { fonts, statusColors, useTheme } from '../../theme';
+import { useAccounts } from '../../db/accounts';
 import { Appear, exit, reflow } from '../../components/motion';
-
-const potColor = accountColors.personal;
 
 /** Overdue is red, today or tomorrow is yellow, later is plain. */
 function renewalTone(renewsOn: string): 'danger' | 'warning' | null {
@@ -43,6 +42,8 @@ function renewalText(renewsOn: string) {
 
 export default function Subscriptions() {
   const theme = useTheme();
+  const { colors: accountColors } = useAccounts();
+  const potColor = accountColors.personal;
   const db = useSQLiteContext();
 
   const [subs, setSubs] = useState<Subscription[]>([]);

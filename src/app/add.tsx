@@ -11,8 +11,8 @@ import { checkAmount, checkName } from '../core/validation';
 import { amountWidth } from '../components/ui';
 import { FieldError } from '../components/FieldError';
 import { getBalances, recordSpend } from '../db/repo';
-import { accountNames } from '../db/schema';
-import { accountColors, fonts, useTheme } from '../theme';
+import { fonts, useTheme } from '../theme';
+import { useAccounts } from '../db/accounts';
 import { Appear } from '../components/motion';
 
 // Most spending comes from these, so they come first.
@@ -20,6 +20,7 @@ const spendAccounts: AccountKey[] = ['daily', 'personal', 'growth', 'family', 'b
 
 export default function AddSpending() {
   const theme = useTheme();
+  const { names: accountNames, colors: accountColors } = useAccounts();
   const insets = useSafeAreaInsets();
   const db = useSQLiteContext();
   const [amountText, setAmountText] = useState('');

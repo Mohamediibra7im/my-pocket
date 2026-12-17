@@ -357,3 +357,23 @@ export async function transfer(
     );
   });
 }
+
+export async function updateSubscription(db: SQLiteDatabase, id: number, s: Omit<Subscription, 'id' | 'cancelled'>) {
+  await db.runAsync(
+    'UPDATE subscriptions SET name = ?, price = ?, cycle = ?, renews_on = ?, trial = ? WHERE id = ?',
+    s.name,
+    s.price,
+    s.cycle,
+    s.renewsOn,
+    s.trial ? 1 : 0,
+    id,
+  );
+}
+
+/** Removes a subscription for good. Past payments stay in Activity; they just lose the link. */
+export async function deleteSubscription(db: SQLiteDatabase, id: number) {
+  await db.withTransactionAsync(async () => {
+    await db.runAsync('UPDATE pot_moves SET subscription_id = NULL WHERE subscription_id = ?', id);
+    await db.runAsync('DELETE FROM subscriptions WHERE id = ?', id);
+  });
+}

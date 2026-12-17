@@ -16,7 +16,7 @@ import {
   type RecentTransaction,
 } from './repo';
 
-export type Weekly = { allowance: number; week: number; weeks: number; daysLeft: number };
+export type Weekly = { allowance: number; perWeek: number; week: number; weeks: number; daysLeft: number };
 
 type HomeData = {
   balances: AccountBalance[];
@@ -53,6 +53,7 @@ export function useBalances() {
       });
       weekly = {
         // Subscription payments come out of the pot, not the weekly money.
+        perWeek: weeklyAllowance({ personal, subscriptionsTarget: target, weeks, week: 0, spent: 0 }),
         allowance: weeklyAllowance({
           personal,
           subscriptionsTarget: target,

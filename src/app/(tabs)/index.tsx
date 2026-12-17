@@ -76,7 +76,19 @@ export default function Home() {
               <Text style={[styles.label, { color: theme.muted }]}>
                 {weekly.allowance >= 0 ? 'You can spend this week' : 'Over this week by'}
               </Text>
-              <Text style={[styles.weekAmount, { color: weekly.allowance >= 0 ? theme.text : theme.danger }]}>
+              <Text
+                style={[
+                  styles.weekAmount,
+                  {
+                    color:
+                      weekly.allowance < 0
+                        ? theme.danger
+                        : weekly.allowance < weekly.perWeek * 0.2
+                          ? theme.warning
+                          : theme.text,
+                  },
+                ]}
+              >
                 {formatEgp(Math.abs(weekly.allowance))}
                 <Text style={[styles.currency, { color: theme.muted }]}> EGP</Text>
               </Text>

@@ -61,9 +61,22 @@ export default function Activity() {
           <Section
             key={day.title}
             title={day.title}
-            hint={[day.out && `−${formatEgp(day.out)} out`, day.in && `+${formatEgp(day.in)} in`]
-              .filter(Boolean)
-              .join(' · ')}
+            right={
+              <View style={styles.totals}>
+                {day.in > 0 && (
+                  <View style={[styles.total, { backgroundColor: theme.raised }]}>
+                    <ArrowDownLeft color={theme.success} size={13} strokeWidth={2.4} />
+                    <Text style={[styles.totalText, { color: theme.success }]}>{formatEgp(day.in)}</Text>
+                  </View>
+                )}
+                {day.out > 0 && (
+                  <View style={[styles.total, { backgroundColor: theme.raised }]}>
+                    <ArrowUpRight color={theme.text} size={13} strokeWidth={2.4} />
+                    <Text style={[styles.totalText, { color: theme.text }]}>{formatEgp(day.out)}</Text>
+                  </View>
+                )}
+              </View>
+            }
           >
             <Card>
               {day.items.map((t, i) => {
@@ -93,7 +106,7 @@ export default function Activity() {
                           {t.status === 'review' ? ' · needs review' : ''}
                         </Text>
                       </View>
-                      <Text style={[styles.amount, { color: out ? theme.text : accountColors.savings }]}>
+                      <Text style={[styles.amount, { color: out ? theme.text : theme.success }]}>
                         {t.amount === null ? '—' : `${out ? '−' : '+'}${formatEgp(t.amount)}`}
                       </Text>
                     </Pressable>
@@ -109,6 +122,16 @@ export default function Activity() {
 }
 
 const styles = StyleSheet.create({
+  totals: { flexDirection: 'row', gap: 6 },
+  total: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  totalText: { fontFamily: fonts.bold, fontSize: 12 },
   page: { paddingBottom: 40 },
   body: { paddingHorizontal: PAGE_PADDING },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 8 },

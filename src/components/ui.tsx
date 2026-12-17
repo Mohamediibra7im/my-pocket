@@ -29,14 +29,27 @@ export function ScreenTitle({ title, subtitle, flush = false }: { title: string;
   );
 }
 
-/** A titled group: small heading and hint above a card. */
-export function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+/** A titled group: small heading (with optional things on its right) and hint above a card. */
+export function Section({
+  title,
+  hint,
+  right,
+  children,
+}: {
+  title: string;
+  hint?: string;
+  right?: ReactNode;
+  children: ReactNode;
+}) {
   const theme = useTheme();
   return (
     <View style={styles.section}>
       <View style={styles.sectionHead}>
-        <Text style={[styles.sectionTitle, { color: theme.text }]}>{title}</Text>
-        {hint && <Text style={[styles.hint, { color: theme.muted }]}>{hint}</Text>}
+        <View style={styles.sectionTitleRow}>
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>{title}</Text>
+          {right}
+        </View>
+        {hint ? <Text style={[styles.hint, { color: theme.muted }]}>{hint}</Text> : null}
       </View>
       {children}
     </View>
@@ -103,6 +116,7 @@ const styles = StyleSheet.create({
   subtitle: { fontFamily: fonts.regular, fontSize: 14 },
   section: { gap: 8, marginTop: 18 },
   sectionHead: { gap: 2, paddingHorizontal: 4 },
+  sectionTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   sectionTitle: { fontFamily: fonts.bold, fontSize: 17 },
   hint: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 19 },
   card: { borderWidth: 1, borderRadius: 18, paddingHorizontal: 14 },

@@ -33,7 +33,7 @@ import {
   type Source,
 } from '../../db/repo';
 import { accountNames, scheduleNames, type ScheduleKey } from '../../db/schema';
-import { accountColors, fonts, useTheme } from '../../theme';
+import { accountColors, fonts, statusColors, useTheme } from '../../theme';
 
 const sourceKinds: { kind: Source['kind']; label: string }[] = [
   { kind: 'main', label: 'Main' },
@@ -137,7 +137,6 @@ export default function Settings() {
   async function save() {
     if (!canSave || !schedules) return;
     await savePlan(db, { amounts: parsedAmounts as Plan['amounts'], extraPercents: parsedPercents });
-    await saveSchedules(db, schedules);
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
   }
@@ -278,6 +277,47 @@ export default function Settings() {
           </Card>
         </Section>
 
+        {/* Dates */}
+        <Section title="Reminders" hint="Tap one to choose its day and time.">
+          <Card>
+            {(Object.keys(schedules) as ScheduleKey[]).map((key) => (
+              <Pressable
+                key={key}
+                onPress={() => setPicking(key)}
+                accessibilityRole="button"
+                accessibilityLabel={`${scheduleNames[key]}: ${ordinal(schedules[key].day)} at ${formatTime(schedules[key].minute)}`}
+                style={({ pressed }) => [styles.reminderRow, { opacity: pressed ? 0.7 : 1 }]}
+              >
+                <View style={[styles.sourceIcon, { backgroundColor: theme.raised }]}>
+                  <CalendarDays color={theme.muted} size={18} />
+                </View>
+                <Text style={[styles.rowTitle, styles.reminderName, { color: theme.text }]}>{scheduleNames[key]}</Text>
+                <View style={[styles.pill, { backgroundColor: theme.raised, borderColor: theme.line }]}>
+                  <Text style={[styles.pillText, { color: theme.text }]}>{ordinal(schedules[key].day)}</Text>
+                  <Text style={[styles.pillText, { color: theme.muted }]}>{formatTime(schedules[key].minute)}</Text>
+                </View>
+                <ChevronRight color={theme.muted} size={18} />
+              </Pressable>
+            ))}
+          </Card>
+        </Section>
+        {picking && (
+          <DayTimePicker
+            visible
+            title={scheduleNames[picking]}
+            day={schedules[picking].day}
+            minute={schedules[picking].minute}
+            onClose={() => setPicking(null)}
+            onDone={async (value) => {
+              // Reminders save right away; no need to press Save changes as well.
+              const next = { ...schedules, [picking]: value };
+              setSchedules(next);
+              setPicking(null);
+              await saveSchedules(db, next);
+            }}
+          />
+        )}
+
         {/* Split */}
         <Section
           title="Monthly split"
@@ -321,9 +361,14 @@ export default function Settings() {
             ))}
             {unassigned !== null && (
               <View style={styles.status}>
-                <Text style={[styles.statusText, { color: unassigned === 0 ? accountColors.savings : theme.danger }]}>
+                <Text
+                  style={[
+                    styles.statusText,
+                    { color: unassigned === 0 ? theme.success : unassigned > 0 ? theme.warning : theme.danger },
+                  ]}
+                >
                   {unassigned === 0
-                    ? `All ${formatEgp(base!)} EGP is assigned`
+                    ? 'Everything is assigned'
                     : unassigned > 0
                       ? `${formatEgp(unassigned)} EGP not assigned yet`
                       : `${formatEgp(-unassigned)} EGP more than your salary`}
@@ -392,44 +437,6 @@ export default function Settings() {
           <FieldError message={percentError} />
         </Section>
 
-        {/* Dates */}
-        <Section title="Reminders" hint="Tap one to choose its day and time.">
-          <Card>
-            {(Object.keys(schedules) as ScheduleKey[]).map((key) => (
-              <Pressable
-                key={key}
-                onPress={() => setPicking(key)}
-                accessibilityRole="button"
-                accessibilityLabel={`${scheduleNames[key]}: ${ordinal(schedules[key].day)} at ${formatTime(schedules[key].minute)}`}
-                style={({ pressed }) => [styles.reminderRow, { opacity: pressed ? 0.7 : 1 }]}
-              >
-                <View style={[styles.sourceIcon, { backgroundColor: theme.raised }]}>
-                  <CalendarDays color={theme.muted} size={18} />
-                </View>
-                <Text style={[styles.rowTitle, styles.reminderName, { color: theme.text }]}>{scheduleNames[key]}</Text>
-                <View style={[styles.pill, { backgroundColor: theme.raised, borderColor: theme.line }]}>
-                  <Text style={[styles.pillText, { color: theme.text }]}>{ordinal(schedules[key].day)}</Text>
-                  <Text style={[styles.pillText, { color: theme.muted }]}>{formatTime(schedules[key].minute)}</Text>
-                </View>
-                <ChevronRight color={theme.muted} size={18} />
-              </Pressable>
-            ))}
-          </Card>
-        </Section>
-        {picking && (
-          <DayTimePicker
-            visible
-            title={scheduleNames[picking]}
-            day={schedules[picking].day}
-            minute={schedules[picking].minute}
-            onClose={() => setPicking(null)}
-            onDone={(value) => {
-              setSchedules({ ...schedules, [picking]: value });
-              setPicking(null);
-            }}
-          />
-        )}
-
         <Pressable
           onPress={save}
           disabled={!canSave}
@@ -437,7 +444,7 @@ export default function Settings() {
           style={({ pressed }) => [
             styles.button,
             {
-              backgroundColor: canSave ? theme.text : theme.raised,
+              backgroundColor: saved ? theme.success : canSave ? theme.text : theme.raised,
               transform: [{ scale: pressed ? 0.98 : 1 }],
             },
           ]}
@@ -462,7 +469,14 @@ const styles = StyleSheet.create({
   rowTitle: { fontFamily: fonts.medium, fontSize: 15 },
   reminderRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 8 },
   reminderName: { flex: 1, lineHeight: 20 },
-  pill: { minWidth: 78, borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6, alignItems: 'center' },
+  pill: {
+    minWidth: 78,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    alignItems: 'center',
+  },
   pillText: { fontFamily: fonts.medium, fontSize: 12.5, lineHeight: 17 },
   form: { gap: 10, paddingVertical: 14 },
   formHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
@@ -489,7 +503,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderWidth: 0,
   },
-  invalid: { borderColor: '#E5735C' }, // theme.danger
+  invalid: { borderColor: statusColors.danger },
   dot: { width: 10, height: 10, borderRadius: 5 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 },

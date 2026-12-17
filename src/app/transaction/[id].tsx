@@ -177,7 +177,7 @@ export default function TransactionScreen() {
           </>
         ) : (
           <Animated.View entering={FadeInDown.springify()} style={{ gap: 16 }}>
-            <Text style={[styles.bigAmount, { color: t.direction === 'in' ? accountColors.savings : theme.text }]}>
+            <Text style={[styles.bigAmount, { color: t.direction === 'in' ? theme.success : theme.text }]}>
               {t.direction === 'out' ? '−' : '+'}
               {formatEgp(t.amount ?? 0)} <Text style={[styles.currency, { color: theme.muted }]}>EGP</Text>
             </Text>

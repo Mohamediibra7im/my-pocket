@@ -86,7 +86,19 @@ export default function AddSpending() {
             <Text style={[styles.currency, { color: theme.muted }]}>EGP</Text>
           </View>
           <FieldError message={amountCheck.ok ? null : amountCheck.error} />
-          <Text style={[styles.left, { color: after !== null && after < 0 ? theme.danger : theme.muted }]}>
+          <Text
+            style={[
+              styles.left,
+              {
+                color:
+                  after !== null && after < 0
+                    ? theme.danger
+                    : after !== null && remaining !== undefined && after < remaining * 0.1
+                      ? theme.warning
+                      : theme.muted,
+              },
+            ]}
+          >
             {remaining === undefined
               ? ' '
               : after === null

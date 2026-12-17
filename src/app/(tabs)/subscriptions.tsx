@@ -13,10 +13,25 @@ import { formatEgp } from '../../core/money';
 import { formatDate } from '../../core/reminders';
 import { daysUntil, potStatus, potTarget, todayIso, type Cycle, type Subscription } from '../../core/subscriptions';
 import { checkAmount, checkName } from '../../core/validation';
-import { addSubscription, addToPot, cancelSubscription, getPot, getSubscriptions, markPaid } from '../../db/repo';
-import { accountColors, fonts, useTheme } from '../../theme';
+import {
+  addSubscription,
+  addToPot,
+  cancelSubscription,
+  deleteSubscription,
+  getPot,
+  getSubscriptions,
+  markPaid,
+  updateSubscription,
+} from '../../db/repo';
+import { accountColors, fonts, statusColors, useTheme } from '../../theme';
 
 const potColor = accountColors.personal;
+
+/** Overdue is red, today or tomorrow is yellow, later is plain. */
+function renewalTone(renewsOn: string): 'danger' | 'warning' | null {
+  const days = daysUntil(renewsOn, todayIso());
+  return days < 0 ? 'danger' : days <= 1 ? 'warning' : null;
+}
 
 function renewalText(renewsOn: string) {
   const days = daysUntil(renewsOn, todayIso());
@@ -35,6 +50,9 @@ export default function Subscriptions() {
   const [potInput, setPotInput] = useState('');
 
   const [adding, setAdding] = useState(false);
+  // When set, the form edits this subscription instead of adding a new one.
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [name, setName] = useState('');
   const [price, setPrice] = useState('');
   const [cycle, setCycle] = useState<Cycle>('monthly');
@@ -88,6 +106,28 @@ export default function Subscriptions() {
     setTrial(false);
     setTried(false);
     setAdding(false);
+    setEditingId(null);
+    setConfirmDelete(false);
+  }
+
+  function edit(s: Subscription) {
+    setEditingId(s.id);
+    setName(s.name);
+    setPrice(String(s.price / 100));
+    setCycle(s.cycle);
+    setRenews(s.renewsOn);
+    setTrial(s.trial);
+    setTried(false);
+    setConfirmDelete(false);
+    setAdding(true);
+  }
+
+  async function remove() {
+    if (editingId === null) return;
+    if (!confirmDelete) return setConfirmDelete(true);
+    await deleteSubscription(db, editingId);
+    resetForm();
+    await load();
   }
 
   async function savePot() {
@@ -100,7 +140,9 @@ export default function Subscriptions() {
   async function add() {
     setTried(true);
     if (!valid || !nameCheck.ok || !nameCheck.value || !priceCheck.ok || renews === null) return;
-    await addSubscription(db, { name: nameCheck.value, price: priceCheck.value, cycle, renewsOn: renews, trial });
+    const values = { name: nameCheck.value, price: priceCheck.value, cycle, renewsOn: renews, trial };
+    if (editingId === null) await addSubscription(db, values);
+    else await updateSubscription(db, editingId, values);
     resetForm();
     await load();
   }
@@ -133,10 +175,24 @@ export default function Subscriptions() {
           <Card style={styles.potCard}>
             <View style={styles.potTop}>
               <Text style={[styles.big, { color: theme.text }]}>{formatEgp(pot.saved)}</Text>
-              <Text style={[styles.unit, { color: theme.muted }]}>{target === 0 ? 'EGP saved' : `of ${formatEgp(target)} EGP`}</Text>
+              <Text style={[styles.unit, { color: theme.muted }]}>
+                {target === 0 ? 'EGP saved' : `of ${formatEgp(target)} EGP`}
+              </Text>
             </View>
-            <ProgressBar progress={status.progress} color={potColor} track={theme.line} height={8} />
-            <Text style={[styles.potHint, { color: theme.muted }]}>
+            {target > 0 && (
+              <ProgressBar
+                progress={status.progress}
+                color={status.missing > 0 ? potColor : theme.success}
+                track={theme.line}
+                height={8}
+              />
+            )}
+            <Text
+              style={[
+                styles.potHint,
+                { color: target === 0 ? theme.muted : status.missing > 0 ? theme.warning : theme.success },
+              ]}
+            >
               {target === 0
                 ? 'Add a subscription to set a target.'
                 : status.missing > 0
@@ -175,7 +231,11 @@ export default function Subscriptions() {
         {/* List + add */}
         <Section
           title="Yours"
-          hint={subs.length ? `${formatEgp(target)} EGP a month in total.` : 'Nothing yet. Add your first one.'}
+          hint={
+            subs.length
+              ? `${subs.length} ${subs.length === 1 ? 'subscription' : 'subscriptions'}. Tap one to edit it.`
+              : 'Nothing yet. Add your first one.'
+          }
         >
           <Card>
             {subs.map((s) => {
@@ -191,26 +251,33 @@ export default function Subscriptions() {
                   <View style={[styles.iconBox, { backgroundColor: theme.raised }]}>
                     <Repeat color={theme.muted} size={18} />
                   </View>
-                  <View style={{ flex: 1, gap: 2 }}>
+                  <Pressable
+                    onPress={() => edit(s)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Edit ${s.name}`}
+                    style={({ pressed }) => ({ flex: 1, gap: 2, opacity: pressed ? 0.6 : 1 })}
+                  >
                     <View style={styles.inline}>
                       <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
                         {s.name}
                       </Text>
                       {s.trial && (
-                        <View style={[styles.badge, { borderColor: theme.muted }]}>
-                          <Text style={[styles.badgeText, { color: theme.muted }]}>Trial</Text>
+                        <View style={[styles.badge, { borderColor: theme.warning }]}>
+                          <Text style={[styles.badgeText, { color: theme.warning }]}>Trial</Text>
                         </View>
                       )}
                     </View>
                     <Text style={[styles.meta, { color: theme.muted }]}>
                       {formatEgp(s.price)} EGP {s.cycle === 'monthly' ? 'a month' : 'a year'} ·{' '}
-                      {renewalText(s.renewsOn)}
+                      <Text style={renewalTone(s.renewsOn) && { color: theme[renewalTone(s.renewsOn)!] }}>
+                        {renewalText(s.renewsOn)}
+                      </Text>
                     </Text>
-                  </View>
+                  </Pressable>
                   {paid ? (
                     <View style={styles.paid}>
-                      <Check color={accountColors.savings} size={16} strokeWidth={2.6} />
-                      <Text style={[styles.paidText, { color: accountColors.savings }]}>Paid</Text>
+                      <Check color={theme.success} size={16} strokeWidth={2.6} />
+                      <Text style={[styles.paidText, { color: theme.success }]}>Paid</Text>
                     </View>
                   ) : (
                     <Pressable
@@ -244,7 +311,9 @@ export default function Subscriptions() {
             {adding ? (
               <View style={styles.form}>
                 <View style={styles.formHead}>
-                  <Text style={[styles.formTitle, { color: theme.text }]}>New subscription</Text>
+                  <Text style={[styles.formTitle, { color: theme.text }]}>
+                    {editingId === null ? 'New subscription' : 'Edit subscription'}
+                  </Text>
                   <Pressable
                     onPress={resetForm}
                     accessibilityRole="button"
@@ -326,8 +395,28 @@ export default function Subscriptions() {
                     { backgroundColor: theme.text, opacity: tried && !valid ? 0.4 : pressed ? 0.85 : 1 },
                   ]}
                 >
-                  <Text style={[styles.addButtonText, { color: theme.background }]}>Add subscription</Text>
+                  <Text style={[styles.addButtonText, { color: theme.background }]}>
+                    {editingId === null ? 'Add subscription' : 'Save changes'}
+                  </Text>
                 </Pressable>
+                {editingId !== null && (
+                  <Pressable
+                    onPress={remove}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [
+                      styles.deleteButton,
+                      {
+                        borderColor: theme.danger,
+                        backgroundColor: confirmDelete ? theme.danger : 'transparent',
+                        opacity: pressed ? 0.8 : 1,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.addButtonText, { color: confirmDelete ? theme.background : theme.danger }]}>
+                      {confirmDelete ? 'Tap again to delete for good' : 'Delete subscription'}
+                    </Text>
+                  </Pressable>
+                )}
               </View>
             ) : (
               <Pressable
@@ -377,7 +466,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 15,
   },
-  invalid: { borderColor: '#E5735C' }, // theme.danger
+  invalid: { borderColor: statusColors.danger },
   smallButton: { borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12 },
   smallButtonText: { fontFamily: fonts.medium, fontSize: 14 },
   subRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, paddingVertical: 8 },
@@ -408,5 +497,6 @@ const styles = StyleSheet.create({
   },
   dateText: { flex: 1, fontFamily: fonts.regular, fontSize: 15 },
   addButton: { borderRadius: 14, paddingVertical: 14, alignItems: 'center', marginTop: 4 },
+  deleteButton: { borderWidth: 1.5, borderRadius: 14, paddingVertical: 13, alignItems: 'center' },
   addButtonText: { fontFamily: fonts.bold, fontSize: 15 },
 });

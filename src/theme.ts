@@ -16,8 +16,15 @@ const theme = {
   text: '#F3ECE2',
   muted: '#9A8F82',
   line: '#34302B',
-  danger: '#E5735C',
+  // Status colours: every state uses the colour that describes it, everywhere in the app.
+  danger: '#E5735C', // delete, errors, over budget, overdue
+  success: '#7CBE8E', // money in, paid, saved, all good
+  warning: '#EBB84A', // needs attention soon: low, due today, not assigned yet, trial
+  info: '#7B9BD1', // neutral information
 };
+
+/** For StyleSheet.create, where hooks can't run. Same values as the theme. */
+export const statusColors = { danger: theme.danger, success: theme.success, warning: theme.warning, info: theme.info };
 
 export const fonts = {
   regular: 'Lexend_400Regular',

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useRef, type ComponentRef } from 'react';
 import {
   Dimensions,
   Keyboard,
@@ -14,14 +14,12 @@ const MARGIN = 24;
 /**
  * Keeps the field you're typing in visible above the keyboard on a scrolling page.
  * Spread `scrollProps` on the ScrollView, pass `onFocus` to its TextInputs, and end the
- * ScrollView's content with a View `space` high.
+ * ScrollView's content with <KeyboardSpacer /> (Android may draw the keyboard over the page).
  */
 export function useKeyboardScroll() {
   const ref = useRef<ComponentRef<typeof ScrollView>>(null);
   const offset = useRef(0);
   const keyboardHeight = useRef<number | null>(null);
-  // Android may draw the keyboard over the page instead of shrinking it: room to scroll past it.
-  const [space, setSpace] = useState(0);
 
   // Measured after the layout settles (the tab bar hides, the window shrinks), against the bottom of
   // the visible scroll area and the keyboard's top, whichever is higher on screen.
@@ -42,12 +40,10 @@ export function useKeyboardScroll() {
     if (Platform.OS === 'web') return;
     const shown = Keyboard.addListener('keyboardDidShow', (e) => {
       keyboardHeight.current = e.endCoordinates.height;
-      setSpace(e.endCoordinates.height);
       setTimeout(reveal, 300);
     });
     const hidden = Keyboard.addListener('keyboardDidHide', () => {
       keyboardHeight.current = null;
-      setSpace(0);
     });
     return () => {
       shown.remove();
@@ -56,7 +52,6 @@ export function useKeyboardScroll() {
   }, []);
 
   return {
-    space,
     scrollProps: {
       ref,
       scrollEventThrottle: 16,

@@ -36,6 +36,7 @@ import { fonts, statusColors, useTheme } from '../theme';
 import { palette, useAccounts } from '../db/accounts';
 import { Appear, exit, reflow } from './motion';
 import { useKeyboardScroll } from './useKeyboardScroll';
+import { KeyboardSpacer } from './KeyboardSpacer';
 
 const sourceKinds: { kind: Source['kind']; label: string }[] = [
   { kind: 'main', label: 'Main' },
@@ -588,7 +589,7 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
           </>
         )}
       </View>
-      <View style={{ height: keyboard.space }} />
+      <KeyboardSpacer />
     </ScrollView>
   );
 }

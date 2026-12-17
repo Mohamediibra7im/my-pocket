@@ -15,7 +15,10 @@ describe('checkIdentifier', () => {
   });
 
   test('rejects anything else with a reason', () => {
-    expect(checkIdentifier('482')).toEqual({ ok: false, error: 'Use the last 4 card digits or an 11-digit wallet number' });
+    expect(checkIdentifier('482')).toEqual({
+      ok: false,
+      error: 'Use the last 4 card digits or an 11-digit wallet number',
+    });
     expect(checkIdentifier('02123456789')).toEqual({
       ok: false,
       error: 'Use the last 4 card digits or an 11-digit wallet number',

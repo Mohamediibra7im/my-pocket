@@ -1,10 +1,11 @@
 import * as Haptics from 'expo-haptics';
 import { useEffect, useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, SlideInDown } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatTime, joinTime, ordinal, splitTime } from '../core/reminders';
 import { fonts, useTheme } from '../theme';
+import { sheetIn, swap } from './motion';
 
 const days = Array.from({ length: 31 }, (_, i) => i + 1);
 const hours = Array.from({ length: 12 }, (_, i) => i + 1);
@@ -58,7 +59,7 @@ export function DayTimePicker({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close picker" />
       <Animated.View
-        entering={SlideInDown.springify().damping(18)}
+        entering={sheetIn}
         style={[
           styles.sheet,
           { backgroundColor: theme.card, borderColor: theme.line, paddingBottom: insets.bottom + 16 },
@@ -68,7 +69,7 @@ export function DayTimePicker({
         <Text style={[styles.title, { color: theme.muted }]}>{title}</Text>
         <Animated.Text
           key={`${day}-${joinTime(clock)}`}
-          entering={FadeIn.duration(150)}
+          entering={swap}
           style={[styles.preview, { color: theme.text }]}
         >
           {ordinal(day)} · {formatTime(joinTime(clock))}

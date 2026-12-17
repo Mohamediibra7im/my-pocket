@@ -4,7 +4,6 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { MapPin, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { AccountKey } from '../core/budget';
 import { formatEgp } from '../core/money';
@@ -14,6 +13,7 @@ import { FieldError } from '../components/FieldError';
 import { getBalances, recordSpend } from '../db/repo';
 import { accountNames } from '../db/schema';
 import { accountColors, fonts, useTheme } from '../theme';
+import { Appear } from '../components/motion';
 
 // Most spending comes from these, so they come first.
 const spendAccounts: AccountKey[] = ['daily', 'personal', 'growth', 'family', 'buffer', 'savings'];
@@ -71,7 +71,7 @@ export default function AddSpending() {
         </View>
 
         {/* Amount: big and centred, no box */}
-        <Animated.View entering={FadeInDown.delay(40).springify()} style={styles.amountBlock}>
+        <Appear index={0} style={styles.amountBlock}>
           <View style={styles.amountRow}>
             <TextInput
               value={amountText}
@@ -107,9 +107,9 @@ export default function AddSpending() {
                   ? `${formatEgp(after)} EGP left in ${accountNames[account]} after this`
                   : `${formatEgp(-after)} EGP more than ${accountNames[account]} has`}
           </Text>
-        </Animated.View>
+        </Appear>
 
-        <Animated.View entering={FadeInDown.delay(100).springify()} style={{ gap: 10 }}>
+        <Appear index={1} style={{ gap: 10 }}>
           <Text style={[styles.label, { color: theme.muted }]}>From</Text>
           <View style={styles.chips}>
             {spendAccounts.map((key) => {
@@ -140,9 +140,9 @@ export default function AddSpending() {
               );
             })}
           </View>
-        </Animated.View>
+        </Appear>
 
-        <Animated.View entering={FadeInDown.delay(160).springify()} style={{ gap: 10 }}>
+        <Appear index={2} style={{ gap: 10 }}>
           <Text style={[styles.label, { color: theme.muted }]}>Where (optional)</Text>
           <View style={[styles.placeField, { backgroundColor: theme.card, borderColor: theme.line }]}>
             <MapPin color={theme.muted} size={18} />
@@ -159,7 +159,7 @@ export default function AddSpending() {
             />
           </View>
           <FieldError message={placeCheck.ok ? null : placeCheck.error} />
-        </Animated.View>
+        </Appear>
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16), borderTopColor: theme.line }]}>

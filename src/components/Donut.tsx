@@ -1,7 +1,8 @@
 import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, Keyframe } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
+import { Appear, swap } from './motion';
 import Svg, { Circle, G } from 'react-native-svg';
 import { donutSegments } from '../core/donut';
 import { formatEgp } from '../core/money';
@@ -14,12 +15,6 @@ const STROKE = 26;
 const RADIUS = (SIZE - STROKE - 12) / 2;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 const GAP = 4; // px of empty ring between segments
-
-// The ring turns into place as it appears.
-const ringIn = new Keyframe({
-  0: { opacity: 0, transform: [{ rotate: '-120deg' }, { scale: 0.8 }] },
-  100: { opacity: 1, transform: [{ rotate: '0deg' }, { scale: 1 }] },
-}).duration(700);
 
 /** Money split as a ring. Tap a segment to see its share; tap it again (or the middle) to go back to the total. */
 export function Donut<K extends string>({ parts, title }: { parts: Part<K>[]; title: string }) {
@@ -37,7 +32,7 @@ export function Donut<K extends string>({ parts, title }: { parts: Part<K>[]; ti
 
   return (
     <View style={styles.wrap}>
-      <Animated.View entering={ringIn}>
+      <Appear>
         <Svg width={SIZE} height={SIZE}>
           <Circle cx={SIZE / 2} cy={SIZE / 2} r={RADIUS} stroke={theme.line} strokeWidth={STROKE} fill="none" />
           <G transform={`rotate(-90 ${SIZE / 2} ${SIZE / 2})`}>
@@ -67,7 +62,7 @@ export function Donut<K extends string>({ parts, title }: { parts: Part<K>[]; ti
             })}
           </G>
         </Svg>
-      </Animated.View>
+      </Appear>
 
       <Pressable
         style={styles.center}
@@ -75,7 +70,7 @@ export function Donut<K extends string>({ parts, title }: { parts: Part<K>[]; ti
         accessibilityRole="text"
         pointerEvents={selected ? 'auto' : 'box-none'}
       >
-        <Animated.View key={selected ?? 'total'} entering={FadeIn.duration(180)} style={styles.centerInner}>
+        <Animated.View key={selected ?? 'total'} entering={swap} style={styles.centerInner}>
           {active && activePart ? (
             <>
               <Text style={[styles.percent, { color: activePart.color }]}>{active.percent}%</Text>

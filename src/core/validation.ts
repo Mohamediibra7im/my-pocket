@@ -26,9 +26,7 @@ const MAX_AMOUNT = 1_000_000_00; // piasters
  * Explains a bad amount. `error: null` means "empty, nothing to say yet" so a
  * form doesn't shout at the user before they've typed anything.
  */
-export function checkAmount(
-  input: string,
-): { ok: true; value: number } | { ok: false; error: string | null } {
+export function checkAmount(input: string): { ok: true; value: number } | { ok: false; error: string | null } {
   const text = toAsciiDigits(input).replace(/٫/g, '.').replace(/[,\s]/g, '');
   if (text === '') return { ok: false, error: null };
   if (!/^\d+(\.\d+)?$/.test(text)) return { ok: false, error: 'Numbers only, like 150 or 99.50' };

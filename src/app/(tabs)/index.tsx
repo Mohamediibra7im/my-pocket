@@ -3,7 +3,6 @@ import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { ArrowLeftRight } from 'lucide-react-native';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Donut } from '../../components/Donut';
 import { PAGE_PADDING, ScreenTitle, Section } from '../../components/ui';
@@ -14,6 +13,7 @@ import { getPlan, recordSalary } from '../../db/repo';
 import { accountNames } from '../../db/schema';
 import { useBalances } from '../../db/useBalances';
 import { accountColors, fonts, useTheme } from '../../theme';
+import { Appear } from '../../components/motion';
 
 export default function Home() {
   const theme = useTheme();
@@ -67,8 +67,8 @@ export default function Home() {
         />
 
         {weekly && (
-          <Animated.View
-            entering={FadeInDown.springify()}
+          <Appear
+            index={0}
             style={[styles.card, styles.weekCard, { backgroundColor: theme.card, borderColor: theme.line }]}
           >
             <View style={[styles.weekAccent, { backgroundColor: accountColors.personal }]} />
@@ -97,15 +97,16 @@ export default function Home() {
                 left
               </Text>
             </View>
-          </Animated.View>
+          </Appear>
         )}
 
         <Section title="Accounts" hint="What's left in each, this month.">
           <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.line }]}>
             {shown.map((b, i) => (
-              <Animated.View
+              <Appear
+                index={i + 1}
                 key={b.key}
-                entering={FadeInDown.delay(120 + i * 70).springify()}
+
                 style={[styles.account, i > 0 && { borderTopWidth: 1, borderTopColor: theme.line }]}
               >
                 <View style={styles.row}>
@@ -119,7 +120,7 @@ export default function Home() {
                   color={accountColors[b.key]}
                   track={theme.line}
                 />
-              </Animated.View>
+              </Appear>
             ))}
           </View>
         </Section>

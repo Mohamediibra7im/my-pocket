@@ -15,7 +15,6 @@ import {
 import { DayTimePicker } from '../../components/DayTimePicker';
 import { formatTime, ordinal } from '../../core/reminders';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import Animated, { FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { Card, FieldRow, PAGE_PADDING, ScreenTitle, Section } from '../../components/ui';
 import { baseSalary, scaleSplit, type AccountKey, type ExtraKey, type Plan } from '../../core/budget';
 import { formatEgp, parseAmount } from '../../core/money';
@@ -34,6 +33,7 @@ import {
 } from '../../db/repo';
 import { accountNames, scheduleNames, type ScheduleKey } from '../../db/schema';
 import { accountColors, fonts, statusColors, useTheme } from '../../theme';
+import { Appear, exit, reflow } from '../../components/motion';
 
 const sourceKinds: { kind: Source['kind']; label: string }[] = [
   { kind: 'main', label: 'Main' },
@@ -157,13 +157,7 @@ export default function Settings() {
         <Section title="Where your money is" hint="My Pocket finds these in your bank and wallet messages.">
           <Card>
             {sources.map((s) => (
-              <Animated.View
-                key={s.id}
-                entering={FadeInDown.springify()}
-                exiting={FadeOut.duration(200)}
-                layout={LinearTransition.springify()}
-                style={styles.sourceRow}
-              >
+              <Appear index={0} key={s.id} exiting={exit} layout={reflow} style={styles.sourceRow}>
                 <View style={[styles.sourceIcon, { backgroundColor: theme.raised }]}>
                   {s.identifier.length === 4 ? (
                     <CreditCard color={theme.muted} size={18} />
@@ -189,7 +183,7 @@ export default function Settings() {
                 >
                   <Trash2 color={theme.muted} size={16} />
                 </Pressable>
-              </Animated.View>
+              </Appear>
             ))}
             {adding ? (
               <View style={styles.form}>

@@ -1,11 +1,11 @@
 import { router } from 'expo-router';
 import { Lock, MessageSquareText, PieChart } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Logo } from '../components/Logo';
 import { markWelcomeSeen } from '../db/flags';
 import { accountColors, fonts, useTheme } from '../theme';
+import { Appear } from '../components/motion';
 
 const points = [
   {
@@ -40,22 +40,23 @@ export default function Welcome() {
   return (
     <View style={[styles.page, { paddingTop: insets.top + 48, paddingBottom: insets.bottom + 24 }]}>
       <View style={styles.hero}>
-        <Animated.View entering={ZoomIn.springify().damping(14)}>
+        <Appear>
           <Logo size={132} ink={theme.text} fill={theme.raised} />
-        </Animated.View>
-        <Animated.Text entering={FadeInDown.delay(150).springify()} style={[styles.name, { color: theme.text }]}>
-          My Pocket
-        </Animated.Text>
-        <Animated.Text entering={FadeInDown.delay(220).springify()} style={[styles.tagline, { color: theme.muted }]}>
-          Every pound has a place.
-        </Animated.Text>
+        </Appear>
+        <Appear index={2}>
+          <Text style={[styles.name, { color: theme.text }]}>My Pocket</Text>
+        </Appear>
+        <Appear index={3}>
+          <Text style={[styles.tagline, { color: theme.muted }]}>Every pound has a place.</Text>
+        </Appear>
       </View>
 
       <View style={styles.points}>
         {points.map(({ Icon, color, title, body }, i) => (
-          <Animated.View
+          <Appear
+            index={4 + i}
             key={title}
-            entering={FadeInDown.delay(320 + i * 90).springify()}
+
             style={[styles.point, { backgroundColor: theme.card, borderColor: theme.line }]}
           >
             <View style={[styles.iconWrap, { backgroundColor: theme.raised }]}>
@@ -65,11 +66,11 @@ export default function Welcome() {
               <Text style={[styles.pointTitle, { color: theme.text }]}>{title}</Text>
               <Text style={[styles.pointBody, { color: theme.muted }]}>{body}</Text>
             </View>
-          </Animated.View>
+          </Appear>
         ))}
       </View>
 
-      <Animated.View entering={FadeInDown.delay(650).springify()}>
+      <Appear index={8}>
         <Pressable
           onPress={start}
           accessibilityRole="button"
@@ -80,7 +81,7 @@ export default function Welcome() {
         >
           <Text style={[styles.buttonText, { color: theme.background }]}>Get started</Text>
         </Pressable>
-      </Animated.View>
+      </Appear>
     </View>
   );
 }

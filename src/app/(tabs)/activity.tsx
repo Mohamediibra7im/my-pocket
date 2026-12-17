@@ -3,12 +3,12 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { ArrowDownLeft, ArrowUpRight } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Card, PAGE_PADDING, ScreenTitle, Section } from '../../components/ui';
 import { formatEgp } from '../../core/money';
 import { getRecent, type RecentTransaction } from '../../db/repo';
 import { accountNames } from '../../db/schema';
 import { accountColors, fonts, useTheme } from '../../theme';
+import { Appear } from '../../components/motion';
 
 function dayTitle(ms: number) {
   const day = new Date(ms).toDateString();
@@ -83,7 +83,7 @@ export default function Activity() {
                 const out = t.direction === 'out';
                 const color = t.account_key ? accountColors[t.account_key] : theme.muted;
                 return (
-                  <Animated.View key={t.id} entering={FadeInDown.delay(Math.min(d * 3 + i, 12) * 40).springify()}>
+                  <Appear index={d * 3 + i} key={t.id}>
                     <Pressable
                       onPress={() => router.push(`/transaction/${t.id}`)}
                       accessibilityRole="button"
@@ -110,7 +110,7 @@ export default function Activity() {
                         {t.amount === null ? '—' : `${out ? '−' : '+'}${formatEgp(t.amount)}`}
                       </Text>
                     </Pressable>
-                  </Animated.View>
+                  </Appear>
                 );
               })}
             </Card>

@@ -83,9 +83,7 @@ const weakOut = ['purchase', 'spent', 'paid', 'sent', 'شراء', 'دفع', 'م�
 const weakIn = ['credit', 'إضافة', 'اضافة', 'دائن'];
 
 function hasWord(text: string, words: string[]): boolean {
-  return words.some((w) =>
-    new RegExp(`(?<![${L}])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![${L}])`).test(text),
-  );
+  return words.some((w) => new RegExp(`(?<![${L}])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![${L}])`).test(text));
 }
 
 function findDirection(text: string): Direction | null {

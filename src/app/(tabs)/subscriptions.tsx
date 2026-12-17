@@ -4,7 +4,6 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { CalendarDays, Check, ChevronRight, Plus, X } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import Animated, { FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { CalendarPicker } from '../../components/CalendarPicker';
 import { FieldError } from '../../components/FieldError';
 import { ProgressBar } from '../../components/ProgressBar';
@@ -24,6 +23,7 @@ import {
   updateSubscription,
 } from '../../db/repo';
 import { accountColors, fonts, statusColors, useTheme } from '../../theme';
+import { Appear, exit, reflow } from '../../components/motion';
 
 const potColor = accountColors.personal;
 
@@ -242,13 +242,7 @@ export default function Subscriptions() {
               const paid = pot.paidIds.has(s.id);
               const tone = renewalTone(s.renewsOn);
               return (
-                <Animated.View
-                  key={s.id}
-                  entering={FadeInDown.springify()}
-                  exiting={FadeOut.duration(200)}
-                  layout={LinearTransition.springify()}
-                  style={styles.subItem}
-                >
+                <Appear index={0} key={s.id} exiting={exit} layout={reflow} style={styles.subItem}>
                   <Pressable
                     onPress={() => edit(s)}
                     accessibilityRole="button"
@@ -301,7 +295,7 @@ export default function Subscriptions() {
                       <Text style={[styles.smallButtonText, { color: theme.text }]}>Mark as paid</Text>
                     </Pressable>
                   )}
-                </Animated.View>
+                </Appear>
               );
             })}
 

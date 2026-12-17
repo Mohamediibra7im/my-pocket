@@ -2,11 +2,12 @@ import * as Haptics from 'expo-haptics';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, SlideInDown } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatDate, monthGrid, monthName } from '../core/reminders';
 import { todayIso } from '../core/subscriptions';
 import { fonts, useTheme } from '../theme';
+import { sheetIn, swap } from './motion';
 
 const GAP = 6;
 const weekdays = ['Sa', 'Su', 'Mo', 'Tu', 'We', 'Th', 'Fr'];
@@ -54,7 +55,7 @@ export function CalendarPicker({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close calendar" />
       <Animated.View
-        entering={SlideInDown.springify().damping(18)}
+        entering={sheetIn}
         style={[
           styles.sheet,
           { backgroundColor: theme.card, borderColor: theme.line, paddingBottom: insets.bottom + 16 },
@@ -62,7 +63,7 @@ export function CalendarPicker({
       >
         <View style={[styles.grabber, { backgroundColor: theme.line }]} />
         <Text style={[styles.title, { color: theme.muted }]}>{title}</Text>
-        <Animated.Text key={selected} entering={FadeIn.duration(150)} style={[styles.preview, { color: theme.text }]}>
+        <Animated.Text key={selected} entering={swap} style={[styles.preview, { color: theme.text }]}>
           {formatDate(selected)}
         </Animated.Text>
 

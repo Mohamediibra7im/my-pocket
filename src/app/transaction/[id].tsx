@@ -4,7 +4,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { ArrowRight, MapPin, Trash2, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FieldError } from '../../components/FieldError';
 import { amountWidth, Card } from '../../components/ui';
@@ -14,6 +14,7 @@ import { checkAmount, checkName } from '../../core/validation';
 import { deleteTransaction, getTransaction, updateSpend, type TransactionDetail } from '../../db/repo';
 import { accountNames } from '../../db/schema';
 import { accountColors, fonts, useTheme } from '../../theme';
+import { Appear, swap } from '../../components/motion';
 
 const spendAccounts: AccountKey[] = ['daily', 'personal', 'growth', 'family', 'buffer', 'savings'];
 
@@ -115,7 +116,7 @@ export default function TransactionScreen() {
 
         {editable ? (
           <>
-            <Animated.View entering={FadeInDown.springify()} style={styles.amountBlock}>
+            <Appear index={0} style={styles.amountBlock}>
               <View style={styles.amountRow}>
                 <TextInput
                   value={amountText}
@@ -127,7 +128,7 @@ export default function TransactionScreen() {
                 <Text style={[styles.currency, { color: theme.muted }]}>EGP</Text>
               </View>
               <FieldError message={amountCheck.ok ? null : (amountCheck.error ?? 'Enter an amount')} />
-            </Animated.View>
+            </Appear>
 
             <View style={{ gap: 10 }}>
               <Text style={[styles.label, { color: theme.muted }]}>From</Text>
@@ -176,7 +177,7 @@ export default function TransactionScreen() {
             </View>
           </>
         ) : (
-          <Animated.View entering={FadeInDown.springify()} style={{ gap: 16 }}>
+          <Appear index={0} style={{ gap: 16 }}>
             <Text style={[styles.bigAmount, { color: t.direction === 'in' ? theme.success : theme.text }]}>
               {t.direction === 'out' ? '−' : '+'}
               {formatEgp(t.amount ?? 0)} <Text style={[styles.currency, { color: theme.muted }]}>EGP</Text>
@@ -204,7 +205,7 @@ export default function TransactionScreen() {
                 ? 'To change a transfer, delete it and move the money again.'
                 : 'To change this, delete it and record it again. Deleting also removes its split.'}
             </Text>
-          </Animated.View>
+          </Appear>
         )}
       </ScrollView>
 
@@ -244,10 +245,7 @@ export default function TransactionScreen() {
         )}
       </View>
       {confirming && (
-        <Animated.Text
-          entering={FadeIn}
-          style={[styles.confirmHint, { color: theme.muted, bottom: insets.bottom + 84 }]}
-        >
+        <Animated.Text entering={swap} style={[styles.confirmHint, { color: theme.muted, bottom: insets.bottom + 84 }]}>
           This can't be undone.
         </Animated.Text>
       )}

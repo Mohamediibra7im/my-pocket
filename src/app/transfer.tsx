@@ -4,7 +4,6 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { ArrowDown, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { amountWidth } from '../components/ui';
 import { FieldError } from '../components/FieldError';
@@ -14,6 +13,7 @@ import { checkAmount } from '../core/validation';
 import { getBalances, transfer } from '../db/repo';
 import { accountNames } from '../db/schema';
 import { accountColors, fonts, useTheme } from '../theme';
+import { Appear } from '../components/motion';
 
 const accounts: AccountKey[] = ['daily', 'personal', 'growth', 'family', 'buffer', 'savings'];
 
@@ -100,7 +100,7 @@ export default function Transfer() {
           </Pressable>
         </View>
 
-        <Animated.View entering={FadeInDown.delay(40).springify()} style={styles.amountBlock}>
+        <Appear index={0} style={styles.amountBlock}>
           <View style={styles.amountRow}>
             <TextInput
               value={amountText}
@@ -115,23 +115,23 @@ export default function Transfer() {
             <Text style={[styles.currency, { color: theme.muted }]}>EGP</Text>
           </View>
           <FieldError message={error} />
-        </Animated.View>
+        </Appear>
 
-        <Animated.View entering={FadeInDown.delay(100).springify()} style={{ gap: 10 }}>
+        <Appear index={1} style={{ gap: 10 }}>
           <Text style={[styles.label, { color: theme.muted }]}>
             From · {formatEgp(available)} EGP in {accountNames[from]}
           </Text>
           {picker(from, setFrom, to)}
-        </Animated.View>
+        </Appear>
 
         <View style={[styles.arrow, { backgroundColor: theme.raised }]}>
           <ArrowDown color={theme.muted} size={18} />
         </View>
 
-        <Animated.View entering={FadeInDown.delay(160).springify()} style={{ gap: 10 }}>
+        <Appear index={2} style={{ gap: 10 }}>
           <Text style={[styles.label, { color: theme.muted }]}>To</Text>
           {picker(to, setTo, from)}
-        </Animated.View>
+        </Appear>
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16), borderTopColor: theme.line }]}>

@@ -34,6 +34,8 @@ function useWebStyles(thumb: string, focus: string) {
 // formSheet is a native presentation; the browser preview gets a plain screen.
 const sheetOptions = {
   presentation: Platform.OS === 'web' ? ('card' as const) : ('formSheet' as const),
+  // On web there is no native sheet, so the screen rises from the bottom instead of sliding in sideways.
+  animation: Platform.OS === 'web' ? ('fade_from_bottom' as const) : undefined,
   sheetAllowedDetents: [0.85],
   sheetGrabberVisible: true,
   sheetCornerRadius: 28,

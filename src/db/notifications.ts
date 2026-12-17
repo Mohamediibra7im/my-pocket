@@ -37,6 +37,8 @@ async function createChannels() {
     await Notifications.setNotificationChannelAsync(id, {
       name: c.name,
       description: c.description,
+      // Exported through `export *` from a types file, which eslint-plugin-import can't follow; TypeScript checks it.
+      // eslint-disable-next-line import/namespace
       importance: Notifications.AndroidImportance.HIGH,
       vibrationPattern: [0, 180, 120, 180],
       lightColor: ACCENT,

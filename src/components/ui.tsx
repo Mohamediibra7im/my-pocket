@@ -38,8 +38,8 @@ export function ScreenTitle({ title, subtitle, flush = false }: { title: string;
   );
 }
 
-/** Title for a page opened from another one, with a back button. */
-export function SubHeader({ title, subtitle }: { title: string; subtitle?: string }) {
+/** A sub-page's back button, title (with an optional small action on its right) and subtitle. */
+export function SubHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   return (
@@ -53,9 +53,12 @@ export function SubHeader({ title, subtitle }: { title: string; subtitle?: strin
       >
         <ChevronLeft color={theme.text} size={20} />
       </Pressable>
-      <Text style={[styles.title, { color: theme.text }]} accessibilityRole="header">
-        {title}
-      </Text>
+      <View style={styles.titleRow}>
+        <Text style={[styles.title, { color: theme.text }]} accessibilityRole="header">
+          {title}
+        </Text>
+        {action}
+      </View>
       {subtitle && <Text style={[styles.subtitle, { color: theme.muted }]}>{subtitle}</Text>}
     </View>
   );
@@ -149,7 +152,8 @@ export function FieldRow({
 
 const styles = StyleSheet.create({
   titleWrap: { paddingHorizontal: PAGE_PADDING, paddingBottom: 4, gap: 2 },
-  title: { fontFamily: fonts.bold, fontSize: 28 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  title: { flexShrink: 1, fontFamily: fonts.bold, fontSize: 28 },
   back: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
   subtitle: { fontFamily: fonts.regular, fontSize: 14 },
   section: { gap: 8, marginTop: 18 },

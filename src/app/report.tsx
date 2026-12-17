@@ -3,7 +3,7 @@ import { EmptyState } from '../components/EmptyState';
 import { useSQLiteContext } from 'expo-sqlite';
 import { ArrowDownLeft, ArrowUpRight, CalendarRange, ChartColumn, FileDown } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { reportHtml } from '../core/reportPdf';
 import { ServiceIcon } from '../components/ServiceIcon';
 import { matchService } from '../core/services';
@@ -103,7 +103,33 @@ export default function ReportScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.page}>
-      <SubHeader title="Report" subtitle={month ? range(month.from, month.to - 1) : 'Pick a period'} />
+      <SubHeader
+        title="Report"
+        subtitle={month ? range(month.from, month.to - 1) : 'Pick a period'}
+        action={
+          data && month ? (
+            <Pressable
+              onPress={downloadPdf}
+              disabled={making}
+              accessibilityRole="button"
+              accessibilityLabel={Platform.OS === 'web' ? 'Download PDF' : 'Open PDF'}
+              style={({ pressed }) => [
+                styles.pdfPill,
+                { backgroundColor: theme.raised, borderColor: theme.line, opacity: pressed ? 0.7 : 1 },
+              ]}
+            >
+              {making ? (
+                <ActivityIndicator size="small" color={theme.text} />
+              ) : (
+                <FileDown color={theme.text} size={16} />
+              )}
+              <Text style={[styles.pdfPillText, { color: theme.text }]}>
+                {pdfDone && Platform.OS === 'web' ? 'Saved' : 'PDF'}
+              </Text>
+            </Pressable>
+          ) : undefined
+        }
+      />
       <View style={styles.body}>
         {/* One bar, four equal parts: nothing to scroll. Dates is an icon; the range shows below. */}
         <View style={[styles.segments, { backgroundColor: theme.raised, borderColor: theme.line }]}>
@@ -138,18 +164,8 @@ export default function ReportScreen() {
             );
           })}
         </View>
-        {choice.kind === 'custom' && period && (
-          <Pressable
-            onPress={() => setPicking({ step: 'from' })}
-            accessibilityRole="button"
-            style={({ pressed }) => [styles.rangeRow, { opacity: pressed ? 0.6 : 1 }]}
-          >
-            <CalendarRange color={theme.muted} size={15} />
-            <Text style={[styles.rangeText, { color: theme.text }]}>{range(period.from, period.to - 1)}</Text>
-            <Text style={[styles.rangeChange, { color: theme.info }]}>Change</Text>
-          </Pressable>
-        )}
 
+        <FieldError message={pdfError} />
         {!month && (choice.kind === 'this-month' || choice.kind === 'last-month') && (
           <EmptyState
             Icon={ChartColumn}
@@ -239,28 +255,6 @@ export default function ReportScreen() {
                 </Card>
               </Section>
             )}
-
-            <Pressable
-              onPress={downloadPdf}
-              disabled={making}
-              accessibilityRole="button"
-              style={({ pressed }) => [
-                styles.pdfButton,
-                { backgroundColor: theme.text, opacity: pressed || making ? 0.8 : 1 },
-              ]}
-            >
-              <FileDown color={theme.background} size={18} />
-              <Text style={[styles.pdfText, { color: theme.background }]}>
-                {making
-                  ? 'Making your PDF…'
-                  : Platform.OS !== 'web'
-                    ? 'Open PDF'
-                    : pdfDone
-                      ? 'Saved · download again'
-                      : 'Download PDF'}
-              </Text>
-            </Pressable>
-            <FieldError message={pdfError} />
           </>
         )}
       </View>
@@ -282,25 +276,22 @@ export default function ReportScreen() {
 }
 
 const styles = StyleSheet.create({
-  pdfButton: {
+  page: { paddingBottom: 32 },
+  pdfPill: {
     flexDirection: 'row',
-    gap: 8,
     alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 16,
-    paddingVertical: 16,
-    marginTop: 24,
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
   },
-  pdfText: { fontFamily: fonts.bold, fontSize: 16 },
-  page: { paddingBottom: 40 },
+  pdfPillText: { fontFamily: fonts.bold, fontSize: 13.5 },
   body: { paddingHorizontal: PAGE_PADDING, gap: 4 },
   segments: { flexDirection: 'row', borderWidth: 1, borderRadius: 14, padding: 3, gap: 3, marginTop: 8 },
   segment: { flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 11, paddingVertical: 9 },
   segmentIcon: { flex: 0, width: 48 },
   segmentText: { fontFamily: fonts.medium, fontSize: 13 },
-  rangeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
-  rangeText: { flex: 1, fontFamily: fonts.medium, fontSize: 14 },
-  rangeChange: { fontFamily: fonts.medium, fontSize: 13.5 },
   totals: { flexDirection: 'row', gap: 10, marginTop: 16 },
   total: { flex: 1, borderWidth: 1, borderRadius: 18, padding: 14, gap: 4 },
   totalLabel: { fontFamily: fonts.medium, fontSize: 13, marginTop: 4 },

@@ -133,7 +133,7 @@ export default function Subscriptions() {
           <Card style={styles.potCard}>
             <View style={styles.potTop}>
               <Text style={[styles.big, { color: theme.text }]}>{formatEgp(pot.saved)}</Text>
-              <Text style={[styles.unit, { color: theme.muted }]}>of {formatEgp(target)} EGP</Text>
+              <Text style={[styles.unit, { color: theme.muted }]}>{target === 0 ? 'EGP saved' : `of ${formatEgp(target)} EGP`}</Text>
             </View>
             <ProgressBar progress={status.progress} color={potColor} track={theme.line} height={8} />
             <Text style={[styles.potHint, { color: theme.muted }]}>
@@ -363,11 +363,11 @@ const styles = StyleSheet.create({
   page: { paddingBottom: 40 },
   body: { paddingHorizontal: PAGE_PADDING },
   potCard: { paddingVertical: 16, gap: 12 },
-  potTop: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 6 },
+  potTop: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
   big: { fontFamily: fonts.bold, fontSize: 32 },
   unit: { fontFamily: fonts.medium, fontSize: 14 },
-  potHint: { fontFamily: fonts.regular, fontSize: 13, textAlign: 'center' },
-  potInput: { flex: 1, minWidth: 0, textAlign: 'center' },
+  potHint: { fontFamily: fonts.regular, fontSize: 13 },
+  potInput: { flex: 1, minWidth: 0 },
   inline: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   input: {
     borderWidth: 1,

@@ -98,9 +98,9 @@ export function FieldRow({
 }
 
 const styles = StyleSheet.create({
-  titleWrap: { paddingHorizontal: PAGE_PADDING, paddingBottom: 4, gap: 2, alignItems: 'center' },
-  title: { fontFamily: fonts.bold, fontSize: 26, textAlign: 'center' },
-  subtitle: { fontFamily: fonts.regular, fontSize: 14, textAlign: 'center' },
+  titleWrap: { paddingHorizontal: PAGE_PADDING, paddingBottom: 4, gap: 2 },
+  title: { fontFamily: fonts.bold, fontSize: 28 },
+  subtitle: { fontFamily: fonts.regular, fontSize: 14 },
   section: { gap: 8, marginTop: 18 },
   sectionHead: { gap: 2, paddingHorizontal: 4 },
   sectionTitle: { fontFamily: fonts.bold, fontSize: 17 },

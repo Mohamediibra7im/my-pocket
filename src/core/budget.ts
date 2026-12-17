@@ -65,7 +65,8 @@ export function weeklyAllowance(input: {
   /** Personal spending so far this cycle (subscriptions excluded). */
   spent: number;
 }): number {
-  const perWeek = Math.floor((input.personal - input.subscriptionsTarget) / input.weeks);
+  // Whole pounds, rounded down, so the week never shows more than there is.
+  const perWeek = Math.floor((input.personal - input.subscriptionsTarget) / input.weeks / 100) * 100;
   return perWeek * (input.week + 1) - input.spent;
 }
 

@@ -121,3 +121,10 @@ describe('scaleSplit', () => {
     });
   });
 });
+
+test('the weekly allowance is whole pounds, rounded down', () => {
+  // 2,000 over 6 weeks is 333.33…, shown as 333.
+  expect(weeklyAllowance({ personal: 2_000 * EGP, subscriptionsTarget: 0, weeks: 6, week: 0, spent: 0 })).toBe(
+    333 * EGP,
+  );
+});

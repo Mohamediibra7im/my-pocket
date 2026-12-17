@@ -1,20 +1,21 @@
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
+import { ArrowDownLeft, ArrowUpRight } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { SectionList, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
+import { Card, PAGE_PADDING, ScreenTitle, Section } from '../../components/ui';
 import { formatEgp } from '../../core/money';
 import { getRecent, type RecentTransaction } from '../../db/repo';
 import { accountNames } from '../../db/schema';
 import { accountColors, fonts, useTheme } from '../../theme';
-import { ScreenTitle } from '../../components/ui';
 
 function dayTitle(ms: number) {
   const day = new Date(ms).toDateString();
   const today = new Date();
   if (day === today.toDateString()) return 'Today';
   if (day === new Date(today.getTime() - 86_400_000).toDateString()) return 'Yesterday';
-  return new Date(ms).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  return new Date(ms).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' });
 }
 
 function title(t: RecentTransaction) {
@@ -37,52 +38,79 @@ export default function Activity() {
 
   if (!items) return null;
 
-  const sections: { title: string; data: RecentTransaction[] }[] = [];
+  // Group by day, newest first, with each day's money in and out.
+  const days: { title: string; items: RecentTransaction[]; out: number; in: number }[] = [];
   for (const t of items) {
     const heading = dayTitle(t.created_at);
-    if (sections.at(-1)?.title !== heading) sections.push({ title: heading, data: [] });
-    sections.at(-1)!.data.push(t);
+    if (days.at(-1)?.title !== heading) days.push({ title: heading, items: [], out: 0, in: 0 });
+    const day = days.at(-1)!;
+    day.items.push(t);
+    if (t.direction === 'out') day.out += t.amount ?? 0;
+    if (t.direction === 'in') day.in += t.amount ?? 0;
   }
 
   return (
-    <SectionList
-      sections={sections}
-      keyExtractor={(t) => String(t.id)}
-      contentContainerStyle={styles.page}
-      stickySectionHeadersEnabled={false}
-      ListHeaderComponent={<ScreenTitle flush title="Activity" subtitle="Every pound in and out" />}
-      ListEmptyComponent={
-        <Text style={[styles.empty, { color: theme.muted }]}>Your salary and spending will show up here.</Text>
-      }
-      renderSectionHeader={({ section }) => <Text style={[styles.day, { color: theme.muted }]}>{section.title}</Text>}
-      renderItem={({ item: t, index }) => (
-        <Animated.View
-          entering={FadeInDown.delay(Math.min(index, 12) * 40).springify()}
-          style={[styles.row, { borderBottomColor: theme.line }]}
-        >
-          <View style={[styles.dot, { backgroundColor: t.account_key ? accountColors[t.account_key] : theme.muted }]} />
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.title, { color: theme.text }]} numberOfLines={1}>
-              {title(t)}
-            </Text>
-            {t.account_key && <Text style={[styles.meta, { color: theme.muted }]}>{accountNames[t.account_key]}</Text>}
-          </View>
-          <Text style={[styles.amount, { color: t.direction === 'in' ? accountColors.savings : theme.text }]}>
-            {t.amount === null ? '—' : `${t.direction === 'out' ? '−' : '+'}${formatEgp(t.amount)}`}
-          </Text>
-        </Animated.View>
-      )}
-    />
+    <ScrollView contentContainerStyle={styles.page}>
+      <ScreenTitle title="Activity" subtitle="Every pound in and out" />
+      <View style={styles.body}>
+        {days.length === 0 && (
+          <Text style={[styles.empty, { color: theme.muted }]}>Your salary and spending will show up here.</Text>
+        )}
+        {days.map((day, d) => (
+          <Section
+            key={day.title}
+            title={day.title}
+            hint={[day.out && `−${formatEgp(day.out)} out`, day.in && `+${formatEgp(day.in)} in`]
+              .filter(Boolean)
+              .join(' · ')}
+          >
+            <Card>
+              {day.items.map((t, i) => {
+                const out = t.direction === 'out';
+                const color = t.account_key ? accountColors[t.account_key] : theme.muted;
+                return (
+                  <Animated.View
+                    key={t.id}
+                    entering={FadeInDown.delay(Math.min(d * 3 + i, 12) * 40).springify()}
+                    style={styles.row}
+                  >
+                    <View style={[styles.iconBox, { backgroundColor: theme.raised }]}>
+                      {out ? <ArrowUpRight color={color} size={18} /> : <ArrowDownLeft color={color} size={18} />}
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
+                        {title(t)}
+                      </Text>
+                      <Text style={[styles.meta, { color: theme.muted }]}>
+                        {t.account_key
+                          ? accountNames[t.account_key]
+                          : t.kind === 'salary'
+                            ? 'Split across accounts'
+                            : ''}
+                        {t.status === 'review' ? ' · needs review' : ''}
+                      </Text>
+                    </View>
+                    <Text style={[styles.amount, { color: out ? theme.text : accountColors.savings }]}>
+                      {t.amount === null ? '—' : `${out ? '−' : '+'}${formatEgp(t.amount)}`}
+                    </Text>
+                  </Animated.View>
+                );
+              })}
+            </Card>
+          </Section>
+        ))}
+      </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { paddingHorizontal: 20, paddingBottom: 32 },
-  day: { fontFamily: fonts.medium, fontSize: 13, marginTop: 16, marginBottom: 4 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, borderBottomWidth: 1 },
-  dot: { width: 10, height: 10, borderRadius: 5 },
-  title: { fontFamily: fonts.medium, fontSize: 15 },
-  meta: { fontFamily: fonts.regular, fontSize: 12 },
+  page: { paddingBottom: 40 },
+  body: { paddingHorizontal: PAGE_PADDING },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 8 },
+  iconBox: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  rowTitle: { fontFamily: fonts.medium, fontSize: 15 },
+  meta: { fontFamily: fonts.regular, fontSize: 12.5 },
   amount: { fontFamily: fonts.bold, fontSize: 15 },
   empty: { fontFamily: fonts.regular, fontSize: 15, textAlign: 'center', marginTop: 60 },
 });

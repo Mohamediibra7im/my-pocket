@@ -468,9 +468,9 @@ const styles = StyleSheet.create({
   formHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60 },
   baseInput: { fontFamily: fonts.bold },
-  status: { paddingVertical: 12, gap: 10, alignItems: 'center' },
-  statusText: { fontFamily: fonts.medium, fontSize: 13, textAlign: 'center' },
-  statusActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
+  status: { paddingVertical: 12, gap: 10 },
+  statusText: { fontFamily: fonts.medium, fontSize: 13 },
+  statusActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   smallChip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
   formTitle: { fontFamily: fonts.medium, fontSize: 14 },
   input: {
@@ -491,7 +491,7 @@ const styles = StyleSheet.create({
   },
   invalid: { borderColor: '#E5735C' }, // theme.danger
   dot: { width: 10, height: 10, borderRadius: 5 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 },
   chipText: { fontFamily: fonts.medium, fontSize: 13 },
   secondaryButton: {

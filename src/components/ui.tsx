@@ -9,6 +9,9 @@ export const PAGE_PADDING = 20;
 export const FIELD_WIDTH = 132;
 export const LEAD_WIDTH = 18;
 
+/** The big amount field is as wide as its text, so the number and EGP stay centred together. */
+export const amountWidth = (text: string) => Math.max(1, text.length) * 31 + 8;
+
 /**
  * Big page title, aligned with the page content (replaces the navigator header).
  * `flush` drops the side padding when the page around it is already padded.

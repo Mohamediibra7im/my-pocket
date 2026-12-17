@@ -394,7 +394,7 @@ const styles = StyleSheet.create({
   form: { gap: 10, paddingVertical: 14 },
   formHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   formTitle: { fontFamily: fonts.medium, fontSize: 14 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 },
   chipText: { fontFamily: fonts.medium, fontSize: 13 },
   dateField: {

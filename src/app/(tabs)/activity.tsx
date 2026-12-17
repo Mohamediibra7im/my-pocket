@@ -1,8 +1,8 @@
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { ArrowDownLeft, ArrowUpRight } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Card, PAGE_PADDING, ScreenTitle, Section } from '../../components/ui';
 import { formatEgp } from '../../core/money';
@@ -22,6 +22,7 @@ function title(t: RecentTransaction) {
   if (t.merchant) return t.merchant;
   if (t.kind === 'salary') return 'Salary';
   if (t.kind === 'extra') return 'Extra money';
+  if (t.kind === 'transfer') return t.merchant ?? 'Moved money';
   return t.account_key ? accountNames[t.account_key] : 'Spending';
 }
 
@@ -69,30 +70,33 @@ export default function Activity() {
                 const out = t.direction === 'out';
                 const color = t.account_key ? accountColors[t.account_key] : theme.muted;
                 return (
-                  <Animated.View
-                    key={t.id}
-                    entering={FadeInDown.delay(Math.min(d * 3 + i, 12) * 40).springify()}
-                    style={styles.row}
-                  >
-                    <View style={[styles.iconBox, { backgroundColor: theme.raised }]}>
-                      {out ? <ArrowUpRight color={color} size={18} /> : <ArrowDownLeft color={color} size={18} />}
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
-                        {title(t)}
+                  <Animated.View key={t.id} entering={FadeInDown.delay(Math.min(d * 3 + i, 12) * 40).springify()}>
+                    <Pressable
+                      onPress={() => router.push(`/transaction/${t.id}`)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${title(t)}, ${t.amount === null ? '' : formatEgp(t.amount)} EGP`}
+                      style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}
+                    >
+                      <View style={[styles.iconBox, { backgroundColor: theme.raised }]}>
+                        {out ? <ArrowUpRight color={color} size={18} /> : <ArrowDownLeft color={color} size={18} />}
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
+                          {title(t)}
+                        </Text>
+                        <Text style={[styles.meta, { color: theme.muted }]}>
+                          {t.account_key
+                            ? accountNames[t.account_key]
+                            : t.kind === 'salary'
+                              ? 'Split across accounts'
+                              : ''}
+                          {t.status === 'review' ? ' · needs review' : ''}
+                        </Text>
+                      </View>
+                      <Text style={[styles.amount, { color: out ? theme.text : accountColors.savings }]}>
+                        {t.amount === null ? '—' : `${out ? '−' : '+'}${formatEgp(t.amount)}`}
                       </Text>
-                      <Text style={[styles.meta, { color: theme.muted }]}>
-                        {t.account_key
-                          ? accountNames[t.account_key]
-                          : t.kind === 'salary'
-                            ? 'Split across accounts'
-                            : ''}
-                        {t.status === 'review' ? ' · needs review' : ''}
-                      </Text>
-                    </View>
-                    <Text style={[styles.amount, { color: out ? theme.text : accountColors.savings }]}>
-                      {t.amount === null ? '—' : `${out ? '−' : '+'}${formatEgp(t.amount)}`}
-                    </Text>
+                    </Pressable>
                   </Animated.View>
                 );
               })}

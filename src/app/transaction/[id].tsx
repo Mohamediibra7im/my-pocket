@@ -1,0 +1,332 @@
+import * as Haptics from 'expo-haptics';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
+import { ArrowRight, MapPin, Trash2, X } from 'lucide-react-native';
+import { useEffect, useState } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { FieldError } from '../../components/FieldError';
+import { amountWidth, Card } from '../../components/ui';
+import type { AccountKey } from '../../core/budget';
+import { formatEgp } from '../../core/money';
+import { checkAmount, checkName } from '../../core/validation';
+import { deleteTransaction, getTransaction, updateSpend, type TransactionDetail } from '../../db/repo';
+import { accountNames } from '../../db/schema';
+import { accountColors, fonts, useTheme } from '../../theme';
+
+const spendAccounts: AccountKey[] = ['daily', 'personal', 'growth', 'family', 'buffer', 'savings'];
+
+const kindTitle: Record<TransactionDetail['kind'], string> = {
+  spend: 'Spending',
+  salary: 'Salary',
+  extra: 'Extra money',
+  transfer: 'Moved money',
+};
+
+export default function TransactionScreen() {
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const db = useSQLiteContext();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const [t, setT] = useState<TransactionDetail | null | undefined>(undefined);
+  const [amountText, setAmountText] = useState('');
+  const [account, setAccount] = useState<AccountKey>('daily');
+  const [place, setPlace] = useState('');
+  const [confirming, setConfirming] = useState(false);
+
+  useEffect(() => {
+    getTransaction(db, Number(id)).then((row) => {
+      setT(row);
+      if (row) {
+        setAmountText(row.amount === null ? '' : String(row.amount / 100));
+        if (row.account_key) setAccount(row.account_key);
+        setPlace(row.merchant ?? '');
+      }
+    });
+  }, [db, id]);
+
+  function close() {
+    if (router.canGoBack()) router.back();
+    else router.replace('/activity');
+  }
+
+  if (t === undefined) return null;
+  if (t === null) {
+    return (
+      <View style={[styles.missing, { backgroundColor: theme.background }]}>
+        <Text style={[styles.title, { color: theme.text }]}>This movement no longer exists</Text>
+        <Pressable onPress={close} style={[styles.button, { backgroundColor: theme.text }]}>
+          <Text style={[styles.buttonText, { color: theme.background }]}>Back</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  const editable = t.kind === 'spend';
+  const amountCheck = checkAmount(amountText);
+  const placeCheck = checkName(place, 'Place', { optional: true });
+  const changed =
+    editable &&
+    amountCheck.ok &&
+    placeCheck.ok &&
+    (amountCheck.value !== t.amount || account !== t.account_key || (placeCheck.value ?? null) !== t.merchant);
+
+  async function save() {
+    if (!changed || !amountCheck.ok || !placeCheck.ok) return;
+    await updateSpend(db, t!.id, { accountKey: account, amount: amountCheck.value, merchant: placeCheck.value });
+    if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    close();
+  }
+
+  async function remove() {
+    if (!confirming) return setConfirming(true);
+    await deleteTransaction(db, t!.id);
+    if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+    close();
+  }
+
+  const when = new Date(t.created_at).toLocaleString('en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+
+  return (
+    <View style={[styles.sheet, { backgroundColor: theme.background }]}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <View style={styles.header}>
+          <View>
+            <Text style={[styles.title, { color: theme.text }]}>{kindTitle[t.kind]}</Text>
+            <Text style={[styles.when, { color: theme.muted }]}>{when}</Text>
+          </View>
+          <Pressable
+            onPress={close}
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+            hitSlop={10}
+            style={({ pressed }) => [styles.close, { backgroundColor: theme.raised, opacity: pressed ? 0.7 : 1 }]}
+          >
+            <X color={theme.muted} size={18} strokeWidth={2.2} />
+          </Pressable>
+        </View>
+
+        {editable ? (
+          <>
+            <Animated.View entering={FadeInDown.springify()} style={styles.amountBlock}>
+              <View style={styles.amountRow}>
+                <TextInput
+                  value={amountText}
+                  onChangeText={setAmountText}
+                  keyboardType="decimal-pad"
+                  style={[styles.amountInput, { color: theme.text, width: amountWidth(amountText) }]}
+                  accessibilityLabel="Amount in EGP"
+                />
+                <Text style={[styles.currency, { color: theme.muted }]}>EGP</Text>
+              </View>
+              <FieldError message={amountCheck.ok ? null : (amountCheck.error ?? 'Enter an amount')} />
+            </Animated.View>
+
+            <View style={{ gap: 10 }}>
+              <Text style={[styles.label, { color: theme.muted }]}>From</Text>
+              <View style={styles.chips}>
+                {spendAccounts.map((key) => {
+                  const selected = key === account;
+                  return (
+                    <Pressable
+                      key={key}
+                      onPress={() => setAccount(key)}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected }}
+                      style={[
+                        styles.chip,
+                        {
+                          borderColor: selected ? accountColors[key] : theme.line,
+                          backgroundColor: selected ? accountColors[key] : theme.card,
+                        },
+                      ]}
+                    >
+                      {!selected && <View style={[styles.chipDot, { backgroundColor: accountColors[key] }]} />}
+                      <Text style={[styles.chipText, { color: selected ? theme.background : theme.text }]}>
+                        {accountNames[key]}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            <View style={{ gap: 10 }}>
+              <Text style={[styles.label, { color: theme.muted }]}>Where</Text>
+              <View style={[styles.placeField, { backgroundColor: theme.card, borderColor: theme.line }]}>
+                <MapPin color={theme.muted} size={18} />
+                <TextInput
+                  value={place}
+                  onChangeText={setPlace}
+                  placeholder="Optional"
+                  placeholderTextColor={theme.muted}
+                  style={[styles.placeInput, { color: theme.text }]}
+                  maxLength={60}
+                  accessibilityLabel="Where"
+                />
+              </View>
+              <FieldError message={placeCheck.ok ? null : placeCheck.error} />
+            </View>
+          </>
+        ) : (
+          <Animated.View entering={FadeInDown.springify()} style={{ gap: 16 }}>
+            <Text style={[styles.bigAmount, { color: t.direction === 'in' ? accountColors.savings : theme.text }]}>
+              {t.direction === 'out' ? '−' : '+'}
+              {formatEgp(t.amount ?? 0)} <Text style={[styles.currency, { color: theme.muted }]}>EGP</Text>
+            </Text>
+            {t.kind === 'transfer' && t.account_key && t.children[0] && (
+              <View style={styles.transferRow}>
+                <AccountTag keyName={t.account_key} />
+                <ArrowRight color={theme.muted} size={18} />
+                <AccountTag keyName={t.children[0].account_key} />
+              </View>
+            )}
+            {(t.kind === 'salary' || t.kind === 'extra') && t.children.length > 0 && (
+              <Card>
+                {t.children.map((c) => (
+                  <View key={c.account_key} style={styles.splitRow}>
+                    <View style={[styles.chipDot, { backgroundColor: accountColors[c.account_key] }]} />
+                    <Text style={[styles.splitName, { color: theme.text }]}>{accountNames[c.account_key]}</Text>
+                    <Text style={[styles.splitAmount, { color: theme.text }]}>{formatEgp(c.amount)}</Text>
+                  </View>
+                ))}
+              </Card>
+            )}
+            <Text style={[styles.note, { color: theme.muted }]}>
+              {t.kind === 'transfer'
+                ? 'To change a transfer, delete it and move the money again.'
+                : 'To change this, delete it and record it again. Deleting also removes its split.'}
+            </Text>
+          </Animated.View>
+        )}
+      </ScrollView>
+
+      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16), borderTopColor: theme.line }]}>
+        <Pressable
+          onPress={remove}
+          accessibilityRole="button"
+          style={({ pressed }) => [
+            styles.deleteButton,
+            !editable && { flex: 1 },
+            {
+              borderColor: theme.danger,
+              backgroundColor: confirming ? theme.danger : 'transparent',
+              opacity: pressed ? 0.8 : 1,
+            },
+          ]}
+        >
+          <Trash2 color={confirming ? theme.background : theme.danger} size={16} />
+          <Text style={[styles.deleteText, { color: confirming ? theme.background : theme.danger }]}>
+            {confirming ? 'Tap again to delete' : 'Delete'}
+          </Text>
+        </Pressable>
+        {editable && (
+          <Pressable
+            onPress={save}
+            disabled={!changed}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.button,
+              { flex: 1, backgroundColor: changed ? theme.text : theme.raised, opacity: pressed ? 0.85 : 1 },
+            ]}
+          >
+            <Text style={[styles.buttonText, { color: changed ? theme.background : theme.muted }]}>
+              {changed ? 'Save changes' : 'No changes'}
+            </Text>
+          </Pressable>
+        )}
+      </View>
+      {confirming && (
+        <Animated.Text
+          entering={FadeIn}
+          style={[styles.confirmHint, { color: theme.muted, bottom: insets.bottom + 84 }]}
+        >
+          This can't be undone.
+        </Animated.Text>
+      )}
+    </View>
+  );
+}
+
+function AccountTag({ keyName }: { keyName: AccountKey }) {
+  const theme = useTheme();
+  return (
+    <View style={[styles.tag, { backgroundColor: theme.card, borderColor: theme.line }]}>
+      <View style={[styles.chipDot, { backgroundColor: accountColors[keyName] }]} />
+      <Text style={[styles.chipText, { color: theme.text }]}>{accountNames[keyName]}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  sheet: { flex: 1 },
+  missing: { flex: 1, padding: 24, justifyContent: 'center', gap: 16 },
+  content: { padding: 24, gap: 24 },
+  header: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
+  title: { fontFamily: fonts.bold, fontSize: 20 },
+  when: { fontFamily: fonts.regular, fontSize: 13, marginTop: 2 },
+  close: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  amountBlock: { alignItems: 'center', gap: 8 },
+  amountRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 8 },
+  amountInput: { fontFamily: fonts.bold, fontSize: 48, padding: 0, maxWidth: 280, textAlign: 'center' },
+  bigAmount: { fontFamily: fonts.bold, fontSize: 44, textAlign: 'center' },
+  currency: { fontFamily: fonts.medium, fontSize: 18 },
+  label: { fontFamily: fonts.medium, fontSize: 13 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  chipDot: { width: 8, height: 8, borderRadius: 4 },
+  chipText: { fontFamily: fonts.medium, fontSize: 14 },
+  placeField: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+  },
+  placeInput: { flex: 1, minWidth: 0, paddingVertical: 13, fontFamily: fonts.regular, fontSize: 15, borderWidth: 0 },
+  transferRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
+  tag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  splitRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 },
+  splitName: { flex: 1, fontFamily: fonts.medium, fontSize: 15 },
+  splitAmount: { fontFamily: fonts.bold, fontSize: 15 },
+  note: { fontFamily: fonts.regular, fontSize: 13, textAlign: 'center', lineHeight: 19 },
+  footer: { flexDirection: 'row', gap: 10, paddingHorizontal: 24, paddingTop: 12, borderTopWidth: 1 },
+  deleteButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderWidth: 1.5,
+    borderRadius: 16,
+    paddingVertical: 15,
+    paddingHorizontal: 18,
+  },
+  deleteText: { fontFamily: fonts.bold, fontSize: 15 },
+  button: { borderRadius: 16, paddingVertical: 16, alignItems: 'center' },
+  buttonText: { fontFamily: fonts.bold, fontSize: 16 },
+  confirmHint: { position: 'absolute', alignSelf: 'center', fontFamily: fonts.regular, fontSize: 12 },
+});

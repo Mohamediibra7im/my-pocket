@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { AccountKey } from '../core/budget';
 import { formatEgp } from '../core/money';
 import { checkAmount, checkName } from '../core/validation';
+import { amountWidth } from '../components/ui';
 import { FieldError } from '../components/FieldError';
 import { getBalances, recordSpend } from '../db/repo';
 import { accountNames } from '../db/schema';
@@ -79,7 +80,7 @@ export default function AddSpending() {
               placeholderTextColor={theme.muted}
               keyboardType="decimal-pad"
               autoFocus
-              style={[styles.amountInput, { color: theme.text }]}
+              style={[styles.amountInput, { color: theme.text, width: amountWidth(amountText) }]}
               accessibilityLabel="Amount in EGP"
             />
             <Text style={[styles.currency, { color: theme.muted }]}>EGP</Text>
@@ -163,7 +164,11 @@ export default function AddSpending() {
           ]}
         >
           <Text style={[styles.buttonText, { color: canSave ? theme.background : theme.muted }]}>
-            {canSave && amount !== null ? `Save ${formatEgp(amount)} EGP` : 'Enter an amount'}
+            {canSave && amount !== null
+              ? `Save ${formatEgp(amount)} EGP`
+              : amountText.trim()
+                ? 'Check the fields'
+                : 'Enter an amount'}
           </Text>
         </Pressable>
       </View>
@@ -183,15 +188,14 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     fontSize: 56,
     padding: 0,
-    minWidth: 40,
-    maxWidth: 260,
+    maxWidth: 280,
     textAlign: 'center',
     borderWidth: 0,
   },
   currency: { fontFamily: fonts.medium, fontSize: 18 },
   left: { fontFamily: fonts.regular, fontSize: 13 },
-  label: { fontFamily: fonts.medium, fontSize: 13, textAlign: 'center' },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
+  label: { fontFamily: fonts.medium, fontSize: 13 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',

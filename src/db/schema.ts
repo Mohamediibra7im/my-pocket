@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { defaultPlan, type AccountKey } from '../core/budget';
 
-const LATEST = 4;
+const LATEST = 5;
 
 export type ScheduleKey = 'salary' | 'family' | 'savings' | 'buffer' | 'sweep';
 
@@ -123,6 +123,18 @@ export async function initializeDatabase(db: SQLiteDatabase) {
       await db.execAsync(
         'ALTER TABLE schedules ADD COLUMN minute INTEGER NOT NULL DEFAULT 540 CHECK (minute BETWEEN 0 AND 1439)',
       );
+    }
+    if (version.user_version < 5) {
+      // Rows that belong to another row: a salary's split, or the receiving side of a transfer.
+      // Deleting the parent deletes them too.
+      await db.execAsync(`
+        ALTER TABLE transactions ADD COLUMN parent_id INTEGER REFERENCES transactions(id);
+        UPDATE transactions SET parent_id = (
+          SELECT p.id FROM transactions p
+           WHERE p.kind IN ('salary', 'extra') AND p.created_at = transactions.created_at
+           ORDER BY p.id LIMIT 1
+        ) WHERE kind = 'allocation';
+      `);
     }
     await db.execAsync(`PRAGMA user_version = ${LATEST}`);
   });

@@ -1,0 +1,190 @@
+import * as Haptics from 'expo-haptics';
+import { router } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
+import { ArrowDown, X } from 'lucide-react-native';
+import { useEffect, useState } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { amountWidth } from '../components/ui';
+import { FieldError } from '../components/FieldError';
+import type { AccountKey } from '../core/budget';
+import { formatEgp } from '../core/money';
+import { checkAmount } from '../core/validation';
+import { getBalances, transfer } from '../db/repo';
+import { accountNames } from '../db/schema';
+import { accountColors, fonts, useTheme } from '../theme';
+
+const accounts: AccountKey[] = ['daily', 'personal', 'growth', 'family', 'buffer', 'savings'];
+
+/** Move money from one account to another, e.g. Buffer → Daily when the week runs short. */
+export default function Transfer() {
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const db = useSQLiteContext();
+  const [from, setFrom] = useState<AccountKey>('buffer');
+  const [to, setTo] = useState<AccountKey>('daily');
+  const [amountText, setAmountText] = useState('');
+  const [left, setLeft] = useState<Partial<Record<AccountKey, number>>>({});
+
+  useEffect(() => {
+    getBalances(db).then((rows) => setLeft(Object.fromEntries(rows.map((r) => [r.key, r.left]))));
+  }, [db]);
+
+  const amountCheck = checkAmount(amountText);
+  const amount = amountCheck.ok ? amountCheck.value : null;
+  const available = left[from] ?? 0;
+  const error = !amountCheck.ok
+    ? amountCheck.error
+    : amount !== null && amount > available
+      ? `${accountNames[from]} only has ${formatEgp(available)} EGP`
+      : null;
+  const canSave = amount !== null && error === null && from !== to;
+
+  function close() {
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
+  }
+
+  async function save() {
+    if (!canSave || amount === null) return;
+    await transfer(db, { from, to, amount, note: `To ${accountNames[to]}` });
+    if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    close();
+  }
+
+  const picker = (value: AccountKey, onPick: (k: AccountKey) => void, disabled: AccountKey) => (
+    <View style={styles.chips}>
+      {accounts.map((key) => {
+        const selected = key === value;
+        const off = key === disabled;
+        return (
+          <Pressable
+            key={key}
+            onPress={() => !off && onPick(key)}
+            disabled={off}
+            accessibilityRole="radio"
+            accessibilityState={{ selected, disabled: off }}
+            style={[
+              styles.chip,
+              {
+                borderColor: selected ? accountColors[key] : theme.line,
+                backgroundColor: selected ? accountColors[key] : theme.card,
+                opacity: off ? 0.3 : 1,
+              },
+            ]}
+          >
+            {!selected && <View style={[styles.dot, { backgroundColor: accountColors[key] }]} />}
+            <Text style={[styles.chipText, { color: selected ? theme.background : theme.text }]}>
+              {accountNames[key]}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+
+  return (
+    <View style={[styles.sheet, { backgroundColor: theme.background }]}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <View style={styles.header}>
+          <Text style={[styles.title, { color: theme.text }]}>Move money</Text>
+          <Pressable
+            onPress={close}
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+            hitSlop={10}
+            style={({ pressed }) => [styles.close, { backgroundColor: theme.raised, opacity: pressed ? 0.7 : 1 }]}
+          >
+            <X color={theme.muted} size={18} strokeWidth={2.2} />
+          </Pressable>
+        </View>
+
+        <Animated.View entering={FadeInDown.delay(40).springify()} style={styles.amountBlock}>
+          <View style={styles.amountRow}>
+            <TextInput
+              value={amountText}
+              onChangeText={setAmountText}
+              placeholder="0"
+              placeholderTextColor={theme.muted}
+              keyboardType="decimal-pad"
+              autoFocus
+              style={[styles.amountInput, { color: theme.text, width: amountWidth(amountText) }]}
+              accessibilityLabel="Amount to move in EGP"
+            />
+            <Text style={[styles.currency, { color: theme.muted }]}>EGP</Text>
+          </View>
+          <FieldError message={error} />
+        </Animated.View>
+
+        <Animated.View entering={FadeInDown.delay(100).springify()} style={{ gap: 10 }}>
+          <Text style={[styles.label, { color: theme.muted }]}>
+            From · {formatEgp(available)} EGP in {accountNames[from]}
+          </Text>
+          {picker(from, setFrom, to)}
+        </Animated.View>
+
+        <View style={[styles.arrow, { backgroundColor: theme.raised }]}>
+          <ArrowDown color={theme.muted} size={18} />
+        </View>
+
+        <Animated.View entering={FadeInDown.delay(160).springify()} style={{ gap: 10 }}>
+          <Text style={[styles.label, { color: theme.muted }]}>To</Text>
+          {picker(to, setTo, from)}
+        </Animated.View>
+      </ScrollView>
+
+      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16), borderTopColor: theme.line }]}>
+        <Pressable
+          onPress={save}
+          disabled={!canSave}
+          accessibilityRole="button"
+          style={({ pressed }) => [
+            styles.button,
+            { backgroundColor: canSave ? theme.text : theme.raised, transform: [{ scale: pressed ? 0.98 : 1 }] },
+          ]}
+        >
+          <Text style={[styles.buttonText, { color: canSave ? theme.background : theme.muted }]}>
+            {canSave && amount !== null ? `Move ${formatEgp(amount)} EGP to ${accountNames[to]}` : 'Enter an amount'}
+          </Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  sheet: { flex: 1 },
+  content: { padding: 24, gap: 20 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  title: { fontFamily: fonts.bold, fontSize: 20 },
+  close: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  amountBlock: { alignItems: 'center', gap: 8, paddingVertical: 8 },
+  amountRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 8 },
+  amountInput: { fontFamily: fonts.bold, fontSize: 52, padding: 0, maxWidth: 280, textAlign: 'center' },
+  currency: { fontFamily: fonts.medium, fontSize: 18 },
+  label: { fontFamily: fonts.medium, fontSize: 13 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  chipText: { fontFamily: fonts.medium, fontSize: 14 },
+  arrow: {
+    alignSelf: 'center',
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  footer: { paddingHorizontal: 24, paddingTop: 12, borderTopWidth: 1 },
+  button: { borderRadius: 16, paddingVertical: 16, alignItems: 'center' },
+  buttonText: { fontFamily: fonts.bold, fontSize: 16 },
+});

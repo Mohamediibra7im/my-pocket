@@ -45,14 +45,15 @@ export async function getBalances(db: SQLiteDatabase): Promise<AccountBalance[]>
   );
 }
 
-async function allocate(db: SQLiteDatabase, parts: Partial<Record<AccountKey, number>>, at: number) {
+async function allocate(db: SQLiteDatabase, parentId: number, parts: Partial<Record<AccountKey, number>>, at: number) {
   for (const [key, amount] of Object.entries(parts)) {
     if (!amount) continue;
     await db.runAsync(
-      "INSERT INTO transactions (created_at, kind, direction, amount, account_key) VALUES (?, 'allocation', 'in', ?, ?)",
+      "INSERT INTO transactions (created_at, kind, direction, amount, account_key, parent_id) VALUES (?, 'allocation', 'in', ?, ?, ?)",
       at,
       amount,
       key,
+      parentId,
     );
   }
 }
@@ -66,13 +67,13 @@ export async function recordSalary(
 ) {
   const plan = await getPlan(db);
   await db.withTransactionAsync(async () => {
-    await db.runAsync(
+    const { lastInsertRowId } = await db.runAsync(
       "INSERT INTO transactions (created_at, kind, direction, amount, source_id) VALUES (?, 'salary', 'in', ?, ?)",
       at,
       amount,
       sourceId,
     );
-    await allocate(db, splitSalary(amount, plan), at);
+    await allocate(db, lastInsertRowId, splitSalary(amount, plan), at);
   });
 }
 
@@ -80,13 +81,13 @@ export async function recordSalary(
 export async function recordExtra(db: SQLiteDatabase, amount: number, sourceId: number | null = null, at = Date.now()) {
   const plan = await getPlan(db);
   await db.withTransactionAsync(async () => {
-    await db.runAsync(
+    const { lastInsertRowId } = await db.runAsync(
       "INSERT INTO transactions (created_at, kind, direction, amount, source_id) VALUES (?, 'extra', 'in', ?, ?)",
       at,
       amount,
       sourceId,
     );
-    await allocate(db, splitExtra(amount, plan.extraPercents as Record<ExtraKey, number>), at);
+    await allocate(db, lastInsertRowId, splitExtra(amount, plan.extraPercents as Record<ExtraKey, number>), at);
   });
 }
 
@@ -120,7 +121,7 @@ export type RecentTransaction = {
 export async function getRecent(db: SQLiteDatabase, limit = 10): Promise<RecentTransaction[]> {
   return db.getAllAsync<RecentTransaction>(
     `SELECT id, created_at, kind, direction, amount, account_key, merchant, status
-       FROM transactions WHERE kind != 'allocation'
+       FROM transactions WHERE parent_id IS NULL AND kind != 'allocation'
       ORDER BY created_at DESC, id DESC LIMIT ?`,
     limit,
   );
@@ -269,8 +270,90 @@ export async function getPersonalSpent(db: SQLiteDatabase): Promise<number> {
   const since = (await getCycleStart(db)) ?? 0;
   const row = await db.getFirstAsync<{ spent: number }>(
     `SELECT COALESCE(SUM(amount), 0) AS spent FROM transactions
-      WHERE account_key = 'personal' AND direction = 'out' AND status = 'confirmed' AND created_at >= ?`,
+      WHERE account_key = 'personal' AND kind = 'spend' AND direction = 'out' AND status = 'confirmed' AND created_at >= ?`,
     since,
   );
   return row?.spent ?? 0;
+}
+
+export type TransactionDetail = RecentTransaction & {
+  /** For a salary or extra money: how it was split. For a transfer: the receiving account. */
+  children: { account_key: AccountKey; amount: number }[];
+};
+
+export async function getTransaction(db: SQLiteDatabase, id: number): Promise<TransactionDetail | null> {
+  const row = await db.getFirstAsync<RecentTransaction>(
+    'SELECT id, created_at, kind, direction, amount, account_key, merchant, status FROM transactions WHERE id = ?',
+    id,
+  );
+  if (!row) return null;
+  const children = await db.getAllAsync<{ account_key: AccountKey; amount: number }>(
+    'SELECT account_key, amount FROM transactions WHERE parent_id = ? ORDER BY id',
+    id,
+  );
+  return { ...row, children };
+}
+
+/** Changes a spend. Only spending can be edited; salaries and transfers are deleted and re-entered. */
+export async function updateSpend(
+  db: SQLiteDatabase,
+  id: number,
+  spend: { accountKey: AccountKey; amount: number; merchant: string | null },
+) {
+  await db.runAsync(
+    "UPDATE transactions SET account_key = ?, amount = ?, merchant = ? WHERE id = ? AND kind = 'spend'",
+    spend.accountKey,
+    spend.amount,
+    spend.merchant,
+    id,
+  );
+}
+
+/**
+ * Deletes a movement and everything that belongs to it: a salary's split, a transfer's other side,
+ * and, for a subscription payment, its entry in the pot.
+ * ponytail: the subscription's renewal date is not moved back; edit it if a payment was a mistake.
+ */
+export async function deleteTransaction(db: SQLiteDatabase, id: number) {
+  await db.withTransactionAsync(async () => {
+    const row = await db.getFirstAsync<{ created_at: number; amount: number | null; kind: string }>(
+      'SELECT created_at, amount, kind FROM transactions WHERE id = ?',
+      id,
+    );
+    if (!row) return;
+    if (row.kind === 'spend' && row.amount !== null) {
+      await db.runAsync(
+        'DELETE FROM pot_moves WHERE id = (SELECT id FROM pot_moves WHERE created_at = ? AND amount = ? LIMIT 1)',
+        row.created_at,
+        -row.amount,
+      );
+    }
+    await db.runAsync('DELETE FROM transactions WHERE parent_id = ?', id);
+    await db.runAsync('DELETE FROM transactions WHERE id = ?', id);
+  });
+}
+
+/** Moves money from one account to another: an "out" row with an "in" row that belongs to it. */
+export async function transfer(
+  db: SQLiteDatabase,
+  move: { from: AccountKey; to: AccountKey; amount: number; note: string | null },
+  at = Date.now(),
+) {
+  if (move.from === move.to) throw new Error('Pick two different accounts');
+  await db.withTransactionAsync(async () => {
+    const { lastInsertRowId } = await db.runAsync(
+      "INSERT INTO transactions (created_at, kind, direction, amount, account_key, merchant) VALUES (?, 'transfer', 'out', ?, ?, ?)",
+      at,
+      move.amount,
+      move.from,
+      move.note,
+    );
+    await db.runAsync(
+      "INSERT INTO transactions (created_at, kind, direction, amount, account_key, parent_id) VALUES (?, 'transfer', 'in', ?, ?, ?)",
+      at,
+      move.amount,
+      move.to,
+      lastInsertRowId,
+    );
+  });
 }

@@ -1,5 +1,7 @@
 import * as Haptics from 'expo-haptics';
+import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
+import { ArrowLeftRight } from 'lucide-react-native';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -109,12 +111,33 @@ export default function Home() {
             ))}
           </View>
         </Section>
+        <Pressable
+          onPress={() => router.push('/transfer')}
+          accessibilityRole="button"
+          style={({ pressed }) => [
+            styles.moveButton,
+            { borderColor: theme.line, backgroundColor: theme.card, opacity: pressed ? 0.7 : 1 },
+          ]}
+        >
+          <ArrowLeftRight color={theme.text} size={18} />
+          <Text style={[styles.moveText, { color: theme.text }]}>Move money between accounts</Text>
+        </Pressable>
       </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
+  moveButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: 16,
+    paddingVertical: 15,
+  },
+  moveText: { fontFamily: fonts.medium, fontSize: 15 },
   scroll: { paddingBottom: 32 },
   page: { paddingHorizontal: PAGE_PADDING, gap: 16, paddingTop: 8 },
   label: { fontFamily: fonts.medium, fontSize: 13 },

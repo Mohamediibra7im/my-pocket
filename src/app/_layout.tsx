@@ -30,6 +30,15 @@ function useWebStyles(thumb: string, focus: string) {
   }, [thumb, focus]);
 }
 
+// Small screens (add, move money, a movement's details) open as a sheet on phones.
+// formSheet is a native presentation; the browser preview gets a plain screen.
+const sheetOptions = {
+  presentation: Platform.OS === 'web' ? ('card' as const) : ('formSheet' as const),
+  sheetAllowedDetents: [0.85],
+  sheetGrabberVisible: true,
+  sheetCornerRadius: 28,
+};
+
 export default function RootLayout() {
   const [loaded] = useFonts({ Lexend_400Regular, Lexend_500Medium, Lexend_700Bold });
   const theme = useTheme();
@@ -42,16 +51,9 @@ export default function RootLayout() {
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.background } }}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="welcome" options={{ animation: 'fade' }} />
-          <Stack.Screen
-            name="add"
-            options={{
-              // formSheet is a native presentation; the browser preview gets a plain screen.
-              presentation: Platform.OS === 'web' ? 'card' : 'formSheet',
-              sheetAllowedDetents: [0.75],
-              sheetGrabberVisible: true,
-              sheetCornerRadius: 28,
-            }}
-          />
+          {['add', 'transfer', 'transaction/[id]'].map((name) => (
+            <Stack.Screen key={name} name={name} options={sheetOptions} />
+          ))}
         </Stack>
       </SQLiteProvider>
     </GestureHandlerRootView>

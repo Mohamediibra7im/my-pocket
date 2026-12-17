@@ -1,0 +1,4 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Reads your bank and wallet messages, on the phone only; nothing leaves the device. -->
+  <uses-permission android:name="android.permission.READ_SMS" />
+</manifest>

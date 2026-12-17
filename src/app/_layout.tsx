@@ -16,6 +16,7 @@ export default function RootLayout() {
       <SQLiteProvider databaseName="mypocket.db" onInit={initializeDatabase}>
         <StatusBar style="auto" />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.background } }}>
+          <Stack.Screen name="(tabs)" />
           <Stack.Screen
             name="add"
             options={{

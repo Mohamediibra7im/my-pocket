@@ -428,8 +428,9 @@ export async function getMovementsBetween(db: SQLiteDatabase, from: number, to: 
     amount: number | null;
     account_key: AccountKey | null;
     merchant: string | null;
+    created_at: number;
   }>(
-    `SELECT kind, amount, account_key, merchant FROM transactions
+    `SELECT kind, amount, account_key, merchant, created_at FROM transactions
       WHERE parent_id IS NULL AND kind != 'allocation' AND status = 'confirmed'
         AND created_at >= ? AND created_at < ?`,
     from,

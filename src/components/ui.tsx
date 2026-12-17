@@ -1,8 +1,6 @@
 // Shared layout pieces so every page lines up the same way.
 import { Children, Fragment, type ReactNode } from 'react';
-import { router } from 'expo-router';
-import { ChevronLeft } from 'lucide-react-native';
-import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fonts, useTheme } from '../theme';
 
@@ -42,19 +40,11 @@ export function ScreenTitle({ title, subtitle, flush = false }: { title: string;
 export function SubHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  // No back button: Android's back gesture does that. An optional small action sits on the title's line.
   return (
-    <View style={[styles.titleWrap, { paddingTop: insets.top + 8 }]}>
-      <Pressable
-        onPress={() => (router.canGoBack() ? router.back() : router.replace('/settings'))}
-        accessibilityRole="button"
-        accessibilityLabel="Back"
-        hitSlop={10}
-        style={({ pressed }) => [styles.back, { backgroundColor: theme.raised, opacity: pressed ? 0.6 : 1 }]}
-      >
-        <ChevronLeft color={theme.text} size={20} />
-      </Pressable>
+    <View style={[styles.titleWrap, { paddingTop: insets.top + 16 }]}>
       <View style={styles.titleRow}>
-        <Text style={[styles.title, { color: theme.text }]} accessibilityRole="header">
+        <Text style={[styles.title, styles.titleLine, { color: theme.text }]} accessibilityRole="header">
           {title}
         </Text>
         {action}
@@ -152,9 +142,10 @@ export function FieldRow({
 
 const styles = StyleSheet.create({
   titleWrap: { paddingHorizontal: PAGE_PADDING, paddingBottom: 4, gap: 2 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  title: { flexShrink: 1, fontFamily: fonts.bold, fontSize: 28 },
-  back: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  // A fixed line height so a 34-high action centres exactly on the title.
+  titleLine: { flex: 1, lineHeight: 34 },
+  title: { fontFamily: fonts.bold, fontSize: 28 },
   subtitle: { fontFamily: fonts.regular, fontSize: 14 },
   section: { gap: 8, marginTop: 18 },
   sectionHead: { gap: 2 },

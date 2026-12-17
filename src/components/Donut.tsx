@@ -17,7 +17,18 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 const GAP = 4; // px of empty ring between segments
 
 /** Money split as a ring. Tap a segment to see its share; tap it again (or the middle) to go back to the total. */
-export function Donut<K extends string>({ parts, title }: { parts: Part<K>[]; title: string }) {
+/**
+ * `center` replaces the total in the middle when the page already shows it (the Report does).
+ */
+export function Donut<K extends string>({
+  parts,
+  title,
+  center,
+}: {
+  parts: Part<K>[];
+  title: string;
+  center?: { value: string; caption: string };
+}) {
   const theme = useTheme();
   const [selected, setSelected] = useState<K | null>(null);
   const segments = donutSegments(parts);
@@ -80,8 +91,8 @@ export function Donut<K extends string>({ parts, title }: { parts: Part<K>[]; ti
           ) : (
             <>
               <Text style={[styles.sub, { color: theme.muted }]}>{title}</Text>
-              <Text style={[styles.total, { color: theme.text }]}>{formatEgp(total)}</Text>
-              <Text style={[styles.sub, { color: theme.muted }]}>EGP · tap a part</Text>
+              <Text style={[styles.total, { color: theme.text }]}>{center ? center.value : formatEgp(total)}</Text>
+              <Text style={[styles.sub, { color: theme.muted }]}>{center ? center.caption : 'EGP · tap a part'}</Text>
             </>
           )}
         </Animated.View>

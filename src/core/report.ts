@@ -5,6 +5,8 @@ export type ReportRow = {
   amount: number | null;
   account_key: AccountKey | null;
   merchant: string | null;
+  /** When it happened (unix ms); only the day-by-day chart needs it. */
+  created_at?: number;
 };
 
 export type Report = {
@@ -83,4 +85,56 @@ export function periodRange(choice: PeriodChoice, salaryStarts: number[], now: n
   const from = startOfDay(a);
   const to = startOfDay(b) + DAY;
   return { from, to, previous: { from: from - (to - from), to: from } };
+}
+
+/**
+ * Spending on each day of [from, to), oldest first, for the day-by-day chart.
+ * Null for a single day or more than two months (bars would be meaningless or too thin).
+ */
+export function spendingByDay(rows: ReportRow[], from: number, to: number): { day: number; spent: number }[] | null {
+  const days: { day: number; spent: number }[] = [];
+  const start = new Date(from);
+  for (
+    let d = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+    d.getTime() < to;
+    d.setDate(d.getDate() + 1)
+  ) {
+    days.push({ day: d.getTime(), spent: 0 });
+  }
+  if (days.length < 2 || days.length > 62) return null;
+  for (const r of rows) {
+    if (r.kind !== 'spend' || r.created_at === undefined) continue;
+    const t = new Date(r.created_at);
+    const day = new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime();
+    const slot = days.find((d) => d.day === day);
+    if (slot) slot.spent += r.amount ?? 0;
+  }
+  return days;
+}
+
+export type Insights = {
+  /** Spending divided by the days the period has had so far. */
+  perDay: number;
+  payments: number;
+  biggestPayment: { amount: number; merchant: string | null } | null;
+  biggestDay: { day: number; spent: number } | null;
+};
+
+/** Small facts for the report: average per day, number of payments, the biggest payment and the biggest day. */
+export function insights(rows: ReportRow[], from: number, to: number, now: number): Insights {
+  const spends = rows.filter((r) => r.kind === 'spend' && (r.amount ?? 0) > 0);
+  const spent = spends.reduce((sum, r) => sum + (r.amount ?? 0), 0);
+  const days = Math.max(1, Math.ceil((Math.min(to, now) - from) / DAY));
+  const top = spends.reduce<ReportRow | null>(
+    (a, b) => (a === null || (b.amount ?? 0) > (a.amount ?? 0) ? b : a),
+    null,
+  );
+  const byDay = spendingByDay(rows, from, to);
+  const bestDay = byDay?.reduce((a, b) => (b.spent > a.spent ? b : a), byDay[0]);
+  return {
+    perDay: Math.round(spent / days),
+    payments: spends.length,
+    biggestPayment: top ? { amount: top.amount ?? 0, merchant: top.merchant } : null,
+    biggestDay: bestDay && bestDay.spent > 0 ? bestDay : null,
+  };
 }

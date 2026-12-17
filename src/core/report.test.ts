@@ -1,4 +1,4 @@
-import { change, periodRange, summarize, type ReportRow } from './report';
+import { change, insights, periodRange, spendingByDay, summarize, type ReportRow } from './report';
 
 const r = (
   kind: ReportRow['kind'],
@@ -82,6 +82,56 @@ describe('periodRange', () => {
       from: at(2026, 12, 3),
       to: at(2026, 12, 10),
       previous: { from: at(2026, 11, 26), to: at(2026, 12, 3) },
+    });
+  });
+});
+
+describe('spendingByDay', () => {
+  const at = (d: number, h = 12) => new Date(2026, 11, d, h).getTime();
+  const row = (kind: 'spend' | 'transfer', amount: number, day: number) =>
+    ({ kind, amount, account_key: 'daily', merchant: null, created_at: at(day) }) as const;
+
+  test('adds up each day, ignoring moves', () => {
+    expect(
+      spendingByDay(
+        [row('spend', 100, 17), row('spend', 50, 17), row('transfer', 999, 18), row('spend', 20, 19)],
+        at(17, 9),
+        at(20, 0),
+      ),
+    ).toEqual([
+      { day: new Date(2026, 11, 17).getTime(), spent: 150 },
+      { day: new Date(2026, 11, 18).getTime(), spent: 0 },
+      { day: new Date(2026, 11, 19).getTime(), spent: 20 },
+    ]);
+  });
+
+  test('no chart for a single day', () => {
+    expect(spendingByDay([], at(17, 0), at(18, 0))).toBeNull();
+  });
+});
+
+describe('insights', () => {
+  const at = (d: number, h = 12) => new Date(2026, 11, d, h).getTime();
+  const spend = (amount: number, day: number, merchant: string | null = null) =>
+    ({ kind: 'spend', amount, account_key: 'daily', merchant, created_at: at(day) }) as const;
+
+  test('average over the days so far, payments, biggest payment and day', () => {
+    const rows = [spend(100, 17, 'Koshary'), spend(300, 17, 'Netflix'), spend(200, 19)];
+    // From the 17th, now is the 20th at noon: four days so far (17, 18, 19, 20).
+    expect(insights(rows, at(17, 0), at(31, 0), at(20, 12))).toEqual({
+      perDay: (15000 / 100) * 1,
+      payments: 3,
+      biggestPayment: { amount: 300, merchant: 'Netflix' },
+      biggestDay: { day: new Date(2026, 11, 17).getTime(), spent: 400 },
+    });
+  });
+
+  test('nothing spent: no biggest payment or day', () => {
+    expect(insights([], at(17, 0), at(18, 0), at(17, 15))).toEqual({
+      perDay: 0,
+      payments: 0,
+      biggestPayment: null,
+      biggestDay: null,
     });
   });
 });

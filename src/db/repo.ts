@@ -97,3 +97,24 @@ export async function recordSpend(
     spend.sourceId ?? null,
   );
 }
+
+export type RecentTransaction = {
+  id: number;
+  created_at: number;
+  kind: 'salary' | 'extra' | 'spend' | 'transfer';
+  direction: 'in' | 'out' | null;
+  amount: number | null;
+  account_key: AccountKey | null;
+  merchant: string | null;
+  status: 'confirmed' | 'review';
+};
+
+/** Latest money movements, without the internal allocation rows. */
+export async function getRecent(db: SQLiteDatabase, limit = 10): Promise<RecentTransaction[]> {
+  return db.getAllAsync<RecentTransaction>(
+    `SELECT id, created_at, kind, direction, amount, account_key, merchant, status
+       FROM transactions WHERE kind != 'allocation'
+      ORDER BY created_at DESC, id DESC LIMIT ?`,
+    limit,
+  );
+}

@@ -6,8 +6,7 @@ import { fonts, useTheme } from '../theme';
 
 export const PAGE_PADDING = 20;
 /** Fixed widths so inputs and units line up in one column across a page. */
-export const FIELD_WIDTH = 104;
-export const UNIT_WIDTH = 34;
+export const FIELD_WIDTH = 132;
 export const LEAD_WIDTH = 18;
 
 /**
@@ -57,17 +56,23 @@ export function Card({ children, style }: { children: ReactNode; style?: ViewSty
   );
 }
 
-/** One row of a card: [lead] label ......... [field] [unit]. Field and unit have fixed widths. */
+/**
+ * One row of a card: [lead] label ......... [ value  unit ].
+ * The unit sits inside the box, and every box has the same width and reaches the card's edge,
+ * so values line up and nothing is left empty on the right.
+ */
 export function FieldRow({
   lead,
   label,
   field,
   unit,
+  invalid = false,
 }: {
   lead?: ReactNode;
   label: string;
   field: ReactNode;
   unit?: string;
+  invalid?: boolean;
 }) {
   const theme = useTheme();
   return (
@@ -76,16 +81,23 @@ export function FieldRow({
       <Text style={[styles.label, { color: theme.text }]} numberOfLines={1}>
         {label}
       </Text>
-      <View style={{ width: FIELD_WIDTH }}>{field}</View>
-      <Text style={[styles.unit, { color: theme.muted }]}>{unit ?? ''}</Text>
+      <View
+        style={[
+          styles.fieldBox,
+          { backgroundColor: theme.background, borderColor: invalid ? theme.danger : theme.line },
+        ]}
+      >
+        {field}
+        {unit && <Text style={[styles.unit, { color: theme.muted }]}>{unit}</Text>}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  titleWrap: { paddingHorizontal: PAGE_PADDING, paddingBottom: 4, gap: 2 },
-  title: { fontFamily: fonts.bold, fontSize: 28 },
-  subtitle: { fontFamily: fonts.regular, fontSize: 14 },
+  titleWrap: { paddingHorizontal: PAGE_PADDING, paddingBottom: 4, gap: 2, alignItems: 'center' },
+  title: { fontFamily: fonts.bold, fontSize: 26, textAlign: 'center' },
+  subtitle: { fontFamily: fonts.regular, fontSize: 14, textAlign: 'center' },
   section: { gap: 8, marginTop: 18 },
   sectionHead: { gap: 2, paddingHorizontal: 4 },
   sectionTitle: { fontFamily: fonts.bold, fontSize: 17 },
@@ -95,5 +107,14 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 54 },
   lead: { width: LEAD_WIDTH, alignItems: 'center' },
   label: { flex: 1, fontFamily: fonts.medium, fontSize: 15 },
-  unit: { width: UNIT_WIDTH, fontFamily: fonts.medium, fontSize: 13 },
+  fieldBox: {
+    width: FIELD_WIDTH,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+  },
+  unit: { fontFamily: fonts.medium, fontSize: 13, marginLeft: 6 },
 });

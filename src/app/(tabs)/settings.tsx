@@ -143,7 +143,12 @@ export default function Settings() {
   }
 
   const input = [styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.line }];
-  const numberField = (bad: boolean) => [input, styles.numberInput, bad && styles.invalid];
+  // Number fields sit inside FieldRow's bordered box, so they carry no border of their own.
+  // Each is as wide as its value, so the number and its unit stay together in the middle of the box.
+  const numberField = (value: string) => [
+    styles.numberInput,
+    { color: theme.text, width: Math.max(2, value.length) * 9.5 + 6 },
+  ];
 
   return (
     <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
@@ -282,13 +287,14 @@ export default function Settings() {
             <FieldRow
               lead={<Wallet color={theme.text} size={16} />}
               label="Base salary"
+              invalid={!baseCheck.ok && baseCheck.error !== null}
               unit="EGP"
               field={
                 <TextInput
                   value={baseText}
                   onChangeText={setBaseText}
                   keyboardType="decimal-pad"
-                  style={[numberField(!baseCheck.ok && baseCheck.error !== null), styles.baseInput]}
+                  style={[numberField(baseText), styles.baseInput]}
                   maxLength={9}
                   accessibilityLabel="Base salary"
                 />
@@ -300,12 +306,13 @@ export default function Settings() {
                 lead={<View style={[styles.dot, { backgroundColor: accountColors[key] }]} />}
                 label={accountNames[key]}
                 unit="EGP"
+                invalid={parsedAmounts[key] === null}
                 field={
                   <TextInput
                     value={amounts[key]}
                     onChangeText={(t) => setAmounts({ ...amounts, [key]: t })}
                     keyboardType="decimal-pad"
-                    style={numberField(parsedAmounts[key] === null)}
+                    style={numberField(amounts[key])}
                     maxLength={9}
                     accessibilityLabel={`${accountNames[key]} monthly amount`}
                   />
@@ -368,12 +375,13 @@ export default function Settings() {
                 lead={<View style={[styles.dot, { backgroundColor: accountColors[key] }]} />}
                 label={accountNames[key]}
                 unit="%"
+                invalid={!!percentError}
                 field={
                   <TextInput
                     value={percents[key]}
                     onChangeText={(t) => setPercents({ ...percents, [key]: t })}
                     keyboardType="number-pad"
-                    style={numberField(!!percentError)}
+                    style={numberField(percents[key])}
                     maxLength={3}
                     accessibilityLabel={`${accountNames[key]} share of extra money`}
                   />
@@ -454,15 +462,15 @@ const styles = StyleSheet.create({
   rowTitle: { fontFamily: fonts.medium, fontSize: 15 },
   reminderRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 8 },
   reminderName: { flex: 1, lineHeight: 20 },
-  pill: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6, alignItems: 'flex-end' },
+  pill: { minWidth: 78, borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6, alignItems: 'center' },
   pillText: { fontFamily: fonts.medium, fontSize: 12.5, lineHeight: 17 },
   form: { gap: 10, paddingVertical: 14 },
   formHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60 },
   baseInput: { fontFamily: fonts.bold },
-  status: { paddingVertical: 12, gap: 10 },
-  statusText: { fontFamily: fonts.medium, fontSize: 13 },
-  statusActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  status: { paddingVertical: 12, gap: 10, alignItems: 'center' },
+  statusText: { fontFamily: fonts.medium, fontSize: 13, textAlign: 'center' },
+  statusActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
   smallChip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
   formTitle: { fontFamily: fonts.medium, fontSize: 14 },
   input: {
@@ -473,10 +481,17 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 15,
   },
-  numberInput: { width: '100%', textAlign: 'right', fontFamily: fonts.medium },
+  numberInput: {
+    maxWidth: 88,
+    textAlign: 'center',
+    fontFamily: fonts.medium,
+    fontSize: 15,
+    paddingVertical: 10,
+    borderWidth: 0,
+  },
   invalid: { borderColor: '#E5735C' }, // theme.danger
   dot: { width: 10, height: 10, borderRadius: 5 },
-  chips: { flexDirection: 'row', gap: 8 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
   chip: { borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 },
   chipText: { fontFamily: fonts.medium, fontSize: 13 },
   secondaryButton: {

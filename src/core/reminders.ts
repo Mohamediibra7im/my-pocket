@@ -22,3 +22,36 @@ export function formatTime(minutesOfDay: number): string {
   const { hour, minute, pm } = splitTime(minutesOfDay);
   return `${hour}:${String(minute).padStart(2, '0')} ${pm ? 'PM' : 'AM'}`;
 }
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const monthName = (month: number) =>
+  [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ][month - 1];
+
+/** "2027-01-05" → "5 Jan 2027". */
+export function formatDate(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  return `${d} ${MONTHS[m - 1]} ${y}`;
+}
+
+/** Days of a month laid out in weeks starting Saturday; blanks are null. Length is a multiple of 7. */
+export function monthGrid(year: number, month: number): (number | null)[] {
+  const first = new Date(year, month - 1, 1).getDay(); // 0 = Sunday … 6 = Saturday
+  const lead = (first + 1) % 7; // Saturday-first
+  const days = new Date(year, month, 0).getDate();
+  const cells: (number | null)[] = [...Array(lead).fill(null), ...Array.from({ length: days }, (_, i) => i + 1)];
+  while (cells.length % 7) cells.push(null);
+  return cells;
+}

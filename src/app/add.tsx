@@ -190,8 +190,8 @@ const styles = StyleSheet.create({
   },
   currency: { fontFamily: fonts.medium, fontSize: 18 },
   left: { fontFamily: fonts.regular, fontSize: 13 },
-  label: { fontFamily: fonts.medium, fontSize: 13 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  label: { fontFamily: fonts.medium, fontSize: 13, textAlign: 'center' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',

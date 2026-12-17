@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react';
 import { weeklyAllowance } from '../core/budget';
 import { cycleWeeks } from '../core/cycle';
 import { potTarget, todayIso } from '../core/subscriptions';
+import { sweepDate, sweepParts, type SweepKey } from '../core/sweep';
 import {
   getBalances,
   getCycleStart,
@@ -12,6 +13,7 @@ import {
   getRecent,
   getSchedules,
   getSubscriptions,
+  sweptThisCycle,
   type AccountBalance,
   type RecentTransaction,
 } from './repo';
@@ -24,6 +26,8 @@ type HomeData = {
   recent: RecentTransaction[];
   pot: { saved: number; target: number };
   weekly: Weekly | null;
+  /** Leftovers ready to move to Savings, once the sweep day has come (null before it, or once done). */
+  sweep: Record<SweepKey, number> | null;
 };
 
 /** Everything the home screen shows for the current cycle. Reloads when the screen gets focus. */
@@ -32,7 +36,7 @@ export function useBalances() {
   const [state, setState] = useState<HomeData | null>(null);
 
   const reload = useCallback(async () => {
-    const [balances, cycleStart, recent, pot, subs, schedules, personalSpent] = await Promise.all([
+    const [balances, cycleStart, recent, pot, subs, schedules, personalSpent, swept] = await Promise.all([
       getBalances(db),
       getCycleStart(db),
       getRecent(db),
@@ -40,14 +44,17 @@ export function useBalances() {
       getSubscriptions(db),
       getSchedules(db),
       getPersonalSpent(db),
+      sweptThisCycle(db),
     ]);
     const target = potTarget(subs);
 
     let weekly: Weekly | null = null;
+    let sweep: Record<SweepKey, number> | null = null;
     if (cycleStart !== null) {
       const personal = balances.find((b) => b.key === 'personal')?.allocated ?? 0;
-      const { week, weeks, daysLeftInWeek } = cycleWeeks({
-        start: todayIso(new Date(cycleStart)),
+      const start = todayIso(new Date(cycleStart));
+      const { week, weeks, daysLeftInWeek, nextSalary } = cycleWeeks({
+        start,
         today: todayIso(),
         salaryDay: schedules.salary.day,
       });
@@ -65,9 +72,17 @@ export function useBalances() {
         weeks,
         daysLeft: daysLeftInWeek,
       };
+
+      if (!swept && sweepDate(start, nextSalary, schedules.sweep.day) <= todayIso()) {
+        const left = (key: SweepKey) => balances.find((b) => b.key === key)?.left ?? 0;
+        sweep = sweepParts(
+          { daily: left('daily'), personal: left('personal'), buffer: left('buffer') },
+          pot.saved - pot.paid,
+        );
+      }
     }
 
-    setState({ balances, cycleStart, recent, pot: { saved: pot.saved, target }, weekly });
+    setState({ balances, cycleStart, recent, pot: { saved: pot.saved, target }, weekly, sweep });
   }, [db]);
 
   useFocusEffect(

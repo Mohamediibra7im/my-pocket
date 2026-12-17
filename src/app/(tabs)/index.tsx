@@ -3,8 +3,9 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
 import { dueLabel } from '../../core/expected';
 import { todayIso } from '../../core/subscriptions';
-import { getExpected, type Expected } from '../../db/repo';
-import { ArrowDownLeft, ArrowLeftRight, ChevronRight, TriangleAlert } from 'lucide-react-native';
+import { getExpected, sweepToSavings, type Expected } from '../../db/repo';
+import type { SweepKey } from '../../core/sweep';
+import { ArrowDownLeft, ArrowLeftRight, ChevronRight, PiggyBank, TriangleAlert } from 'lucide-react-native';
 import { lowAccounts } from '../../core/alerts';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,7 +22,7 @@ export default function Home() {
   const theme = useTheme();
   const { names: accountNames, colors: accountColors } = useAccounts();
   const insets = useSafeAreaInsets();
-  const { balances, cycleStart, weekly } = useBalances();
+  const { balances, cycleStart, weekly, sweep, reload } = useBalances();
   const db = useSQLiteContext();
   const [expected, setExpected] = useState<Expected[]>([]);
   useFocusEffect(
@@ -30,6 +31,20 @@ export default function Home() {
     }, [db]),
   );
   const next = expected[0];
+  const sweepRows = sweep ? (Object.entries(sweep) as [SweepKey, number][]).filter(([, v]) => v > 0) : [];
+  const sweepTotal = sweepRows.reduce((sum, [, v]) => sum + v, 0);
+  const [sweeping, setSweeping] = useState(false);
+
+  async function moveLeftovers() {
+    if (!sweep || sweeping) return;
+    setSweeping(true);
+    try {
+      await sweepToSavings(db, sweep);
+      await reload();
+    } finally {
+      setSweeping(false);
+    }
+  }
 
   if (!balances) return null;
 
@@ -105,6 +120,45 @@ export default function Home() {
                 left
               </Text>
             </View>
+          </Appear>
+        )}
+
+        {sweepTotal > 0 && (
+          <Appear
+            index={1}
+            style={[styles.card, styles.sweepCard, { backgroundColor: theme.card, borderColor: theme.line }]}
+          >
+            <View style={styles.alertRow}>
+              <View style={[styles.comingIcon, { backgroundColor: theme.raised }]}>
+                <PiggyBank color={accountColors.savings} size={18} />
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={[styles.alertTitle, { color: theme.text }]}>Month’s end: move leftovers</Text>
+                <Text style={[styles.small, { color: theme.muted }]}>What’s left goes to {accountNames.savings}.</Text>
+              </View>
+            </View>
+            <View style={styles.sweepList}>
+              {sweepRows.map(([key, value]) => (
+                <View key={key} style={styles.sweepRow}>
+                  <View style={[styles.sweepDot, { backgroundColor: accountColors[key] }]} />
+                  <Text style={[styles.sweepName, { color: theme.text }]}>{accountNames[key]}</Text>
+                  <Text style={[styles.sweepValue, { color: theme.text }]}>{formatEgp(value)} EGP</Text>
+                </View>
+              ))}
+            </View>
+            <Pressable
+              onPress={moveLeftovers}
+              disabled={sweeping}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                styles.sweepButton,
+                { backgroundColor: theme.success, opacity: pressed || sweeping ? 0.8 : 1 },
+              ]}
+            >
+              <Text style={[styles.sweepButtonText, { color: theme.background }]}>
+                Move {formatEgp(sweepTotal)} EGP to {accountNames.savings}
+              </Text>
+            </Pressable>
           </Appear>
         )}
 
@@ -213,6 +267,14 @@ export default function Home() {
 
 const styles = StyleSheet.create({
   alertCard: { gap: 12 },
+  sweepCard: { gap: 14 },
+  sweepList: { gap: 8 },
+  sweepRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  sweepDot: { width: 8, height: 8, borderRadius: 4 },
+  sweepName: { flex: 1, fontFamily: fonts.medium, fontSize: 14 },
+  sweepValue: { fontFamily: fonts.bold, fontSize: 14 },
+  sweepButton: { borderRadius: 14, paddingVertical: 13, alignItems: 'center' },
+  sweepButtonText: { fontFamily: fonts.bold, fontSize: 15 },
   comingCard: {
     flexDirection: 'row',
     alignItems: 'center',

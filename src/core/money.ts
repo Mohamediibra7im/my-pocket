@@ -18,3 +18,7 @@ export function formatEgp(piasters: number): string {
     maximumFractionDigits: 2,
   });
 }
+
+/** An amount as you'd type it in a field: "150" or "85.50", no thousands commas. */
+export const toInputAmount = (piasters: number): string =>
+  piasters % 100 === 0 ? String(piasters / 100) : (piasters / 100).toFixed(2);

@@ -113,6 +113,26 @@ export async function recordSpend(
     spend.merchant ?? null,
     spend.sourceId ?? null,
   );
+  if (spend.merchant) await rememberPlace(db, spend.merchant, spend.accountKey);
+}
+
+/** The account you last used at a place, so the next spend there picks it for you. */
+async function rememberPlace(db: SQLiteDatabase, merchant: string, accountKey: AccountKey) {
+  await db.runAsync(
+    'INSERT INTO place_rules (merchant, account_key) VALUES (?, ?) ON CONFLICT (merchant) DO UPDATE SET account_key = excluded.account_key',
+    placeKey(merchant),
+    accountKey,
+  );
+}
+
+/** Places match ignoring case and extra spaces: "Koshary  el tahrir" is "Koshary El Tahrir". */
+export const placeKey = (merchant: string) => merchant.trim().replace(/\s+/g, ' ').toLowerCase();
+
+export async function getPlaceRules(db: SQLiteDatabase): Promise<Record<string, AccountKey>> {
+  const rows = await db.getAllAsync<{ merchant: string; account_key: AccountKey }>(
+    'SELECT merchant, account_key FROM place_rules',
+  );
+  return Object.fromEntries(rows.map((r) => [r.merchant, r.account_key]));
 }
 
 export type RecentTransaction = {
@@ -316,6 +336,8 @@ export async function updateSpend(
     spend.merchant,
     id,
   );
+  // Moving a spend to another account is a correction: remember it for next time.
+  if (spend.merchant) await rememberPlace(db, spend.merchant, spend.accountKey);
 }
 
 /**
@@ -457,4 +479,39 @@ export async function addToGoal(db: SQLiteDatabase, id: number, amount: number) 
 
 export async function deleteGoal(db: SQLiteDatabase, id: number) {
   await db.runAsync('DELETE FROM goals WHERE id = ?', id);
+}
+
+export const SWEEP_NOTE = 'Month-end sweep';
+
+/** Whether this month's leftovers already went to Savings. */
+export async function sweptThisCycle(db: SQLiteDatabase): Promise<boolean> {
+  const since = (await getCycleStart(db)) ?? 0;
+  const row = await db.getFirstAsync<{ n: number }>(
+    "SELECT COUNT(*) AS n FROM transactions WHERE kind = 'transfer' AND merchant = ? AND created_at >= ?",
+    SWEEP_NOTE,
+    since,
+  );
+  return (row?.n ?? 0) > 0;
+}
+
+/** Moves each leftover to Savings as its own transfer, all or nothing. */
+export async function sweepToSavings(db: SQLiteDatabase, parts: Partial<Record<AccountKey, number>>, at = Date.now()) {
+  await db.withTransactionAsync(async () => {
+    for (const [from, amount] of Object.entries(parts) as [AccountKey, number][]) {
+      if (amount <= 0) continue;
+      const { lastInsertRowId } = await db.runAsync(
+        "INSERT INTO transactions (created_at, kind, direction, amount, account_key, merchant) VALUES (?, 'transfer', 'out', ?, ?, ?)",
+        at,
+        amount,
+        from,
+        SWEEP_NOTE,
+      );
+      await db.runAsync(
+        "INSERT INTO transactions (created_at, kind, direction, amount, account_key, parent_id) VALUES (?, 'transfer', 'in', ?, 'savings', ?)",
+        at,
+        amount,
+        lastInsertRowId,
+      );
+    }
+  });
 }

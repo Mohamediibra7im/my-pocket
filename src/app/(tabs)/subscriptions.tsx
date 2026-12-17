@@ -8,7 +8,7 @@ import { CalendarPicker } from '../../components/CalendarPicker';
 import { FieldError } from '../../components/FieldError';
 import { ProgressBar } from '../../components/ProgressBar';
 import { Card, PAGE_PADDING, ScreenTitle, Section } from '../../components/ui';
-import { formatEgp } from '../../core/money';
+import { formatEgp, toInputAmount } from '../../core/money';
 import { formatDate } from '../../core/reminders';
 import { daysUntil, potStatus, potTarget, todayIso, type Cycle, type Subscription } from '../../core/subscriptions';
 import { checkAmount, checkName } from '../../core/validation';
@@ -115,7 +115,7 @@ export default function Subscriptions() {
   function edit(s: Subscription) {
     setEditingId(s.id);
     setName(s.name);
-    setPrice(String(s.price / 100));
+    setPrice(toInputAmount(s.price));
     setCycle(s.cycle);
     setRenews(s.renewsOn);
     setTrial(s.trial);

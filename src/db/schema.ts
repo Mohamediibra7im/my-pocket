@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { defaultPlan, type AccountKey } from '../core/budget';
 
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
 const LATEST = SCHEMA_VERSION;
 
 export type ScheduleKey = 'salary' | 'family' | 'savings' | 'buffer' | 'sweep';
@@ -165,6 +165,15 @@ export async function initializeDatabase(db: SQLiteDatabase) {
           target INTEGER NOT NULL CHECK (target > 0),  -- piasters
           saved INTEGER NOT NULL DEFAULT 0 CHECK (saved >= 0)
         );
+      `);
+    }
+    if (version.user_version < 9) {
+      // Learn each place's account from spending saved before places were remembered (latest wins).
+      await db.execAsync(`
+        INSERT OR REPLACE INTO place_rules (merchant, account_key)
+          SELECT lower(trim(merchant)), account_key FROM transactions
+           WHERE kind = 'spend' AND merchant IS NOT NULL AND trim(merchant) != '' AND account_key IS NOT NULL
+           ORDER BY created_at, id;
       `);
     }
     await db.execAsync(`PRAGMA user_version = ${LATEST}`);

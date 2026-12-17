@@ -10,7 +10,7 @@ import { ModeSwitch } from '../components/ModeSwitch';
 import { Appear } from '../components/motion';
 import { amountStyle, Card } from '../components/ui';
 import { baseSalary, splitExtra, splitSalary, type AccountKey, type ExtraKey, type Plan } from '../core/budget';
-import { formatEgp } from '../core/money';
+import { formatEgp, toInputAmount } from '../core/money';
 import { checkAmount, checkName } from '../core/validation';
 import { useAccounts } from '../db/accounts';
 import { getPlan, markExpectedReceived, recordExtra, recordSalary } from '../db/repo';
@@ -39,7 +39,7 @@ export default function Income() {
     getPlan(db).then((p) => {
       setPlan(p);
       // Salary starts filled with your usual amount.
-      if (params.type !== 'extra' && !params.amount) setAmountText(String(baseSalary(p) / 100));
+      if (params.type !== 'extra' && !params.amount) setAmountText(toInputAmount(baseSalary(p)));
     });
   }, [db, params.type, params.amount]);
 

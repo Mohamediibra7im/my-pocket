@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FieldError } from '../../components/FieldError';
 import { amountStyle, Card } from '../../components/ui';
 import type { AccountKey } from '../../core/budget';
-import { formatEgp } from '../../core/money';
+import { formatEgp, toInputAmount } from '../../core/money';
 import { checkAmount, checkName } from '../../core/validation';
 import { deleteTransaction, getTransaction, updateSpend, type TransactionDetail } from '../../db/repo';
 import { fonts, useTheme } from '../../theme';
@@ -41,7 +41,7 @@ export default function TransactionScreen() {
     getTransaction(db, Number(id)).then((row) => {
       setT(row);
       if (row) {
-        setAmountText(row.amount === null ? '' : String(row.amount / 100));
+        setAmountText(row.amount === null ? '' : toInputAmount(row.amount));
         if (row.account_key) setAccount(row.account_key);
         setPlace(row.merchant ?? '');
       }

@@ -9,7 +9,7 @@ import { FieldError } from '../components/FieldError';
 import { Appear } from '../components/motion';
 import { Card, PAGE_PADDING, Section, SubHeader } from '../components/ui';
 import { dueLabel } from '../core/expected';
-import { formatEgp } from '../core/money';
+import { formatEgp, toInputAmount } from '../core/money';
 import { formatDate } from '../core/reminders';
 import { todayIso } from '../core/subscriptions';
 import { checkAmount, checkName } from '../core/validation';
@@ -73,7 +73,7 @@ export default function ExpectedScreen() {
   function gotIt(e: Expected) {
     const params = new URLSearchParams({
       type: 'extra',
-      amount: String(e.amount / 100),
+      amount: toInputAmount(e.amount),
       from: e.name,
       expected: String(e.id),
     });

@@ -1,4 +1,4 @@
-import { formatEgp, parseAmount } from './money';
+import { formatEgp, parseAmount, toInputAmount } from './money';
 
 test('parses whole and decimal pounds into piasters', () => {
   expect(parseAmount('150')).toBe(15000);
@@ -21,4 +21,10 @@ test('formats piasters as whole pounds with separators', () => {
   expect(formatEgp(1300000)).toBe('13,000');
   expect(formatEgp(9950)).toBe('99.50');
   expect(formatEgp(-15000)).toBe('-150');
+});
+
+test('amounts go back into fields the way you type them', () => {
+  expect(toInputAmount(15000)).toBe('150');
+  expect(toInputAmount(8550)).toBe('85.50');
+  expect(toInputAmount(1300005)).toBe('13000.05');
 });

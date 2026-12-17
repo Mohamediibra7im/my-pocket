@@ -1,4 +1,4 @@
-import { defaultPlan, leftoverToSweep, scaleSplit, splitExtra, splitSalary, weeklyAllowance } from './budget';
+import { defaultPlan, scaleSplit, splitExtra, splitSalary, weeklyAllowance } from './budget';
 
 const EGP = 100; // piasters
 
@@ -83,18 +83,6 @@ describe('weeklyAllowance', () => {
     expect(
       weeklyAllowance({ personal: 2_000 * EGP, subscriptionsTarget: 0, weeks: 4, week: 0, spent: 650 * EGP }),
     ).toBe(-150 * EGP);
-  });
-});
-
-describe('leftoverToSweep', () => {
-  test('what is left in daily, personal and buffer goes to savings; growth keeps its money', () => {
-    expect(leftoverToSweep({ daily: 650 * EGP, personal: 400 * EGP, buffer: 1_000 * EGP, growth: 2_850 * EGP })).toBe(
-      2_050 * EGP,
-    );
-  });
-
-  test('an overspent account does not reduce the sweep', () => {
-    expect(leftoverToSweep({ daily: -100 * EGP, personal: 400 * EGP, buffer: 0, growth: 0 })).toBe(400 * EGP);
   });
 });
 

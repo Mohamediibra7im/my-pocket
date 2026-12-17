@@ -70,13 +70,6 @@ export function weeklyAllowance(input: {
   return perWeek * (input.week + 1) - input.spent;
 }
 
-/** At the end of the cycle, leftovers in these accounts move to savings. Growth keeps its money. */
-export function leftoverToSweep(
-  balances: Pick<Record<AccountKey, number>, 'daily' | 'personal' | 'buffer' | 'growth'>,
-): number {
-  return [balances.daily, balances.personal, balances.buffer].reduce((sum, b) => sum + Math.max(0, b), 0);
-}
-
 /**
  * Resizes a split to a new base salary, keeping each account's share.
  * Amounts are whole pounds; rounding leftovers go to the biggest account so the total is exact.

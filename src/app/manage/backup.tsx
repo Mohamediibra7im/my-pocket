@@ -3,12 +3,13 @@ import { File, Paths } from 'expo-file-system';
 import { router } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Download, FileUp, ShieldCheck, TriangleAlert } from 'lucide-react-native';
+import { DatabaseBackup, Download, FileUp, ShieldCheck, TriangleAlert } from 'lucide-react-native';
 import { useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { FieldError } from '../../components/FieldError';
 import { Appear } from '../../components/motion';
 import { Card, PAGE_PADDING, Section, SubHeader } from '../../components/ui';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { backupFileName, checkBackup, type Backup } from '../../core/backup';
 import { useAccounts } from '../../db/accounts';
 import { exportBackup, restoreBackup } from '../../db/backup';
@@ -88,7 +89,7 @@ export default function BackupScreen() {
 
   async function restore() {
     if (!pending) return;
-    if (!confirming) return setConfirming(true);
+    setConfirming(false);
     setBusy(true);
     try {
       await restoreBackup(db, pending);
@@ -103,86 +104,96 @@ export default function BackupScreen() {
   const count = (b: Backup) => b.tables.transactions.filter((t) => t.kind !== 'allocation' && !t.parent_id).length;
 
   return (
-    <ScrollView contentContainerStyle={styles.page}>
-      <SubHeader title="Backup" subtitle="Your data lives only on this phone. Keep a copy somewhere safe." />
-      <View style={styles.body}>
-        <Section
-          title="Save a backup"
-          hint="One file with everything: accounts, movements, subscriptions and settings."
-        >
-          <Card plain>
-            <Pressable
-              onPress={save}
-              disabled={busy}
-              accessibilityRole="button"
-              style={({ pressed }) => [
-                styles.button,
-                { backgroundColor: theme.text, opacity: pressed || busy ? 0.8 : 1 },
-              ]}
-            >
-              <Download color={theme.background} size={18} />
-              <Text style={[styles.buttonText, { color: theme.background }]}>Save backup file</Text>
-            </Pressable>
-            {saved && (
-              <Appear style={styles.note}>
-                <ShieldCheck color={theme.success} size={16} />
-                <Text style={[styles.noteText, { color: theme.success }]}>Saved {saved}</Text>
-              </Appear>
-            )}
-          </Card>
-        </Section>
+    <View style={{ flex: 1 }}>
+      <ScrollView contentContainerStyle={styles.page}>
+        <SubHeader title="Backup" subtitle="Your data lives only on this phone. Keep a copy somewhere safe." />
+        <View style={styles.body}>
+          <Section
+            title="Save a backup"
+            hint="One file with everything: accounts, movements, subscriptions and settings."
+          >
+            <Card plain>
+              <Pressable
+                onPress={save}
+                disabled={busy}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  styles.button,
+                  { backgroundColor: theme.text, opacity: pressed || busy ? 0.8 : 1 },
+                ]}
+              >
+                <Download color={theme.background} size={18} />
+                <Text style={[styles.buttonText, { color: theme.background }]}>Save backup file</Text>
+              </Pressable>
+              {saved && (
+                <Appear style={styles.note}>
+                  <ShieldCheck color={theme.success} size={16} />
+                  <Text style={[styles.noteText, { color: theme.success }]}>Saved {saved}</Text>
+                </Appear>
+              )}
+            </Card>
+          </Section>
 
-        <Section title="Restore" hint="Replaces everything in the app with a backup file.">
-          <Card plain>
-            <View style={styles.note}>
-              <TriangleAlert color={theme.warning} size={16} />
-              <Text style={[styles.noteText, { color: theme.warning }]}>
-                What’s in the app now will be replaced. Save a backup first if you need it.
-              </Text>
-            </View>
-            <Pressable
-              onPress={choose}
-              disabled={busy}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.outline, { borderColor: theme.line, opacity: pressed ? 0.7 : 1 }]}
-            >
-              <FileUp color={theme.text} size={18} />
-              <Text style={[styles.buttonText, { color: theme.text }]}>Choose a backup file</Text>
-            </Pressable>
-            <FieldError message={error} />
-            {pending && (
-              <Appear style={{ gap: 10 }}>
-                <Text style={[styles.summary, { color: theme.text }]}>
-                  Backup from{' '}
-                  {new Date(pending.exportedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}
+          <Section title="Restore" hint="Replaces everything in the app with a backup file.">
+            <Card plain>
+              <View style={styles.note}>
+                <TriangleAlert color={theme.warning} size={16} />
+                <Text style={[styles.noteText, { color: theme.warning }]}>
+                  What’s in the app now will be replaced. Save a backup first if you need it.
                 </Text>
-                <Text style={[styles.summaryDetail, { color: theme.muted }]}>
-                  {count(pending)} movements · {pending.tables.subscriptions.length} subscriptions ·{' '}
-                  {pending.tables.sources.length} cards and wallets
-                </Text>
-                <Pressable
-                  onPress={restore}
-                  disabled={busy}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [
-                    styles.outline,
-                    {
-                      borderColor: theme.danger,
-                      backgroundColor: confirming ? theme.danger : 'transparent',
-                      opacity: pressed || busy ? 0.8 : 1,
-                    },
-                  ]}
-                >
-                  <Text style={[styles.buttonText, { color: confirming ? theme.background : theme.danger }]}>
-                    {confirming ? 'Tap again to replace my data' : 'Restore this backup'}
+              </View>
+              <Pressable
+                onPress={choose}
+                disabled={busy}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.outline, { borderColor: theme.line, opacity: pressed ? 0.7 : 1 }]}
+              >
+                <FileUp color={theme.text} size={18} />
+                <Text style={[styles.buttonText, { color: theme.text }]}>Choose a backup file</Text>
+              </Pressable>
+              <FieldError message={error} />
+              {pending && (
+                <Appear style={{ gap: 10 }}>
+                  <Text style={[styles.summary, { color: theme.text }]}>
+                    Backup from{' '}
+                    {new Date(pending.exportedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}
                   </Text>
-                </Pressable>
-              </Appear>
-            )}
-          </Card>
-        </Section>
-      </View>
-    </ScrollView>
+                  <Text style={[styles.summaryDetail, { color: theme.muted }]}>
+                    {count(pending)} movements · {pending.tables.subscriptions.length} subscriptions ·{' '}
+                    {pending.tables.sources.length} cards and wallets
+                  </Text>
+                  <Pressable
+                    onPress={() => setConfirming(true)}
+                    disabled={busy}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [
+                      styles.outline,
+                      {
+                        borderColor: theme.danger,
+                        opacity: pressed || busy ? 0.8 : 1,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.buttonText, { color: theme.danger }]}>
+                      {busy ? 'Restoring…' : 'Restore this backup'}
+                    </Text>
+                  </Pressable>
+                </Appear>
+              )}
+            </Card>
+          </Section>
+        </View>
+      </ScrollView>
+      <ConfirmDialog
+        visible={confirming}
+        Icon={DatabaseBackup}
+        title="Replace everything?"
+        body="All movements, accounts, subscriptions and settings in the app now are replaced by this backup. Save a backup first if you might need them."
+        confirmLabel="Replace"
+        onCancel={() => setConfirming(false)}
+        onConfirm={restore}
+      />
+    </View>
   );
 }
 

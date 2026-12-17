@@ -8,9 +8,16 @@ type AccountMeta = {
   names: Record<AccountKey, string>;
   colors: Record<AccountKey, string>;
   save: (key: AccountKey, name: string, color: string) => Promise<void>;
+  /** Re-read from the database (after a restore). */
+  reload: () => Promise<void>;
 };
 
-const fallback: AccountMeta = { names: defaultNames, colors: defaultColors, save: async () => {} };
+const fallback: AccountMeta = {
+  names: defaultNames,
+  colors: defaultColors,
+  save: async () => {},
+  reload: async () => {},
+};
 const AccountsContext = createContext<AccountMeta>(fallback);
 
 /** Loads your account names and colours once and shares them with every screen. */
@@ -40,7 +47,7 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
     [db, load],
   );
 
-  return <AccountsContext.Provider value={{ ...meta, save }}>{children}</AccountsContext.Provider>;
+  return <AccountsContext.Provider value={{ ...meta, save, reload: load }}>{children}</AccountsContext.Provider>;
 }
 
 export const useAccounts = () => useContext(AccountsContext);

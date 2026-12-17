@@ -1,7 +1,8 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { defaultPlan, type AccountKey } from '../core/budget';
 
-const LATEST = 6;
+export const SCHEMA_VERSION = 6;
+const LATEST = SCHEMA_VERSION;
 
 export type ScheduleKey = 'salary' | 'family' | 'savings' | 'buffer' | 'sweep';
 

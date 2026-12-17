@@ -1,6 +1,8 @@
 // Shared layout pieces so every page lines up the same way.
 import { Children, Fragment, type ReactNode } from 'react';
-import { StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { router } from 'expo-router';
+import { ChevronLeft } from 'lucide-react-native';
+import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fonts, useTheme } from '../theme';
 
@@ -21,6 +23,29 @@ export function ScreenTitle({ title, subtitle, flush = false }: { title: string;
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.titleWrap, { paddingTop: insets.top + 16 }, flush && { paddingHorizontal: 0 }]}>
+      <Text style={[styles.title, { color: theme.text }]} accessibilityRole="header">
+        {title}
+      </Text>
+      {subtitle && <Text style={[styles.subtitle, { color: theme.muted }]}>{subtitle}</Text>}
+    </View>
+  );
+}
+
+/** Title for a page opened from another one, with a back button. */
+export function SubHeader({ title, subtitle }: { title: string; subtitle?: string }) {
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[styles.titleWrap, { paddingTop: insets.top + 8 }]}>
+      <Pressable
+        onPress={() => (router.canGoBack() ? router.back() : router.replace('/settings'))}
+        accessibilityRole="button"
+        accessibilityLabel="Back"
+        hitSlop={10}
+        style={({ pressed }) => [styles.back, { backgroundColor: theme.raised, opacity: pressed ? 0.6 : 1 }]}
+      >
+        <ChevronLeft color={theme.text} size={20} />
+      </Pressable>
       <Text style={[styles.title, { color: theme.text }]} accessibilityRole="header">
         {title}
       </Text>
@@ -113,6 +138,7 @@ export function FieldRow({
 const styles = StyleSheet.create({
   titleWrap: { paddingHorizontal: PAGE_PADDING, paddingBottom: 4, gap: 2 },
   title: { fontFamily: fonts.bold, fontSize: 28 },
+  back: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
   subtitle: { fontFamily: fonts.regular, fontSize: 14 },
   section: { gap: 8, marginTop: 18 },
   sectionHead: { gap: 2, paddingHorizontal: 4 },

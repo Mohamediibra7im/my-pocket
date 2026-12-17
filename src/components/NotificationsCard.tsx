@@ -22,6 +22,7 @@ export function NotificationsCard() {
   const { names } = useAccounts();
   const [state, setState] = useState<NotificationState | null>(null);
   const [sent, setSent] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -33,10 +34,16 @@ export function NotificationsCard() {
   const on = state === 'on';
 
   async function toggle(value: boolean) {
-    if (value) setState(await turnOnNotifications(db, names));
-    else {
-      await turnOffNotifications();
-      setState('off');
+    setFailed(false);
+    try {
+      if (value) setState(await turnOnNotifications(db, names));
+      else {
+        await turnOffNotifications();
+        setState('off');
+      }
+    } catch {
+      setFailed(true);
+      setState(await notificationState());
     }
   }
 
@@ -64,8 +71,14 @@ export function NotificationsCard() {
           </View>
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={[styles.title, { color: theme.text }]}>Reminders</Text>
-            <Text style={[styles.meta, { color: state === 'blocked' ? theme.warning : theme.muted }]}>
-              {on ? 'On' : state === 'blocked' ? 'Blocked in Android settings' : 'Off'}
+            <Text style={[styles.meta, { color: failed || state === 'blocked' ? theme.warning : theme.muted }]}>
+              {failed
+                ? 'Could not change that. Try again.'
+                : on
+                  ? 'On'
+                  : state === 'blocked'
+                    ? 'Blocked in Android settings'
+                    : 'Off'}
             </Text>
           </View>
           {state === 'blocked' ? (
@@ -80,7 +93,8 @@ export function NotificationsCard() {
             <Switch
               value={on}
               onValueChange={toggle}
-              trackColor={{ false: theme.line, true: theme.success }}
+              trackColor={{ false: theme.raised, true: theme.success }}
+              ios_backgroundColor={theme.raised}
               thumbColor={theme.text}
               accessibilityLabel="Reminders"
             />

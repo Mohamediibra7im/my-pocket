@@ -42,8 +42,6 @@ async function createChannels() {
       importance: Notifications.AndroidImportance.HIGH,
       vibrationPattern: [0, 180, 120, 180],
       lightColor: ACCENT,
-      enableLights: true,
-      showBadge: true,
     });
   }
 }

@@ -1,23 +1,50 @@
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import { useSQLiteContext } from 'expo-sqlite';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { baseSalary } from '../core/budget';
+import { getPlan, recordSalary } from '../db/repo';
+import { accountNames } from '../db/schema';
+import { useBalances } from '../db/useBalances';
 import { accountColors, fonts, useTheme } from '../theme';
 
-// Placeholder data until the database lands: the fixed split of a 13,000 salary.
-const accounts = [
-  { key: 'family', name: 'Family', left: 6000, of: 6000 },
-  { key: 'daily', name: 'Daily', left: 1350, of: 2000 },
-  { key: 'personal', name: 'Personal', left: 900, of: 2000 },
-  { key: 'savings', name: 'Savings', left: 2000, of: 2000 },
-  { key: 'buffer', name: 'Buffer', left: 1000, of: 1000 },
-] as const;
-
-const egp = (n: number) => n.toLocaleString('en-US');
+const egp = (piasters: number) => Math.round(piasters / 100).toLocaleString('en-US');
 
 export default function Home() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const total = accounts.reduce((sum, a) => sum + a.left, 0);
+  const db = useSQLiteContext();
+  const { balances, cycleStart, reload } = useBalances();
+
+  if (!balances) return null;
+
+  async function gotSalary() {
+    if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    // ponytail: records the base salary until salary SMS detection lands.
+    await recordSalary(db, baseSalary(await getPlan(db)));
+    await reload();
+  }
+
+  if (cycleStart === null) {
+    return (
+      <View style={[styles.empty, { paddingTop: insets.top }]}>
+        <Text style={[styles.emptyTitle, { color: theme.text }]}>Your month starts with your salary</Text>
+        <Text style={[styles.emptyBody, { color: theme.muted }]}>
+          When it lands, My Pocket splits it across your accounts.
+        </Text>
+        <Pressable
+          onPress={gotSalary}
+          style={({ pressed }) => [styles.button, { backgroundColor: theme.text, opacity: pressed ? 0.85 : 1 }]}
+        >
+          <Text style={[styles.buttonText, { color: theme.background }]}>I got my salary</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  const shown = balances.filter((b) => b.allocated > 0 || b.left !== 0);
+  const total = shown.reduce((sum, b) => sum + b.left, 0);
 
   return (
     <ScrollView contentContainerStyle={[styles.page, { paddingTop: insets.top + 24 }]}>
@@ -26,21 +53,29 @@ export default function Home() {
         {egp(total)} <Text style={[styles.currency, { color: theme.muted }]}>EGP</Text>
       </Text>
 
-      {accounts.map((a, i) => (
+      {shown.map((b, i) => (
         <Animated.View
-          key={a.key}
+          key={b.key}
           entering={FadeInDown.delay(i * 60).springify()}
           style={[styles.card, { backgroundColor: theme.card, borderColor: theme.line }]}
         >
           <View style={styles.row}>
-            <View style={[styles.dot, { backgroundColor: accountColors[a.key] }]} />
-            <Text style={[styles.name, { color: theme.text }]}>{a.name}</Text>
-            <Text style={[styles.amount, { color: theme.text }]}>{egp(a.left)}</Text>
+            <View style={[styles.dot, { backgroundColor: accountColors[b.key] }]} />
+            <Text style={[styles.name, { color: theme.text }]}>{accountNames[b.key]}</Text>
+            <Text style={[styles.amount, { color: theme.text }]}>{egp(b.left)}</Text>
           </View>
           <View style={[styles.track, { backgroundColor: theme.line }]}>
-            <View style={[styles.fill, { width: `${(a.left / a.of) * 100}%`, backgroundColor: accountColors[a.key] }]} />
+            <View
+              style={[
+                styles.fill,
+                {
+                  width: `${b.allocated ? Math.max(0, Math.min(1, b.left / b.allocated)) * 100 : 0}%`,
+                  backgroundColor: accountColors[b.key],
+                },
+              ]}
+            />
           </View>
-          <Text style={[styles.of, { color: theme.muted }]}>of {egp(a.of)}</Text>
+          <Text style={[styles.of, { color: theme.muted }]}>of {egp(b.allocated)}</Text>
         </Animated.View>
       ))}
     </ScrollView>
@@ -60,4 +95,9 @@ const styles = StyleSheet.create({
   track: { height: 6, borderRadius: 3, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 3 },
   of: { fontFamily: fonts.regular, fontSize: 12 },
+  empty: { flex: 1, justifyContent: 'center', paddingHorizontal: 28, gap: 12 },
+  emptyTitle: { fontFamily: fonts.bold, fontSize: 30, lineHeight: 38 },
+  emptyBody: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 24, marginBottom: 16 },
+  button: { borderRadius: 16, paddingVertical: 16, alignItems: 'center' },
+  buttonText: { fontFamily: fonts.medium, fontSize: 16 },
 });

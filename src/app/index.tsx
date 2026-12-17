@@ -1,6 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
+import { Plus, Settings as SettingsIcon } from 'lucide-react-native';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,6 +11,14 @@ import { getPlan, recordSalary } from '../db/repo';
 import { accountNames } from '../db/schema';
 import { useBalances } from '../db/useBalances';
 import { accountColors, fonts, useTheme } from '../theme';
+
+function SettingsButton({ color }: { color: string }) {
+  return (
+    <Pressable onPress={() => router.push('/settings')} accessibilityLabel="Settings" hitSlop={12}>
+      <SettingsIcon color={color} size={22} strokeWidth={1.75} />
+    </Pressable>
+  );
+}
 
 export default function Home() {
   const theme = useTheme();
@@ -29,6 +38,9 @@ export default function Home() {
   if (cycleStart === null) {
     return (
       <View style={[styles.empty, { paddingTop: insets.top }]}>
+        <View style={[styles.topRight, { top: insets.top + 20 }]}>
+          <SettingsButton color={theme.muted} />
+        </View>
         <Text style={[styles.emptyTitle, { color: theme.text }]}>Your month starts with your salary</Text>
         <Text style={[styles.emptyBody, { color: theme.muted }]}>
           When it lands, My Pocket splits it across your accounts.
@@ -49,7 +61,10 @@ export default function Home() {
   return (
     <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={[styles.page, { paddingTop: insets.top + 24 }]}>
-        <Text style={[styles.label, { color: theme.muted }]}>Left this month</Text>
+        <View style={styles.headerRow}>
+          <Text style={[styles.label, { color: theme.muted }]}>Left this month</Text>
+          <SettingsButton color={theme.muted} />
+        </View>
         <Text style={[styles.total, { color: theme.text }]}>
           {formatEgp(total)} <Text style={[styles.currency, { color: theme.muted }]}>EGP</Text>
         </Text>
@@ -128,7 +143,7 @@ export default function Home() {
           { backgroundColor: theme.text, bottom: insets.bottom + 24, transform: [{ scale: pressed ? 0.94 : 1 }] },
         ]}
       >
-        <Text style={[styles.fabText, { color: theme.background }]}>+</Text>
+        <Plus color={theme.background} size={28} strokeWidth={2} />
       </Pressable>
     </View>
   );
@@ -137,6 +152,8 @@ export default function Home() {
 const styles = StyleSheet.create({
   page: { paddingHorizontal: 20, paddingBottom: 120, gap: 12 },
   label: { fontFamily: fonts.medium, fontSize: 14 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  topRight: { position: 'absolute', right: 24 },
   total: { fontFamily: fonts.bold, fontSize: 44, marginBottom: 12 },
   currency: { fontFamily: fonts.medium, fontSize: 18 },
   card: { borderRadius: 20, borderWidth: 1, padding: 16, gap: 10 },
@@ -176,5 +193,4 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 },
   },
-  fabText: { fontFamily: fonts.medium, fontSize: 32, lineHeight: 36 },
 });

@@ -1,5 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { splitExtra, splitSalary, type AccountKey, type ExtraKey, type Plan } from '../core/budget';
+import type { ScheduleKey } from './schema';
 
 export type AccountRow = { key: AccountKey; monthly_amount: number; extra_percent: number; position: number };
 
@@ -56,7 +57,12 @@ async function allocate(db: SQLiteDatabase, parts: Partial<Record<AccountKey, nu
 }
 
 /** A salary starts a new cycle and is split across the accounts. */
-export async function recordSalary(db: SQLiteDatabase, amount: number, sourceId: number | null = null, at = Date.now()) {
+export async function recordSalary(
+  db: SQLiteDatabase,
+  amount: number,
+  sourceId: number | null = null,
+  at = Date.now(),
+) {
   const plan = await getPlan(db);
   await db.withTransactionAsync(async () => {
     await db.runAsync(
@@ -117,4 +123,55 @@ export async function getRecent(db: SQLiteDatabase, limit = 10): Promise<RecentT
       ORDER BY created_at DESC, id DESC LIMIT ?`,
     limit,
   );
+}
+
+export type Source = { id: number; name: string; identifier: string; kind: 'main' | 'savings' | 'buffer' | 'cash' };
+
+export function getSources(db: SQLiteDatabase): Promise<Source[]> {
+  return db.getAllAsync<Source>('SELECT * FROM sources ORDER BY id');
+}
+
+export async function addSource(db: SQLiteDatabase, source: Omit<Source, 'id'>) {
+  await db.runAsync(
+    'INSERT INTO sources (name, identifier, kind) VALUES (?, ?, ?)',
+    source.name,
+    source.identifier,
+    source.kind,
+  );
+}
+
+/** Past transactions keep their amounts; they just lose the link to the removed source. */
+export async function removeSource(db: SQLiteDatabase, id: number) {
+  await db.withTransactionAsync(async () => {
+    await db.runAsync('UPDATE transactions SET source_id = NULL WHERE source_id = ?', id);
+    await db.runAsync('DELETE FROM sources WHERE id = ?', id);
+  });
+}
+
+/** Saves the fixed amounts and extra percentages. Applies from the next salary. */
+export async function savePlan(db: SQLiteDatabase, plan: Plan) {
+  await db.withTransactionAsync(async () => {
+    for (const [key, amount] of Object.entries(plan.amounts)) {
+      const percent = plan.extraPercents[key as ExtraKey] ?? 0;
+      await db.runAsync(
+        'UPDATE accounts SET monthly_amount = ?, extra_percent = ? WHERE key = ?',
+        amount,
+        percent,
+        key,
+      );
+    }
+  });
+}
+
+export async function getSchedules(db: SQLiteDatabase): Promise<Record<ScheduleKey, number>> {
+  const rows = await db.getAllAsync<{ key: ScheduleKey; day: number }>('SELECT key, day FROM schedules');
+  return Object.fromEntries(rows.map((r) => [r.key, r.day])) as Record<ScheduleKey, number>;
+}
+
+export async function saveSchedules(db: SQLiteDatabase, days: Record<ScheduleKey, number>) {
+  await db.withTransactionAsync(async () => {
+    for (const [key, day] of Object.entries(days)) {
+      await db.runAsync('UPDATE schedules SET day = ? WHERE key = ?', day, key);
+    }
+  });
 }

@@ -1,7 +1,19 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { defaultPlan, type AccountKey } from '../core/budget';
 
-const LATEST = 1;
+const LATEST = 2;
+
+export type ScheduleKey = 'salary' | 'family' | 'savings' | 'buffer' | 'sweep';
+
+export const scheduleNames: Record<ScheduleKey, string> = {
+  salary: 'Salary arrives',
+  family: 'Send to family',
+  savings: 'Move to savings',
+  buffer: 'Move to buffer',
+  sweep: 'Move leftovers to savings',
+};
+
+const defaultScheduleDays: Record<ScheduleKey, number> = { salary: 20, family: 1, savings: 20, buffer: 20, sweep: 19 };
 
 export const accountNames: Record<AccountKey, string> = {
   family: 'Family',
@@ -60,7 +72,10 @@ export async function initializeDatabase(db: SQLiteDatabase) {
       `);
       const keys = Object.keys(defaultPlan.amounts) as AccountKey[];
       for (const [position, key] of keys.entries()) {
-        const extra = key in defaultPlan.extraPercents ? defaultPlan.extraPercents[key as keyof typeof defaultPlan.extraPercents] : 0;
+        const extra =
+          key in defaultPlan.extraPercents
+            ? defaultPlan.extraPercents[key as keyof typeof defaultPlan.extraPercents]
+            : 0;
         await db.runAsync(
           'INSERT INTO accounts (key, monthly_amount, extra_percent, position) VALUES (?, ?, ?, ?)',
           key,
@@ -68,6 +83,18 @@ export async function initializeDatabase(db: SQLiteDatabase) {
           extra,
           position,
         );
+      }
+    }
+    if (version.user_version < 2) {
+      // Day of the month for each reminder; the user can change any of them.
+      await db.execAsync(`
+        CREATE TABLE schedules (
+          key TEXT PRIMARY KEY NOT NULL,
+          day INTEGER NOT NULL CHECK (day BETWEEN 1 AND 31)
+        );
+      `);
+      for (const [key, day] of Object.entries(defaultScheduleDays)) {
+        await db.runAsync('INSERT INTO schedules (key, day) VALUES (?, ?)', key, day);
       }
     }
     await db.execAsync(`PRAGMA user_version = ${LATEST}`);

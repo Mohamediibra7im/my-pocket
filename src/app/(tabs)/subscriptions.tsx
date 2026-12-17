@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { CalendarDays, Check, ChevronRight, Plus, Repeat, X } from 'lucide-react-native';
+import { CalendarDays, Check, ChevronRight, Plus, X } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
@@ -240,44 +240,52 @@ export default function Subscriptions() {
           <Card>
             {subs.map((s) => {
               const paid = pot.paidIds.has(s.id);
+              const tone = renewalTone(s.renewsOn);
               return (
                 <Animated.View
                   key={s.id}
                   entering={FadeInDown.springify()}
                   exiting={FadeOut.duration(200)}
                   layout={LinearTransition.springify()}
-                  style={styles.subRow}
+                  style={styles.subItem}
                 >
-                  <View style={[styles.iconBox, { backgroundColor: theme.raised }]}>
-                    <Repeat color={theme.muted} size={18} />
-                  </View>
                   <Pressable
                     onPress={() => edit(s)}
                     accessibilityRole="button"
                     accessibilityLabel={`Edit ${s.name}`}
-                    style={({ pressed }) => ({ flex: 1, gap: 2, opacity: pressed ? 0.6 : 1 })}
+                    style={({ pressed }) => [styles.subRow, { opacity: pressed ? 0.6 : 1 }]}
                   >
-                    <View style={styles.inline}>
-                      <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
-                        {s.name}
+                    <View style={[styles.avatar, { backgroundColor: theme.raised }]}>
+                      <Text style={[styles.avatarText, { color: potColor }]}>
+                        {s.name.trim().charAt(0).toUpperCase()}
                       </Text>
-                      {s.trial && (
-                        <View style={[styles.badge, { borderColor: theme.warning }]}>
-                          <Text style={[styles.badgeText, { color: theme.warning }]}>Trial</Text>
-                        </View>
-                      )}
                     </View>
-                    <Text style={[styles.meta, { color: theme.muted }]}>
-                      {formatEgp(s.price)} EGP {s.cycle === 'monthly' ? 'a month' : 'a year'} ·{' '}
-                      <Text style={renewalTone(s.renewsOn) && { color: theme[renewalTone(s.renewsOn)!] }}>
+                    <View style={{ flex: 1, gap: 3 }}>
+                      <View style={styles.inline}>
+                        <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
+                          {s.name}
+                        </Text>
+                        {s.trial && (
+                          <View style={[styles.badge, { borderColor: theme.warning }]}>
+                            <Text style={[styles.badgeText, { color: theme.warning }]}>Trial</Text>
+                          </View>
+                        )}
+                      </View>
+                      <Text style={[styles.meta, { color: tone ? theme[tone] : theme.muted }]} numberOfLines={1}>
                         {renewalText(s.renewsOn)}
                       </Text>
-                    </Text>
+                    </View>
+                    <View style={styles.price}>
+                      <Text style={[styles.priceValue, { color: theme.text }]}>{formatEgp(s.price)}</Text>
+                      <Text style={[styles.priceUnit, { color: theme.muted }]}>
+                        EGP / {s.cycle === 'monthly' ? 'month' : 'year'}
+                      </Text>
+                    </View>
                   </Pressable>
                   {paid ? (
-                    <View style={styles.paid}>
+                    <View style={[styles.paidBar, { backgroundColor: theme.raised }]}>
                       <Check color={theme.success} size={16} strokeWidth={2.6} />
-                      <Text style={[styles.paidText, { color: theme.success }]}>Paid</Text>
+                      <Text style={[styles.paidText, { color: theme.success }]}>Paid this month</Text>
                     </View>
                   ) : (
                     <Pressable
@@ -286,24 +294,13 @@ export default function Subscriptions() {
                       accessibilityLabel={`Mark ${s.name} as paid`}
                       style={({ pressed }) => [
                         styles.payButton,
-                        { borderColor: theme.text, opacity: pressed ? 0.7 : 1 },
+                        { borderColor: theme.line, backgroundColor: theme.raised, opacity: pressed ? 0.7 : 1 },
                       ]}
                     >
-                      <Text style={[styles.smallButtonText, { color: theme.text }]}>I paid</Text>
+                      <Check color={theme.text} size={16} strokeWidth={2.4} />
+                      <Text style={[styles.smallButtonText, { color: theme.text }]}>Mark as paid</Text>
                     </Pressable>
                   )}
-                  <Pressable
-                    onPress={() => cancel(s)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`I cancelled ${s.name}`}
-                    hitSlop={8}
-                    style={({ pressed }) => [
-                      styles.iconButton,
-                      { backgroundColor: theme.raised, opacity: pressed ? 0.6 : 1 },
-                    ]}
-                  >
-                    <X color={theme.muted} size={15} />
-                  </Pressable>
                 </Animated.View>
               );
             })}
@@ -401,6 +398,22 @@ export default function Subscriptions() {
                 </Pressable>
                 {editingId !== null && (
                   <Pressable
+                    onPress={async () => {
+                      const sub = subs.find((x) => x.id === editingId);
+                      if (sub) await cancel(sub);
+                      resetForm();
+                    }}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [
+                      styles.deleteButton,
+                      { borderColor: theme.warning, opacity: pressed ? 0.8 : 1 },
+                    ]}
+                  >
+                    <Text style={[styles.addButtonText, { color: theme.warning }]}>I cancelled it</Text>
+                  </Pressable>
+                )}
+                {editingId !== null && (
+                  <Pressable
                     onPress={remove}
                     accessibilityRole="button"
                     style={({ pressed }) => [
@@ -449,6 +462,33 @@ export default function Subscriptions() {
 }
 
 const styles = StyleSheet.create({
+  subItem: { paddingVertical: 12, gap: 10 },
+  subRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  avatar: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { fontFamily: fonts.bold, fontSize: 17 },
+  rowTitle: { fontFamily: fonts.bold, fontSize: 15, flexShrink: 1 },
+  meta: { fontFamily: fonts.regular, fontSize: 12.5 },
+  price: { alignItems: 'flex-end' },
+  priceValue: { fontFamily: fonts.bold, fontSize: 16 },
+  priceUnit: { fontFamily: fonts.regular, fontSize: 11 },
+  payButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingVertical: 9,
+  },
+  paidBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderRadius: 12,
+    paddingVertical: 9,
+  },
+  paidText: { fontFamily: fonts.medium, fontSize: 14 },
   page: { paddingBottom: 40 },
   body: { paddingHorizontal: PAGE_PADDING },
   potCard: { paddingVertical: 16, gap: 12 },
@@ -469,16 +509,9 @@ const styles = StyleSheet.create({
   invalid: { borderColor: statusColors.danger },
   smallButton: { borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12 },
   smallButtonText: { fontFamily: fonts.medium, fontSize: 14 },
-  subRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, paddingVertical: 8 },
   iconBox: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  iconButton: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  rowTitle: { fontFamily: fonts.medium, fontSize: 15, flexShrink: 1 },
-  meta: { fontFamily: fonts.regular, fontSize: 12.5, lineHeight: 18 },
   badge: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 1 },
   badgeText: { fontFamily: fonts.medium, fontSize: 11 },
-  paid: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  paidText: { fontFamily: fonts.medium, fontSize: 13 },
-  payButton: { borderWidth: 1.5, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 7 },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60 },
   form: { gap: 10, paddingVertical: 14 },
   formHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

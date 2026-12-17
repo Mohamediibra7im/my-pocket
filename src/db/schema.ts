@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { defaultPlan, type AccountKey } from '../core/budget';
 
-const LATEST = 5;
+const LATEST = 6;
 
 export type ScheduleKey = 'salary' | 'family' | 'savings' | 'buffer' | 'sweep';
 
@@ -134,6 +134,13 @@ export async function initializeDatabase(db: SQLiteDatabase) {
            WHERE p.kind IN ('salary', 'extra') AND p.created_at = transactions.created_at
            ORDER BY p.id LIMIT 1
         ) WHERE kind = 'allocation';
+      `);
+    }
+    if (version.user_version < 6) {
+      // Your own name and colour for each account; empty means the default.
+      await db.execAsync(`
+        ALTER TABLE accounts ADD COLUMN name TEXT;
+        ALTER TABLE accounts ADD COLUMN color TEXT;
       `);
     }
     await db.execAsync(`PRAGMA user_version = ${LATEST}`);

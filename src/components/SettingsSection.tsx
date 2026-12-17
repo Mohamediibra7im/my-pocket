@@ -37,6 +37,7 @@ import { palette, useAccounts } from '../db/accounts';
 import { Appear, exit, reflow } from './motion';
 import { useKeyboardScroll } from './useKeyboardScroll';
 import { KeyboardSpacer } from './KeyboardSpacer';
+import { EmptyState } from './EmptyState';
 import { NotificationsCard } from './NotificationsCard';
 import { rescheduleNotifications } from '../db/notifications';
 
@@ -78,6 +79,8 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
   const [picking, setPicking] = useState<ScheduleKey | null>(null);
   const [saved, setSaved] = useState(false);
   const [baseText, setBaseText] = useState('');
+  // The split as last loaded or saved, to tell whether anything was edited.
+  const [loadedSplit, setLoadedSplit] = useState('');
   const [adding, setAdding] = useState(false);
 
   const [newName, setNewName] = useState('');
@@ -90,8 +93,11 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
     const [s, plan, sched] = await Promise.all([getSources(db), getPlan(db), getSchedules(db)]);
     setSources(s);
     setAmounts(Object.fromEntries(Object.entries(plan.amounts).map(([k, v]) => [k, poundsText(v)])) as never);
+    const loadedAmounts = Object.fromEntries(Object.entries(plan.amounts).map(([k, v]) => [k, poundsText(v)]));
+    const loadedPercents = Object.fromEntries(extraKeys.map((k) => [k, String(plan.extraPercents[k] ?? 0)]));
     setBaseText(poundsText(baseSalary(plan)));
-    setPercents(Object.fromEntries(extraKeys.map((k) => [k, String(plan.extraPercents[k] ?? 0)])) as never);
+    setPercents(loadedPercents as never);
+    setLoadedSplit(JSON.stringify([loadedAmounts, loadedPercents, poundsText(baseSalary(plan))]));
     setSchedules(sched);
   }, [db]);
 
@@ -116,7 +122,9 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
   const base = baseCheck.ok ? baseCheck.value : null;
   // The split must add up to the base salary exactly.
   const unassigned = base !== null && assigned !== null ? base - assigned : null;
-  const canSave = amountsValid && base !== null && unassigned === 0 && !percentError;
+  const valid = amountsValid && base !== null && unassigned === 0 && !percentError;
+  const changed = JSON.stringify([amounts, percents, baseText]) !== loadedSplit;
+  const canSave = valid && changed;
 
   const accountNameCheck = checkName(accountName, 'Name', { max: 20 });
   const accountNameTaken =
@@ -136,8 +144,12 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
     setAccountColor(accountColors[key]);
   }
 
+  const accountChanged =
+    editingAccount !== null &&
+    (accountName.trim() !== accountNames[editingAccount] || accountColor !== accountColors[editingAccount]);
+
   async function saveAccountMeta() {
-    if (!editingAccount || accountError || !accountNameCheck.ok || !accountNameCheck.value) return;
+    if (!editingAccount || !accountChanged || accountError || !accountNameCheck.ok || !accountNameCheck.value) return;
     await saveAccount(editingAccount, accountNameCheck.value, accountColor);
     setEditingAccount(null);
   }
@@ -182,6 +194,7 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
   async function save() {
     if (!canSave || !schedules) return;
     await savePlan(db, { amounts: parsedAmounts as Plan['amounts'], extraPercents: parsedPercents });
+    setLoadedSplit(JSON.stringify([amounts, percents, baseText]));
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
   }
@@ -199,7 +212,17 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
       <SubHeader title={sectionTitles[section].title} subtitle={sectionTitles[section].subtitle} />
       <View style={styles.body}>
         {/* Sources */}
-        {section === 'sources' && (
+        {section === 'sources' && sources.length === 0 && !adding && (
+          <EmptyState
+            Icon={CreditCard}
+            color={theme.info}
+            title="No cards or wallets yet"
+            body="Add each card by its last 4 digits and each wallet by its number, so My Pocket can read their messages."
+            action="Add a card or wallet"
+            onAction={() => setAdding(true)}
+          />
+        )}
+        {section === 'sources' && (sources.length > 0 || adding) && (
           <Section title="Your cards and wallets" hint="Add each card by its last 4 digits, or a wallet by its number.">
             <Card>
               {sources.map((s) => (
@@ -297,11 +320,11 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
                     accessibilityRole="button"
                     style={({ pressed }) => [
                       styles.secondaryButton,
-                      { borderColor: theme.text, opacity: pressed ? 0.7 : 1 },
+                      { borderColor: theme.text, backgroundColor: theme.text, opacity: pressed ? 0.85 : 1 },
                     ]}
                   >
-                    <Plus color={theme.text} size={16} strokeWidth={2.4} />
-                    <Text style={[styles.secondaryText, { color: theme.text }]}>Add</Text>
+                    <Plus color={theme.background} size={16} strokeWidth={2.4} />
+                    <Text style={[styles.secondaryText, { color: theme.background }]}>Add card or wallet</Text>
                   </Pressable>
                 </View>
               ) : (
@@ -368,19 +391,24 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
                     </View>
                     <Pressable
                       onPress={saveAccountMeta}
-                      disabled={!!accountError}
+                      disabled={!!accountError || !accountChanged}
                       accessibilityRole="button"
                       style={({ pressed }) => [
                         styles.secondaryButton,
                         {
-                          borderColor: accountError ? theme.line : theme.text,
-                          backgroundColor: accountError ? 'transparent' : theme.text,
+                          borderColor: accountError || !accountChanged ? theme.line : theme.text,
+                          backgroundColor: accountError || !accountChanged ? 'transparent' : theme.text,
                           opacity: pressed ? 0.8 : 1,
                         },
                       ]}
                     >
-                      <Text style={[styles.secondaryText, { color: accountError ? theme.muted : theme.background }]}>
-                        Save
+                      <Text
+                        style={[
+                          styles.secondaryText,
+                          { color: accountError || !accountChanged ? theme.muted : theme.background },
+                        ]}
+                      >
+                        {accountChanged ? 'Save' : 'No changes'}
                       </Text>
                     </Pressable>
                   </View>
@@ -587,7 +615,7 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
             >
               {saved && <Check color={theme.background} size={18} strokeWidth={2.6} />}
               <Text style={[styles.buttonText, { color: canSave ? theme.background : theme.muted }]}>
-                {saved ? 'Saved' : canSave ? 'Save changes' : 'Fix the fields above'}
+                {saved ? 'Saved' : !changed ? 'No changes' : valid ? 'Save changes' : 'Fix the fields above'}
               </Text>
             </Pressable>
           </>

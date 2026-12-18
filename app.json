@@ -29,7 +29,43 @@
       "expo-router",
       "expo-font",
       "expo-sqlite",
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "react-native-android-widget",
+        {
+          "fonts": [
+            "./assets/fonts/Lexend_400Regular.ttf",
+            "./assets/fonts/Lexend_500Medium.ttf",
+            "./assets/fonts/Lexend_700Bold.ttf"
+          ],
+          "widgets": [
+            {
+              "name": "PocketSmall",
+              "label": "My Pocket",
+              "description": "What is left this month and this week",
+              "minWidth": "110dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 2,
+              "targetCellHeight": 2,
+              "previewImage": "./assets/widget-preview/small.png",
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000
+            },
+            {
+              "name": "PocketWide",
+              "label": "My Pocket · accounts",
+              "description": "The month, your top accounts and a button to add spending",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "previewImage": "./assets/widget-preview/wide.png",
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000
+            }
+          ]
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

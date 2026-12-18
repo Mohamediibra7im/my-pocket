@@ -11,6 +11,7 @@ import { AccountsProvider, useAccounts } from '../db/accounts';
 import { LockGate } from '../components/LockGate';
 import { configureNotifications, rescheduleNotifications } from '../db/notifications';
 import { syncSms } from '../db/smsSync';
+import { refreshWidgets } from '../db/widgets';
 import { initializeDatabase } from '../db/schema';
 import { useTheme } from '../theme';
 
@@ -60,18 +61,22 @@ function openFrom(response: Notifications.NotificationResponse | null) {
  */
 function NotificationBridge() {
   const db = useSQLiteContext();
-  const { names } = useAccounts();
+  const { names, colors } = useAccounts();
   useEffect(() => {
     if (Platform.OS === 'web') return;
     rescheduleNotifications(db, names);
     syncSms(db);
+    refreshWidgets(db, names, colors);
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'background') rescheduleNotifications(db, names);
+      if (state === 'background') {
+        rescheduleNotifications(db, names);
+        refreshWidgets(db, names, colors);
+      }
       // Back in the app: read any new bank messages.
       if (state === 'active') syncSms(db);
     });
     return () => sub.remove();
-  }, [db, names]);
+  }, [db, names, colors]);
   useEffect(() => {
     if (Platform.OS === 'web') return;
     openFrom(Notifications.getLastNotificationResponse());

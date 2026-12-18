@@ -9,16 +9,15 @@ import {
   Plus,
   Smartphone,
   Trash2,
-  Wallet,
   X,
 } from 'lucide-react-native';
 import { DayTimePicker } from './DayTimePicker';
 import { formatTime, ordinal } from '../core/reminders';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Card, FieldRow, PAGE_PADDING, Section, SubHeader } from './ui';
-import { baseSalary, scaleSplit, type AccountKey, type ExtraKey, type Plan } from '../core/budget';
+import { type AccountKey, type ExtraKey, type Plan } from '../core/budget';
 import { formatEgp, parseAmount } from '../core/money';
-import { checkAmount, checkIdentifier, checkName, checkPercents } from '../core/validation';
+import { checkIdentifier, checkName, checkPercents } from '../core/validation';
 import { FieldError } from './FieldError';
 import {
   addSource,
@@ -52,7 +51,7 @@ const sourceKinds: { kind: Source['kind']; label: string }[] = [
 const extraKeys: ExtraKey[] = ['savings', 'growth', 'personal'];
 
 const poundsText = (piasters: number) => String(piasters / 100);
-/** Empty or "0" means zero here (Growth has no fixed amount by default). */
+/** Empty or "0" means zero here. */
 const toPiasters = (text: string) => (text.trim() === '' || Number(text) === 0 ? 0 : parseAmount(text));
 
 export type SettingsSectionKey = 'sources' | 'accounts' | 'reminders' | 'split';
@@ -61,7 +60,7 @@ export const sectionTitles: Record<SettingsSectionKey, { title: string; subtitle
   sources: { title: 'Cards & wallets', subtitle: 'My Pocket finds these in your bank and wallet messages' },
   accounts: { title: 'Accounts', subtitle: 'Names and colours' },
   reminders: { title: 'Reminders', subtitle: 'Day and time for each one' },
-  split: { title: 'Monthly split', subtitle: 'Base salary, the split and extra money' },
+  split: { title: 'Monthly split', subtitle: 'Fixed amounts, shares and extra money' },
 };
 
 /** One part of Settings, shown on its own page. All parts share the same loading and checks. */
@@ -76,12 +75,13 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
   const db = useSQLiteContext();
 
   const [sources, setSources] = useState<Source[]>([]);
-  const [amounts, setAmounts] = useState<Record<AccountKey, string> | null>(null);
+  // Per account: fixed (amount in EGP) or share (percent of what's left), and its text.
+  const [modes, setModes] = useState<Record<AccountKey, 'fixed' | 'share'> | null>(null);
+  const [values, setValues] = useState<Record<AccountKey, string> | null>(null);
   const [percents, setPercents] = useState<Record<ExtraKey, string> | null>(null);
   const [schedules, setSchedules] = useState<Record<ScheduleKey, Schedule> | null>(null);
   const [picking, setPicking] = useState<ScheduleKey | null>(null);
   const [saved, setSaved] = useState(false);
-  const [baseText, setBaseText] = useState('');
   // The split as last loaded or saved, to tell whether anything was edited.
   const [loadedSplit, setLoadedSplit] = useState('');
   const [adding, setAdding] = useState(false);
@@ -98,12 +98,16 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
   const load = useCallback(async () => {
     const [s, plan, sched] = await Promise.all([getSources(db), getPlan(db), getSchedules(db)]);
     setSources(s);
-    setAmounts(Object.fromEntries(Object.entries(plan.amounts).map(([k, v]) => [k, poundsText(v)])) as never);
-    const loadedAmounts = Object.fromEntries(Object.entries(plan.amounts).map(([k, v]) => [k, poundsText(v)]));
+    const keys = Object.keys(plan.amounts) as AccountKey[];
+    const loadedModes = Object.fromEntries(keys.map((k) => [k, k in plan.shares ? 'share' : 'fixed']));
+    const loadedValues = Object.fromEntries(
+      keys.map((k) => [k, k in plan.shares ? String(plan.shares[k]) : poundsText(plan.amounts[k])]),
+    );
     const loadedPercents = Object.fromEntries(extraKeys.map((k) => [k, String(plan.extraPercents[k] ?? 0)]));
-    setBaseText(poundsText(baseSalary(plan)));
+    setModes(loadedModes as never);
+    setValues(loadedValues as never);
     setPercents(loadedPercents as never);
-    setLoadedSplit(JSON.stringify([loadedAmounts, loadedPercents, poundsText(baseSalary(plan))]));
+    setLoadedSplit(JSON.stringify([loadedModes, loadedValues, loadedPercents]));
     setSchedules(sched);
   }, [db]);
 
@@ -113,23 +117,28 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
     }, [load]),
   );
 
-  if (!amounts || !percents || !schedules) return null;
+  if (!modes || !values || !percents || !schedules) return null;
 
   // Validate the editable plan on every render; Save stays disabled until it's valid.
-  const parsedAmounts = Object.fromEntries(Object.entries(amounts).map(([k, v]) => [k, toPiasters(v)]));
+  const accountKeys = Object.keys(values) as AccountKey[];
+  const shareKeys = accountKeys.filter((k) => modes[k] === 'share');
+  const parsedAmounts = Object.fromEntries(
+    accountKeys.filter((k) => modes[k] === 'fixed').map((k) => [k, toPiasters(values[k])]),
+  ) as Partial<Record<AccountKey, number | null>>;
   const amountsValid = Object.values(parsedAmounts).every((v) => v !== null);
+  const fixedSum = Object.values(parsedAmounts).reduce<number>((a, b) => a + (b ?? 0), 0);
+  const shares = Object.fromEntries(shareKeys.map((k) => [k, Number(values[k] || 0)])) as Partial<
+    Record<AccountKey, number>
+  >;
+  const sharesTotal = Object.values(shares).reduce((a, b) => a! + b!, 0)!;
+  const shareError = shareKeys.length > 0 ? checkPercents(shares as Record<string, number>) : null;
   const parsedPercents = Object.fromEntries(extraKeys.map((k) => [k, Number(percents[k] || 0)])) as Record<
     ExtraKey,
     number
   >;
   const percentError = checkPercents(parsedPercents);
-  const assigned = amountsValid ? Object.values(parsedAmounts).reduce((a, b) => a! + b!, 0)! : null;
-  const baseCheck = checkAmount(baseText);
-  const base = baseCheck.ok ? baseCheck.value : null;
-  // The split must add up to the base salary exactly.
-  const unassigned = base !== null && assigned !== null ? base - assigned : null;
-  const valid = amountsValid && base !== null && unassigned === 0 && !percentError;
-  const changed = JSON.stringify([amounts, percents, baseText]) !== loadedSplit;
+  const valid = amountsValid && !shareError && !percentError;
+  const changed = JSON.stringify([modes, values, percents]) !== loadedSplit;
   const canSave = valid && changed;
 
   const accountNameCheck = checkName(accountName, 'Name', { max: 20 });
@@ -176,14 +185,11 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
         ? idCheck.error
         : null,
   };
-  const amountsError = !amountsValid
-    ? 'Amounts are numbers like 2000 or 1500.50'
-    : !baseCheck.ok
-      ? (baseCheck.error ?? 'Enter your base salary')
-      : null;
+  const amountsError = amountsValid ? null : 'Amounts are numbers like 2000 or 1500.50';
 
-  function setSplit(next: Record<AccountKey, number>) {
-    setAmounts(Object.fromEntries(Object.entries(next).map(([k, v]) => [k, poundsText(v)])) as never);
+  function switchMode(key: AccountKey) {
+    setModes({ ...modes!, [key]: modes![key] === 'fixed' ? 'share' : 'fixed' });
+    setValues({ ...values!, [key]: '0' });
   }
 
   async function add() {
@@ -224,8 +230,9 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
 
   async function save() {
     if (!canSave || !schedules) return;
-    await savePlan(db, { amounts: parsedAmounts as Plan['amounts'], extraPercents: parsedPercents });
-    setLoadedSplit(JSON.stringify([amounts, percents, baseText]));
+    const amounts = Object.fromEntries(accountKeys.map((k) => [k, parsedAmounts[k] ?? 0])) as Plan['amounts'];
+    await savePlan(db, { amounts, shares, extraPercents: parsedPercents });
+    setLoadedSplit(JSON.stringify([modes, values, percents]));
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
   }
@@ -525,101 +532,66 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
         {section === 'split' && (
           <>
             <Section
-              title="Salary and split"
-              hint="Your salary can change: edit it here. Changes apply from your next salary."
+              title="Salary split"
+              hint="Fixed amounts come out of each salary first. What's left is shared by percent. Tap EGP or % to switch."
             >
               <Card>
-                <FieldRow
-                  lead={<Wallet color={theme.text} size={16} />}
-                  label="Base salary"
-                  invalid={!baseCheck.ok && baseCheck.error !== null}
-                  unit="EGP"
-                  field={
-                    <TextInput
-                      onFocus={keyboard.onFocus}
-                      value={baseText}
-                      onChangeText={setBaseText}
-                      keyboardType="decimal-pad"
-                      style={[numberField(baseText), styles.baseInput]}
-                      maxLength={9}
-                      accessibilityLabel="Base salary"
-                    />
-                  }
-                />
-                {(Object.keys(amounts) as AccountKey[]).map((key) => (
-                  <FieldRow
-                    key={key}
-                    lead={<View style={[styles.dot, { backgroundColor: accountColors[key] }]} />}
-                    label={accountNames[key]}
-                    unit="EGP"
-                    invalid={parsedAmounts[key] === null}
-                    field={
-                      <TextInput
-                        onFocus={keyboard.onFocus}
-                        value={amounts[key]}
-                        onChangeText={(t) => setAmounts({ ...amounts, [key]: t })}
-                        keyboardType="decimal-pad"
-                        style={numberField(amounts[key])}
-                        maxLength={9}
-                        accessibilityLabel={`${accountNames[key]} monthly amount`}
-                      />
-                    }
-                  />
-                ))}
-                {unassigned !== null && (
-                  <View style={styles.status}>
-                    <Text
-                      style={[
-                        styles.statusText,
-                        { color: unassigned === 0 ? theme.success : unassigned > 0 ? theme.warning : theme.danger },
-                      ]}
-                    >
-                      {unassigned === 0
-                        ? 'Everything is assigned'
-                        : unassigned > 0
-                          ? `${formatEgp(unassigned)} EGP not assigned yet`
-                          : `${formatEgp(-unassigned)} EGP more than your salary`}
-                    </Text>
-                    {unassigned !== 0 && (
-                      <View style={styles.statusActions}>
-                        {(parsedAmounts.savings ?? 0) + unassigned >= 0 && (
+                {accountKeys.map((key) => {
+                  const fixed = modes[key] === 'fixed';
+                  return (
+                    <FieldRow
+                      key={key}
+                      lead={<View style={[styles.dot, { backgroundColor: accountColors[key] }]} />}
+                      label={accountNames[key]}
+                      invalid={fixed ? parsedAmounts[key] === null : !!shareError}
+                      field={
+                        <>
+                          <TextInput
+                            onFocus={keyboard.onFocus}
+                            value={values[key]}
+                            onChangeText={(t) => setValues({ ...values, [key]: t })}
+                            keyboardType={fixed ? 'decimal-pad' : 'number-pad'}
+                            style={numberField(values[key])}
+                            maxLength={fixed ? 9 : 3}
+                            accessibilityLabel={`${accountNames[key]} ${fixed ? 'monthly amount' : 'share in percent'}`}
+                          />
                           <Pressable
-                            onPress={() =>
-                              setSplit({
-                                ...(parsedAmounts as Plan['amounts']),
-                                savings: (parsedAmounts.savings ?? 0) + unassigned,
-                              })
-                            }
+                            onPress={() => switchMode(key)}
+                            hitSlop={10}
                             accessibilityRole="button"
-                            style={({ pressed }) => [
-                              styles.smallChip,
-                              { borderColor: theme.line, opacity: pressed ? 0.6 : 1 },
-                            ]}
+                            accessibilityLabel={`${accountNames[key]}: ${fixed ? 'fixed amount. Switch to share' : 'share. Switch to fixed amount'}`}
                           >
-                            <Text style={[styles.chipText, { color: theme.text }]}>
-                              {unassigned > 0 ? 'Put it in Savings' : 'Take it from Savings'}
-                            </Text>
+                            <Text style={[styles.unit, { color: theme.muted }]}>{fixed ? 'EGP' : '%'}</Text>
                           </Pressable>
-                        )}
-                        <Pressable
-                          onPress={() => setSplit(scaleSplit(parsedAmounts as Plan['amounts'], base!))}
-                          accessibilityRole="button"
-                          style={({ pressed }) => [
-                            styles.smallChip,
-                            { borderColor: theme.line, opacity: pressed ? 0.6 : 1 },
-                          ]}
-                        >
-                          <Text style={[styles.chipText, { color: theme.text }]}>Scale the whole split</Text>
-                        </Pressable>
-                      </View>
-                    )}
-                  </View>
-                )}
+                        </>
+                      }
+                    />
+                  );
+                })}
+                <View style={styles.status}>
+                  <Text
+                    style={[
+                      styles.statusText,
+                      {
+                        color:
+                          shareKeys.length === 0 ? theme.muted : shareError === null ? theme.success : theme.warning,
+                      },
+                    ]}
+                  >
+                    {shareKeys.length === 0
+                      ? `Everything is fixed: ${formatEgp(fixedSum)} EGP. Any more goes by the extra-money split`
+                      : shareError === null
+                        ? `Fixed ${formatEgp(fixedSum)} EGP first, then shares of the rest`
+                        : Number.isInteger(sharesTotal) && sharesTotal !== 100
+                          ? `Shares add up to ${sharesTotal}%, they need 100%`
+                          : shareError}
+                  </Text>
+                </View>
               </Card>
               <FieldError message={amountsError} />
             </Section>
 
-            <Section title="Extra money" hint="How raises and freelance money are split.">
+            <Section title="Extra money" hint="How freelance money and bonuses are split.">
               <Card>
                 {extraKeys.map((key) => (
                   <FieldRow
@@ -708,11 +680,10 @@ const styles = StyleSheet.create({
   form: { gap: 10, paddingVertical: 14 },
   formHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60 },
-  baseInput: { fontFamily: fonts.bold },
   status: { paddingVertical: 12, gap: 10 },
   statusText: { fontFamily: fonts.medium, fontSize: 13 },
-  statusActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  smallChip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
+  // Same as FieldRow's unit text.
+  unit: { fontFamily: fonts.medium, fontSize: 13, marginLeft: 6 },
   formTitle: { fontFamily: fonts.medium, fontSize: 14 },
   input: {
     borderWidth: 1,

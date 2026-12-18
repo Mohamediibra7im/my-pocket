@@ -4,7 +4,14 @@ import { splitExtra, splitSalary, type AccountKey, type ExtraKey, type Plan } fr
 import { nextRenewal, type Cycle, type Subscription } from '../core/subscriptions';
 import type { ScheduleKey } from './schema';
 
-export type AccountRow = { key: AccountKey; monthly_amount: number; extra_percent: number; position: number };
+export type AccountRow = {
+  key: AccountKey;
+  monthly_amount: number;
+  extra_percent: number;
+  position: number;
+  /** Percent of what's left after the fixed amounts; null for a fixed account. */
+  share: number | null;
+};
 
 export type AccountBalance = {
   key: AccountKey;
@@ -16,11 +23,12 @@ export type AccountBalance = {
 
 export async function getPlan(db: SQLiteDatabase): Promise<Plan> {
   const rows = await db.getAllAsync<AccountRow>('SELECT * FROM accounts ORDER BY position');
-  const amounts = Object.fromEntries(rows.map((r) => [r.key, r.monthly_amount])) as Plan['amounts'];
+  const amounts = Object.fromEntries(rows.map((r) => [r.key, r.share === null ? r.monthly_amount : 0])) as Plan['amounts'];
+  const shares = Object.fromEntries(rows.filter((r) => r.share !== null).map((r) => [r.key, r.share])) as Plan['shares'];
   const extraPercents = Object.fromEntries(
     rows.filter((r) => r.extra_percent > 0).map((r) => [r.key, r.extra_percent]),
   ) as Plan['extraPercents'];
-  return { amounts, extraPercents };
+  return { amounts, shares, extraPercents };
 }
 
 /** The current cycle starts at the latest salary. Null before the first salary. */
@@ -190,15 +198,21 @@ export async function removeSource(db: SQLiteDatabase, id: number) {
   });
 }
 
-/** Saves the fixed amounts and extra percentages. Applies from the next salary. */
+/**
+ * Saves the split: each account is fixed (its amount) or a share (its percent of the rest),
+ * plus the extra-money percentages. Applies from the next salary.
+ */
 export async function savePlan(db: SQLiteDatabase, plan: Plan) {
   await db.withTransactionAsync(async () => {
-    for (const [key, amount] of Object.entries(plan.amounts)) {
-      const percent = plan.extraPercents[key as ExtraKey] ?? 0;
+    for (const [key, amount] of Object.entries(plan.amounts) as [AccountKey, number][]) {
+      const share = plan.shares[key];
+      // A share account keeps its old amount, so the app's older code still has something to go by.
       await db.runAsync(
-        'UPDATE accounts SET monthly_amount = ?, extra_percent = ? WHERE key = ?',
+        'UPDATE accounts SET monthly_amount = CASE WHEN ? IS NULL THEN ? ELSE monthly_amount END, share = ?, extra_percent = ? WHERE key = ?',
+        share ?? null,
         amount,
-        percent,
+        share ?? null,
+        plan.extraPercents[key as ExtraKey] ?? 0,
         key,
       );
     }

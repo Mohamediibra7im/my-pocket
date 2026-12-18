@@ -1,5 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { defaultPlan, type AccountKey } from '../core/budget';
+import { defaultPlan, sharesFromAmounts, type AccountKey } from '../core/budget';
 
 export const SCHEMA_VERSION = 10;
 const LATEST = SCHEMA_VERSION;
@@ -36,8 +36,42 @@ export async function initializeDatabase(db: SQLiteDatabase) {
   const version = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
   if (version === null) throw new Error('Could not read the database schema version');
   if (version.user_version > LATEST) throw new Error('Database schema is newer than this app supports');
-  if (version.user_version === LATEST) return;
+  if (version.user_version < LATEST) await migrate(db, version.user_version);
+  await ensureShares(db);
+}
 
+/**
+ * Accounts that take a share of what's left after the fixed amounts (null: fixed). Added by checking
+ * the column rather than the schema version, so the APK's own older code keeps opening the database.
+ */
+export async function ensureShares(db: SQLiteDatabase) {
+  const columns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(accounts)');
+  if (columns.some((c) => c.name === 'share')) return;
+  await db.execAsync('ALTER TABLE accounts ADD COLUMN share INTEGER');
+  await convertToShares(db);
+}
+
+/**
+ * Turns an old split of fixed amounts into fixed needs and shares. Only for data from before shares
+ * existed (a new column, an old backup): all-fixed can also be a choice you made.
+ */
+export async function convertToShares(db: SQLiteDatabase) {
+  const rows = await db.getAllAsync<{ key: AccountKey; monthly_amount: number }>(
+    'SELECT key, monthly_amount FROM accounts',
+  );
+  if (rows.length === 0) return;
+  const shares = sharesFromAmounts(
+    Object.fromEntries(rows.map((r) => [r.key, r.monthly_amount])) as Record<AccountKey, number>,
+  );
+  await db.withTransactionAsync(async () => {
+    for (const [key, share] of Object.entries(shares)) {
+      await db.runAsync('UPDATE accounts SET share = ? WHERE key = ?', share ?? 0, key);
+    }
+  });
+}
+
+async function migrate(db: SQLiteDatabase, from: number) {
+  const version = { user_version: from };
   await db.withTransactionAsync(async () => {
     if (version.user_version < 1) {
       await db.execAsync(`

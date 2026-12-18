@@ -31,6 +31,13 @@ test('your days repeat monthly at their time, with amounts and names', () => {
   expect(plan.find((n) => n.id === 'salary')!.url).toBe('/income?type=salary');
 });
 
+test('before a salary, a share account has no amount yet, so the reminder leaves it out', () => {
+  const plan = planNotifications(input({ amounts: { family: 600000, savings: 0 } }));
+  expect(plan.find((n) => n.id === 'savings')!.title).toBe('Move money to Savings');
+  expect(plan.find((n) => n.id === 'buffer')!.title).toBe('Move money to Buffer');
+  expect(plan.find((n) => n.id === 'family')!.title).toBe('Send 6,000 EGP to Family');
+});
+
 test('a reminder on the 29th–31st moves to the 28th so short months still get it', () => {
   expect(planNotifications(input()).find((n) => n.id === 'sweep')!.trigger).toEqual({
     kind: 'monthly',

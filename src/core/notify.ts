@@ -20,6 +20,7 @@ type Schedule = { day: number; minute: number };
 export type NotifyInput = {
   now: Date;
   schedules: Record<'salary' | 'family' | 'savings' | 'buffer' | 'sweep', Schedule>;
+  /** What each account got from this month's salary; 0 or missing leaves the amount out. */
   amounts: Partial<Record<AccountKey, number>>;
   names: Record<AccountKey, string>;
   subscriptions: { id: number; name: string; price: number; renewsOn: string; trial: boolean }[];
@@ -60,7 +61,7 @@ export function planNotifications({
     {
       id: 'family',
       channel: 'reminders',
-      title: `Send ${egp(amounts.family ?? 0)} to ${names.family}`,
+      title: amounts.family ? `Send ${egp(amounts.family)} to ${names.family}` : `Send money to ${names.family}`,
       body: `Today is the day for ${names.family}. Mark it done when it's sent.`,
       subtitle: names.family,
       url: '/',
@@ -69,7 +70,7 @@ export function planNotifications({
     {
       id: 'savings',
       channel: 'reminders',
-      title: `Move ${egp(amounts.savings ?? 0)} to ${names.savings}`,
+      title: amounts.savings ? `Move ${egp(amounts.savings)} to ${names.savings}` : `Move money to ${names.savings}`,
       body: 'Pay yourself first: move it before it gets spent.',
       subtitle: names.savings,
       url: '/',
@@ -78,7 +79,7 @@ export function planNotifications({
     {
       id: 'buffer',
       channel: 'reminders',
-      title: `Move ${egp(amounts.buffer ?? 0)} to ${names.buffer}`,
+      title: amounts.buffer ? `Move ${egp(amounts.buffer)} to ${names.buffer}` : `Move money to ${names.buffer}`,
       body: 'Your cushion for surprises. Keep it topped up.',
       subtitle: names.buffer,
       url: '/',

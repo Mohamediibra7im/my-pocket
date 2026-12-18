@@ -17,7 +17,7 @@ import { useCallback, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Appear } from '../../components/motion';
 import { Card, PAGE_PADDING, ScreenTitle, Section } from '../../components/ui';
-import { baseSalary, type AccountKey } from '../../core/budget';
+import { fixedTotal, type AccountKey } from '../../core/budget';
 import { formatEgp } from '../../core/money';
 import { formatTime, ordinal } from '../../core/reminders';
 import { useAccounts } from '../../db/accounts';
@@ -35,7 +35,7 @@ export default function Settings() {
   const { names, colors } = useAccounts();
   const [summary, setSummary] = useState<{
     sources: number;
-    base: number;
+    fixed: number;
     salary: string;
     expected: number;
     goals: number;
@@ -47,7 +47,7 @@ export default function Settings() {
         ([sources, plan, schedules, expected, goals]) =>
           setSummary({
             sources: sources.length,
-            base: baseSalary(plan),
+            fixed: fixedTotal(plan),
             expected: expected.length,
             goals: goals.length,
             salary: `Salary on the ${ordinal(schedules.salary.day)} at ${formatTime(schedules.salary.minute)}`,
@@ -64,7 +64,7 @@ export default function Settings() {
       href: '/manage/split',
       Icon: PieChart,
       title: 'Monthly split',
-      summary: `${formatEgp(summary.base)} EGP base salary`,
+      summary: `${formatEgp(summary.fixed)} EGP fixed, the rest shared`,
     },
     {
       href: '/manage/accounts',

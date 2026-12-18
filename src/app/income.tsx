@@ -9,8 +9,8 @@ import { FieldError } from '../components/FieldError';
 import { ModeSwitch } from '../components/ModeSwitch';
 import { Appear } from '../components/motion';
 import { amountStyle, Card } from '../components/ui';
-import { baseSalary, splitExtra, splitSalary, type AccountKey, type ExtraKey, type Plan } from '../core/budget';
-import { formatEgp, toInputAmount } from '../core/money';
+import { fixedTotal, splitExtra, splitSalary, type AccountKey, type ExtraKey, type Plan } from '../core/budget';
+import { formatEgp } from '../core/money';
 import { checkAmount, checkName } from '../core/validation';
 import { useAccounts } from '../db/accounts';
 import { getPlan, ignoreReview, markExpectedReceived, recordExtra, recordSalary } from '../db/repo';
@@ -42,12 +42,9 @@ export default function Income() {
   const [plan, setPlan] = useState<Plan | null>(null);
 
   useEffect(() => {
-    getPlan(db).then((p) => {
-      setPlan(p);
-      // Salary starts filled with your usual amount.
-      if (params.type !== 'extra' && !params.amount) setAmountText(toInputAmount(baseSalary(p)));
-    });
-  }, [db, params.type, params.amount]);
+    // The salary changes month to month, so the field starts empty.
+    getPlan(db).then(setPlan);
+  }, [db]);
 
   const amountCheck = checkAmount(amountText);
   const amount = amountCheck.ok ? amountCheck.value : null;
@@ -60,6 +57,14 @@ export default function Income() {
         ? splitSalary(amount, plan)
         : splitExtra(amount, plan.extraPercents as Record<ExtraKey, number>)
       : {};
+  // A salary below the fixed amounts: say which fixed accounts got less than usual.
+  const short = plan && amount !== null && kind === 'salary' ? fixedTotal(plan) - amount : 0;
+  const cut =
+    plan && short > 0
+      ? (Object.keys(plan.amounts) as AccountKey[]).filter(
+          (k) => !(k in plan.shares) && (preview[k] ?? 0) < plan.amounts[k],
+        )
+      : [];
   const parts = (Object.entries(preview) as [AccountKey, number][])
     .filter(([, v]) => v > 0)
     .sort((a, b) => b[1] - a[1]);
@@ -177,6 +182,12 @@ export default function Income() {
                 </View>
               ))}
             </Card>
+            {short > 0 && (
+              <Text style={[styles.label, { color: theme.warning }]}>
+                {formatEgp(short)} EGP short of your fixed amounts, so {cut.map((k) => names[k]).join(' and ')}{' '}
+                {cut.length > 1 ? 'get' : 'gets'} less and the shares get nothing.
+              </Text>
+            )}
           </Appear>
         )}
       </ScrollView>

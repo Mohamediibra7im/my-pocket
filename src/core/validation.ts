@@ -1,4 +1,3 @@
-import type { ExtraKey } from './budget';
 import { parseAmount } from './money';
 
 const toAsciiDigits = (s: string) => s.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x0660));
@@ -13,7 +12,7 @@ export function checkIdentifier(input: string): { ok: true; value: string } | { 
 }
 
 /** Null when valid, otherwise a message to show. */
-export function checkPercents(percents: Record<ExtraKey, number>): string | null {
+export function checkPercents(percents: Record<string, number>): string | null {
   const values = Object.values(percents);
   if (values.some((p) => !Number.isInteger(p) || p < 0 || p > 100)) return 'Use whole numbers from 0 to 100';
   const total = values.reduce((a, b) => a + b, 0);

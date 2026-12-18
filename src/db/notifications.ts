@@ -4,7 +4,7 @@ import Storage from 'expo-sqlite/kv-store';
 import { Platform } from 'react-native';
 import type { AccountKey } from '../core/budget';
 import { planNotifications, type ReminderChannel } from '../core/notify';
-import { getExpected, getPlan, getSchedules, getSubscriptions } from './repo';
+import { getBalances, getCycleStart, getExpected, getPlan, getSchedules, getSubscriptions } from './repo';
 
 // The app's warm accent: tints the small icon and the app name in each notification.
 const ACCENT = '#E8825A';
@@ -76,16 +76,21 @@ export async function turnOffNotifications() {
 export async function rescheduleNotifications(db: SQLiteDatabase, names: Record<AccountKey, string>) {
   if ((await notificationState()) !== 'on') return;
   await createChannels();
-  const [schedules, plan, subscriptions, expected] = await Promise.all([
+  const [schedules, plan, balances, cycleStart, subscriptions, expected] = await Promise.all([
     getSchedules(db),
     getPlan(db),
+    getBalances(db),
+    getCycleStart(db),
     getSubscriptions(db),
     getExpected(db),
   ]);
+  // Shares change with each salary: remind with what this month's salary gave each account.
+  const amounts =
+    cycleStart === null ? plan.amounts : Object.fromEntries(balances.map((b) => [b.key, b.allocated]));
   const planned = planNotifications({
     now: new Date(),
     schedules,
-    amounts: plan.amounts,
+    amounts,
     names,
     subscriptions,
     expected,

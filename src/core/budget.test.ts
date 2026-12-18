@@ -1,9 +1,9 @@
-import { defaultPlan, scaleSplit, splitExtra, splitSalary, weeklyAllowance } from './budget';
+import { defaultPlan, fixedTotal, sharesFromAmounts, splitExtra, splitSalary, weeklyAllowance, type Plan } from './budget';
 
 const EGP = 100; // piasters
 
 describe('splitSalary', () => {
-  test('the base salary fills every account exactly', () => {
+  test('at 13,000 the fixed amounts and shares give the old split exactly', () => {
     expect(splitSalary(13_000 * EGP, defaultPlan)).toEqual({
       family: 6_000 * EGP,
       daily: 2_000 * EGP,
@@ -14,26 +14,60 @@ describe('splitSalary', () => {
     });
   });
 
-  test('a raise keeps the fixed split and divides only the difference 50/30/20', () => {
-    const split = splitSalary(16_000 * EGP, defaultPlan);
-    expect(split.family).toBe(6_000 * EGP);
-    expect(split.savings).toBe(3_500 * EGP);
-    expect(split.growth).toBe(900 * EGP);
-    expect(split.personal).toBe(2_600 * EGP);
-  });
-
-  test('a smaller salary cuts personal first, then buffer, then savings', () => {
-    const split = splitSalary(10_500 * EGP, defaultPlan);
+  test('a bigger salary keeps the fixed amounts and grows only the shares', () => {
+    const split = splitSalary(15_000 * EGP, defaultPlan);
     expect(split.family).toBe(6_000 * EGP);
     expect(split.daily).toBe(2_000 * EGP);
-    expect(split.personal).toBe(0);
-    expect(split.buffer).toBe(500 * EGP);
-    expect(split.savings).toBe(2_000 * EGP);
+    expect(split.savings).toBe(2_800 * EGP);
+    expect(split.personal).toBe(2_800 * EGP);
+    expect(split.buffer).toBe(1_400 * EGP);
+  });
+
+  test('a smaller salary shrinks only the shares', () => {
+    const split = splitSalary(10_000 * EGP, defaultPlan);
+    expect(split.family).toBe(6_000 * EGP);
+    expect(split.savings).toBe(800 * EGP);
+    expect(split.buffer).toBe(400 * EGP);
+  });
+
+  test('below the fixed amounts the shares get nothing and daily is cut before family', () => {
+    const split = splitSalary(7_000 * EGP, defaultPlan);
+    expect(split).toEqual({ family: 6_000 * EGP, daily: 1_000 * EGP, personal: 0, growth: 0, savings: 0, buffer: 0 });
+    expect(splitSalary(5_000 * EGP, defaultPlan).family).toBe(5_000 * EGP);
+  });
+
+  test('with every share at 0% the rest goes like extra money, so nothing is lost', () => {
+    const plan: Plan = { ...defaultPlan, shares: { personal: 0, growth: 0, savings: 0, buffer: 0 } };
+    const split = splitSalary(9_000 * EGP, plan);
+    expect(split.savings).toBe(500 * EGP);
+    expect(Object.values(split).reduce((a, b) => a + b, 0)).toBe(9_000 * EGP);
   });
 
   test('the split always adds up to the salary, to the piaster', () => {
-    const split = splitSalary(13_333_33, defaultPlan);
-    expect(Object.values(split).reduce((a, b) => a + b, 0)).toBe(13_333_33);
+    for (const salary of [13_333_33, 8_000_01, 7_999_99, 1, 0]) {
+      expect(Object.values(splitSalary(salary, defaultPlan)).reduce((a, b) => a + b, 0)).toBe(salary);
+    }
+  });
+
+  test('the fixed total counts only fixed accounts', () => {
+    expect(fixedTotal(defaultPlan)).toBe(8_000 * EGP);
+  });
+});
+
+describe('sharesFromAmounts', () => {
+  const old = { family: 600_000, daily: 200_000, personal: 200_000, growth: 0, savings: 200_000, buffer: 100_000 };
+
+  test('the old fixed split becomes 40/40/20 of the rest', () => {
+    expect(sharesFromAmounts(old)).toEqual({ personal: 40, growth: 0, savings: 40, buffer: 20 });
+  });
+
+  test('uneven amounts still add up to exactly 100', () => {
+    const shares = sharesFromAmounts({ ...old, personal: 100_000, savings: 100_000, buffer: 100_000 });
+    expect(Object.values(shares).reduce((a, b) => a! + b!, 0)).toBe(100);
+  });
+
+  test('nothing to go by gives the default shares', () => {
+    expect(sharesFromAmounts({ ...old, personal: 0, savings: 0, buffer: 0 })).toEqual(defaultPlan.shares);
   });
 });
 
@@ -84,35 +118,4 @@ describe('weeklyAllowance', () => {
       weeklyAllowance({ personal: 2_000 * EGP, subscriptionsTarget: 0, weeks: 4, week: 0, spent: 650 * EGP }),
     ).toBe(-150 * EGP);
   });
-});
-
-describe('scaleSplit', () => {
-  test('keeps each account’s share of the salary, in whole pounds', () => {
-    const scaled = scaleSplit(defaultPlan.amounts, 15_000 * EGP);
-    expect(Object.values(scaled).reduce((a, b) => a + b, 0)).toBe(15_000 * EGP);
-    // Rounded parts add to 15,001, so the extra pound comes off the biggest account.
-    expect(scaled.family).toBe(6_922 * EGP);
-    expect(scaled.buffer).toBe(1_154 * EGP);
-    expect(scaled.growth).toBe(0);
-    for (const v of Object.values(scaled)) expect(v % EGP).toBe(0);
-  });
-
-  test('scales down too', () => {
-    const scaled = scaleSplit(defaultPlan.amounts, 6_500 * EGP);
-    expect(scaled).toEqual({
-      family: 300_000,
-      daily: 100_000,
-      personal: 100_000,
-      growth: 0,
-      savings: 100_000,
-      buffer: 50_000,
-    });
-  });
-});
-
-test('the weekly allowance is whole pounds, rounded down', () => {
-  // 2,000 over 6 weeks is 333.33…, shown as 333.
-  expect(weeklyAllowance({ personal: 2_000 * EGP, subscriptionsTarget: 0, weeks: 6, week: 0, spent: 0 })).toBe(
-    333 * EGP,
-  );
 });

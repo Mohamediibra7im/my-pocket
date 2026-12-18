@@ -287,12 +287,9 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
   }
 
   const input = [styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.line }];
-  // Number fields sit inside FieldRow's bordered box, so they carry no border of their own.
-  // Each is as wide as its value, so the number and its unit stay together in the middle of the box.
-  const numberField = (value: string) => [
-    styles.numberInput,
-    { color: theme.text, width: Math.max(2, value.length) * 9.5 + 6 },
-  ];
+  // Number fields sit inside FieldRow's bordered box, so they carry no border of their own. They
+  // fill the box and end at the unit, so long numbers are never cut and digits line up in a column.
+  const numberField = (_value: string) => [styles.numberInput, { color: theme.text }];
 
   return (
     <ScrollView {...keyboard.scrollProps} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
@@ -742,8 +739,10 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   numberInput: {
-    maxWidth: 88,
-    textAlign: 'center',
+    flex: 1,
+    minWidth: 0,
+    paddingHorizontal: 0,
+    textAlign: 'right',
     fontFamily: fonts.medium,
     fontSize: 15,
     paddingVertical: 10,

@@ -309,10 +309,12 @@ export async function markPaid(db: SQLiteDatabase, s: Subscription, at = Date.no
   await db.withTransactionAsync(async () => {
     await recordSpend(db, { accountKey: 'personal', amount: s.price, merchant: s.name }, at);
     await db.runAsync(
-      'INSERT INTO pot_moves (created_at, amount, subscription_id) VALUES (?, ?, ?)',
+      'INSERT INTO pot_moves (created_at, amount, subscription_id, prev_renews_on, prev_trial) VALUES (?, ?, ?, ?, ?)',
       at,
       -s.price,
       s.id,
+      s.renewsOn,
+      s.trial ? 1 : 0,
     );
     await db.runAsync(
       'UPDATE subscriptions SET renews_on = ?, trial = 0 WHERE id = ?',
@@ -320,6 +322,26 @@ export async function markPaid(db: SQLiteDatabase, s: Subscription, at = Date.no
       s.id,
     );
   });
+}
+
+/**
+ * Undoes this cycle's payment of a subscription (tapped by mistake): the spending goes back to
+ * Personal, the pot gets the money back, and the renewal date and trial return to what they were.
+ */
+export async function markUnpaid(db: SQLiteDatabase, subscriptionId: number) {
+  const since = (await getCycleStart(db)) ?? 0;
+  const move = await db.getFirstAsync<{ created_at: number; amount: number }>(
+    'SELECT created_at, amount FROM pot_moves WHERE subscription_id = ? AND amount < 0 AND created_at >= ? ORDER BY created_at DESC, id DESC LIMIT 1',
+    subscriptionId,
+    since,
+  );
+  if (!move) return;
+  const spend = await db.getFirstAsync<{ id: number }>(
+    "SELECT id FROM transactions WHERE kind = 'spend' AND account_key = 'personal' AND created_at = ? AND amount = ? LIMIT 1",
+    move.created_at,
+    -move.amount,
+  );
+  if (spend) await deleteTransaction(db, spend.id);
 }
 
 /** Personal money spent in the current cycle, subscription payments included. */
@@ -351,7 +373,27 @@ export async function getTransaction(db: SQLiteDatabase, id: number): Promise<Tr
   return { ...row, children };
 }
 
-/** Changes a spend. Only spending can be edited; salaries and transfers are deleted and re-entered. */
+/**
+ * Changes the amount of a salary or extra money and splits it again with today's rules.
+ * Its date and note stay; spending already recorded is untouched.
+ */
+export async function updateIncome(db: SQLiteDatabase, id: number, amount: number) {
+  const row = await db.getFirstAsync<{ kind: string; created_at: number }>(
+    "SELECT kind, created_at FROM transactions WHERE id = ? AND kind IN ('salary', 'extra')",
+    id,
+  );
+  if (!row) return;
+  const plan = await getPlan(db);
+  const parts =
+    row.kind === 'salary' ? splitSalary(amount, plan) : splitExtra(amount, plan.extraPercents as Record<ExtraKey, number>);
+  await db.withTransactionAsync(async () => {
+    await db.runAsync('UPDATE transactions SET amount = ? WHERE id = ?', amount, id);
+    await db.runAsync('DELETE FROM transactions WHERE parent_id = ?', id);
+    await allocate(db, id, parts, row.created_at);
+  });
+}
+
+/** Changes a spend. Salaries and extra money change with updateIncome; transfers are deleted and re-entered. */
 export async function updateSpend(
   db: SQLiteDatabase,
   id: number,
@@ -370,8 +412,8 @@ export async function updateSpend(
 
 /**
  * Deletes a movement and everything that belongs to it: a salary's split, a transfer's other side,
- * and, for a subscription payment, its entry in the pot.
- * ponytail: the subscription's renewal date is not moved back; edit it if a payment was a mistake.
+ * and, for a subscription payment, its entry in the pot and the renewal date it moved forward
+ * (payments made before that date was remembered leave the date as it is).
  */
 export async function deleteTransaction(db: SQLiteDatabase, id: number) {
   await db.withTransactionAsync(async () => {
@@ -381,11 +423,28 @@ export async function deleteTransaction(db: SQLiteDatabase, id: number) {
     );
     if (!row) return;
     if (row.kind === 'spend' && row.amount !== null) {
-      await db.runAsync(
-        'DELETE FROM pot_moves WHERE id = (SELECT id FROM pot_moves WHERE created_at = ? AND amount = ? LIMIT 1)',
+      // A subscription payment: take it out of the pot and put the renewal date back.
+      const move = await db.getFirstAsync<{
+        id: number;
+        subscription_id: number | null;
+        prev_renews_on: string | null;
+        prev_trial: number | null;
+      }>(
+        'SELECT id, subscription_id, prev_renews_on, prev_trial FROM pot_moves WHERE created_at = ? AND amount = ? LIMIT 1',
         row.created_at,
         -row.amount,
       );
+      if (move) {
+        if (move.subscription_id !== null && move.prev_renews_on !== null) {
+          await db.runAsync(
+            'UPDATE subscriptions SET renews_on = ?, trial = ? WHERE id = ?',
+            move.prev_renews_on,
+            move.prev_trial ?? 0,
+            move.subscription_id,
+          );
+        }
+        await db.runAsync('DELETE FROM pot_moves WHERE id = ?', move.id);
+      }
     }
     await db.runAsync('DELETE FROM transactions WHERE parent_id = ?', id);
     await db.runAsync('DELETE FROM transactions WHERE id = ?', id);

@@ -7,10 +7,17 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } fr
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FieldError } from '../../components/FieldError';
 import { amountStyle, Card } from '../../components/ui';
-import type { AccountKey } from '../../core/budget';
+import { fixedTotal, splitExtra, splitSalary, type AccountKey, type Plan } from '../../core/budget';
 import { formatEgp, toInputAmount } from '../../core/money';
 import { checkAmount, checkName } from '../../core/validation';
-import { deleteTransaction, getTransaction, updateSpend, type TransactionDetail } from '../../db/repo';
+import {
+  deleteTransaction,
+  getPlan,
+  getTransaction,
+  updateIncome,
+  updateSpend,
+  type TransactionDetail,
+} from '../../db/repo';
 import { fonts, useTheme } from '../../theme';
 import { useAccounts } from '../../db/accounts';
 import { Appear } from '../../components/motion';
@@ -36,6 +43,7 @@ export default function TransactionScreen() {
   const [account, setAccount] = useState<AccountKey>('daily');
   const [place, setPlace] = useState('');
   const [confirming, setConfirming] = useState(false);
+  const [plan, setPlan] = useState<Plan | null>(null);
 
   useEffect(() => {
     getTransaction(db, Number(id)).then((row) => {
@@ -46,6 +54,7 @@ export default function TransactionScreen() {
         setPlace(row.merchant ?? '');
       }
     });
+    getPlan(db).then(setPlan);
   }, [db, id]);
 
   function close() {
@@ -65,18 +74,33 @@ export default function TransactionScreen() {
     );
   }
 
-  const editable = t.kind === 'spend';
+  const isIncome = t.kind === 'salary' || t.kind === 'extra';
+  const editable = t.kind !== 'transfer';
   const amountCheck = checkAmount(amountText);
   const placeCheck = checkName(place, 'Place', { optional: true });
-  const changed =
-    editable &&
-    amountCheck.ok &&
-    placeCheck.ok &&
-    (amountCheck.value !== t.amount || account !== t.account_key || (placeCheck.value ?? null) !== t.merchant);
+  const changed = isIncome
+    ? amountCheck.ok && amountCheck.value !== t.amount
+    : editable &&
+      amountCheck.ok &&
+      placeCheck.ok &&
+      (amountCheck.value !== t.amount || account !== t.account_key || (placeCheck.value ?? null) !== t.merchant);
+
+  // Where a salary or extra money goes: the stored split until the amount changes, then today's split.
+  let split = t.children;
+  if (isIncome && changed && amountCheck.ok && plan) {
+    const parts =
+      t.kind === 'salary' ? splitSalary(amountCheck.value, plan) : splitExtra(amountCheck.value, plan.extraPercents);
+    split = Object.entries(parts).map(([key, amount]) => ({ account_key: key as AccountKey, amount }));
+  }
+  split = split.filter((c) => c.amount > 0);
+  const short = t.kind === 'salary' && changed && amountCheck.ok && plan ? fixedTotal(plan) - amountCheck.value : 0;
 
   async function save() {
-    if (!changed || !amountCheck.ok || !placeCheck.ok) return;
-    await updateSpend(db, t!.id, { accountKey: account, amount: amountCheck.value, merchant: placeCheck.value });
+    if (!changed || !amountCheck.ok) return;
+    if (isIncome) await updateIncome(db, t!.id, amountCheck.value);
+    else if (placeCheck.ok)
+      await updateSpend(db, t!.id, { accountKey: account, amount: amountCheck.value, merchant: placeCheck.value });
+    else return;
     if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     close();
   }
@@ -115,7 +139,7 @@ export default function TransactionScreen() {
           </Pressable>
         </View>
 
-        {editable ? (
+        {t.kind === 'spend' ? (
           <>
             <Appear index={0} style={styles.amountBlock}>
               <View style={styles.amountRow}>
@@ -177,6 +201,51 @@ export default function TransactionScreen() {
               <FieldError message={placeCheck.ok ? null : placeCheck.error} />
             </View>
           </>
+        ) : isIncome ? (
+          <>
+            <Appear index={0} style={styles.amountBlock}>
+              <View style={styles.amountRow}>
+                <Text
+                  style={[styles.amountInput, { color: theme.success, fontSize: amountStyle(amountText, 48).fontSize }]}
+                >
+                  +
+                </Text>
+                <TextInput
+                  value={amountText}
+                  onChangeText={setAmountText}
+                  keyboardType="decimal-pad"
+                  style={[styles.amountInput, { color: theme.success, ...amountStyle(amountText, 48) }]}
+                  accessibilityLabel="Amount in EGP"
+                />
+                <Text style={[styles.currency, { color: theme.muted }]}>EGP</Text>
+              </View>
+              <FieldError message={amountCheck.ok ? null : (amountCheck.error ?? 'Enter an amount')} />
+            </Appear>
+
+            {amountCheck.ok && split.length > 0 && (
+              <View style={{ gap: 10 }}>
+                <Text style={[styles.label, { color: theme.muted }]}>Where it goes</Text>
+                <Card>
+                  {split.map((c) => (
+                    <View key={c.account_key} style={styles.splitRow}>
+                      <View style={[styles.chipDot, { backgroundColor: accountColors[c.account_key] }]} />
+                      <Text style={[styles.splitName, { color: theme.text }]}>{accountNames[c.account_key]}</Text>
+                      <Text style={[styles.splitAmount, { color: theme.text }]}>{formatEgp(c.amount)}</Text>
+                    </View>
+                  ))}
+                </Card>
+                {short > 0 && (
+                  <Text style={[styles.note, { color: theme.warning }]}>
+                    {`${formatEgp(short)} EGP short of your fixed amounts, so the shares get nothing.`}
+                  </Text>
+                )}
+              </View>
+            )}
+
+            <Text style={[styles.note, { color: theme.muted }]}>
+              Changing the amount splits it again with your current split. Spending you already recorded stays.
+            </Text>
+          </>
         ) : (
           <Appear index={0} style={{ gap: 16 }}>
             <Text style={[styles.bigAmount, { color: t.direction === 'in' ? theme.success : theme.text }]}>
@@ -190,21 +259,8 @@ export default function TransactionScreen() {
                 <AccountTag keyName={t.children[0].account_key} />
               </View>
             )}
-            {(t.kind === 'salary' || t.kind === 'extra') && t.children.length > 0 && (
-              <Card>
-                {t.children.map((c) => (
-                  <View key={c.account_key} style={styles.splitRow}>
-                    <View style={[styles.chipDot, { backgroundColor: accountColors[c.account_key] }]} />
-                    <Text style={[styles.splitName, { color: theme.text }]}>{accountNames[c.account_key]}</Text>
-                    <Text style={[styles.splitAmount, { color: theme.text }]}>{formatEgp(c.amount)}</Text>
-                  </View>
-                ))}
-              </Card>
-            )}
             <Text style={[styles.note, { color: theme.muted }]}>
-              {t.kind === 'transfer'
-                ? 'To change a transfer, delete it and move the money again.'
-                : 'To change this, delete it and record it again. Deleting also removes its split.'}
+              To change a transfer, delete it and move the money again.
             </Text>
           </Appear>
         )}

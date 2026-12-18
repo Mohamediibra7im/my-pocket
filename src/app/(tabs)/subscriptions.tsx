@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Ban, CalendarDays, Check, ChevronRight, Pencil, Plus, Repeat, Trash2, X } from 'lucide-react-native';
+import { Ban, CalendarDays, Check, ChevronRight, Pencil, Plus, Repeat, RotateCcw, Trash2, X } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, Keyboard } from 'react-native';
 import { CalendarPicker } from '../../components/CalendarPicker';
@@ -20,6 +20,7 @@ import {
   getPot,
   getSubscriptions,
   markPaid,
+  markUnpaid,
   updateSubscription,
 } from '../../db/repo';
 import { fonts, statusColors, useTheme } from '../../theme';
@@ -63,6 +64,8 @@ export default function Subscriptions() {
   const [editingId, setEditingId] = useState<number | null>(null);
   // The icon action waiting for its second tap.
   const [confirming, setConfirming] = useState<'cancel' | 'delete' | null>(null);
+  // The subscription whose payment is being undone (marked paid by mistake).
+  const [unpaying, setUnpaying] = useState<Subscription | null>(null);
   const [name, setName] = useState('');
   // The icon you picked; until you pick one, the name chooses it ("Netflix" gets Netflix's logo).
   const [pickedIcon, setPickedIcon] = useState<{ key: string | null } | null>(null);
@@ -305,8 +308,20 @@ export default function Subscriptions() {
                     </Pressable>
                     {paid ? (
                       <View style={[styles.paidBar, { backgroundColor: theme.raised }]}>
-                        <Check color={theme.success} size={16} strokeWidth={2.6} />
-                        <Text style={[styles.paidText, { color: theme.success }]}>Paid this month</Text>
+                        <View style={styles.paidLabel}>
+                          <Check color={theme.success} size={16} strokeWidth={2.6} />
+                          <Text style={[styles.paidText, { color: theme.success }]}>Paid this month</Text>
+                        </View>
+                        <Pressable
+                          onPress={() => setUnpaying(s)}
+                          hitSlop={10}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Mark ${s.name} as unpaid`}
+                          style={({ pressed }) => [styles.paidLabel, { opacity: pressed ? 0.5 : 1 }]}
+                        >
+                          <RotateCcw color={theme.muted} size={14} strokeWidth={2.2} />
+                          <Text style={[styles.undoText, { color: theme.muted }]}>Undo</Text>
+                        </Pressable>
                       </View>
                     ) : (
                       <Pressable
@@ -493,6 +508,21 @@ export default function Subscriptions() {
       </View>
 
       <ConfirmDialog
+        visible={unpaying !== null}
+        tone="warning"
+        Icon={RotateCcw}
+        title={`Mark ${unpaying?.name ?? 'it'} as unpaid?`}
+        body={`The ${formatEgp(unpaying?.price ?? 0)} EGP payment is removed: it goes back to Personal and the pot, and the renewal date goes back too.`}
+        confirmLabel="Mark unpaid"
+        onCancel={() => setUnpaying(null)}
+        onConfirm={async () => {
+          const sub = unpaying;
+          setUnpaying(null);
+          if (sub) await markUnpaid(db, sub.id);
+          await load();
+        }}
+      />
+      <ConfirmDialog
         visible={confirming === 'delete'}
         Icon={Trash2}
         title={`Delete ${name.trim() || 'this subscription'}?`}
@@ -576,11 +606,13 @@ const styles = StyleSheet.create({
   paidBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
+    justifyContent: 'space-between',
     borderRadius: 12,
     paddingVertical: 9,
+    paddingHorizontal: 14,
   },
+  paidLabel: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  undoText: { fontFamily: fonts.medium, fontSize: 13 },
   paidText: { fontFamily: fonts.medium, fontSize: 14 },
   page: { paddingBottom: 40 },
   body: { paddingHorizontal: PAGE_PADDING },

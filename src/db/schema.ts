@@ -37,14 +37,19 @@ export async function initializeDatabase(db: SQLiteDatabase) {
   if (version === null) throw new Error('Could not read the database schema version');
   if (version.user_version > LATEST) throw new Error('Database schema is newer than this app supports');
   if (version.user_version < LATEST) await migrate(db, version.user_version);
-  await ensureShares(db);
+  await ensureColumns(db);
 }
 
 /**
  * Accounts that take a share of what's left after the fixed amounts (null: fixed). Added by checking
  * the column rather than the schema version, so the APK's own older code keeps opening the database.
  */
-export async function ensureShares(db: SQLiteDatabase) {
+export async function ensureColumns(db: SQLiteDatabase) {
+  // A subscription payment remembers the renewal date and trial it replaced, so it can be undone.
+  const potColumns = (await db.getAllAsync<{ name: string }>('PRAGMA table_info(pot_moves)')).map((c) => c.name);
+  if (!potColumns.includes('prev_renews_on')) {
+    await db.execAsync('ALTER TABLE pot_moves ADD COLUMN prev_renews_on TEXT; ALTER TABLE pot_moves ADD COLUMN prev_trial INTEGER;');
+  }
   const columns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(accounts)');
   if (columns.some((c) => c.name === 'share')) return;
   await db.execAsync('ALTER TABLE accounts ADD COLUMN share INTEGER');

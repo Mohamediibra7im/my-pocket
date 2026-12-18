@@ -197,7 +197,7 @@ export default function Home() {
           </Pressable>
         )}
 
-        {/* Debts live here (and in Settings), always one tap away. */}
+        {/* Debts live here, always one tap away. */}
         <Pressable
           onPress={() => router.push('/debts')}
           accessibilityRole="button"

@@ -127,6 +127,7 @@ function Button({ label, uri }: { label: string; uri: string }) {
 /** Small: the month left and this week, the whole widget opens the app. */
 export function PocketSmall({ summary, width }: Props) {
   const inner = width - 32;
+  const ready = summary !== null && summary.left !== null;
   return (
     <FlexWidget
       clickAction="OPEN_APP"
@@ -140,17 +141,9 @@ export function PocketSmall({ summary, width }: Props) {
         justifyContent: 'space-between',
       }}
     >
-      {summary && summary.left !== null ? (
-        <>
-          <Header title="Left this month" />
-          <Month summary={summary} width={inner} />
-        </>
-      ) : (
-        <>
-          <Header title="My Pocket" />
-          <Empty width={inner} />
-        </>
-      )}
+      {/* No fragments here: the widget renderer can't draw them. */}
+      <Header title={ready ? 'Left this month' : 'My Pocket'} />
+      {ready ? <Month summary={summary} width={inner} /> : <Empty width={inner} />}
     </FlexWidget>
   );
 }

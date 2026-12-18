@@ -61,6 +61,42 @@ export default function Home() {
 
   if (!balances) return null;
 
+  // Debts live on Home, always one tap away (before the first salary too).
+  const debtsCard = (
+    <Pressable
+      onPress={() => router.push('/debts')}
+      accessibilityRole="button"
+      style={({ pressed }) => [
+        styles.comingCard,
+        { borderColor: theme.line, backgroundColor: theme.card, opacity: pressed ? 0.7 : 1, marginTop: 0 },
+      ]}
+    >
+      <View style={[styles.comingIcon, { backgroundColor: theme.raised }]}>
+        <HandCoins
+          color={debts.owe > 0 ? theme.warning : debts.owed > 0 ? theme.success : theme.muted}
+          size={18}
+        />
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={[styles.alertTitle, { color: theme.text }]}>
+          {debts.owe > 0
+            ? `You owe ${formatEgp(debts.owe)} EGP`
+            : debts.owed > 0
+              ? `Owed to you ${formatEgp(debts.owed)} EGP`
+              : 'Debts'}
+        </Text>
+        <Text style={[styles.small, { color: theme.muted }]}>
+          {debts.owe > 0 && debts.owed > 0
+            ? `Owed to you ${formatEgp(debts.owed)} EGP`
+            : debts.owe > 0 || debts.owed > 0
+              ? 'Debts'
+              : 'Nothing owed either way'}
+        </Text>
+      </View>
+      <ChevronRight color={theme.muted} size={18} />
+    </Pressable>
+  );
+
   function gotSalary() {
     router.push('/income?type=salary');
   }
@@ -78,6 +114,7 @@ export default function Home() {
         >
           <Text style={[styles.buttonText, { color: theme.background }]}>I got my salary</Text>
         </Pressable>
+        <View style={styles.emptyDebts}>{debtsCard}</View>
       </View>
     );
   }
@@ -197,39 +234,7 @@ export default function Home() {
           </Pressable>
         )}
 
-        {/* Debts live here, always one tap away. */}
-        <Pressable
-          onPress={() => router.push('/debts')}
-          accessibilityRole="button"
-          style={({ pressed }) => [
-            styles.comingCard,
-            { borderColor: theme.line, backgroundColor: theme.card, opacity: pressed ? 0.7 : 1, marginTop: 0 },
-          ]}
-        >
-          <View style={[styles.comingIcon, { backgroundColor: theme.raised }]}>
-            <HandCoins
-              color={debts.owe > 0 ? theme.warning : debts.owed > 0 ? theme.success : theme.muted}
-              size={18}
-            />
-          </View>
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={[styles.alertTitle, { color: theme.text }]}>
-              {debts.owe > 0
-                ? `You owe ${formatEgp(debts.owe)} EGP`
-                : debts.owed > 0
-                  ? `Owed to you ${formatEgp(debts.owed)} EGP`
-                  : 'Debts'}
-            </Text>
-            <Text style={[styles.small, { color: theme.muted }]}>
-              {debts.owe > 0 && debts.owed > 0
-                ? `Owed to you ${formatEgp(debts.owed)} EGP`
-                : debts.owe > 0 || debts.owed > 0
-                  ? 'Debts'
-                  : 'Nothing owed either way'}
-            </Text>
-          </View>
-          <ChevronRight color={theme.muted} size={18} />
-        </Pressable>
+        {debtsCard}
 
         {alerts.length > 0 && (
           <Appear
@@ -383,6 +388,7 @@ const styles = StyleSheet.create({
   name: { flex: 1, fontFamily: fonts.medium, fontSize: 15 },
   amount: { fontFamily: fonts.bold, fontSize: 16 },
   empty: { flex: 1, justifyContent: 'center', paddingHorizontal: 28, gap: 12 },
+  emptyDebts: { marginTop: 20 },
   emptyTitle: { fontFamily: fonts.bold, fontSize: 30, lineHeight: 38 },
   emptyBody: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 24, marginBottom: 16 },
   button: { borderRadius: 16, paddingVertical: 16, alignItems: 'center' },

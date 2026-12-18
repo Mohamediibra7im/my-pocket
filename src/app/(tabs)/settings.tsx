@@ -1,5 +1,6 @@
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
+import * as Updates from 'expo-updates';
 import {
   Bell,
   ChevronRight,
@@ -12,6 +13,7 @@ import {
   PieChart,
   Target,
   type LucideIcon,
+  RefreshCw,
 } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
@@ -141,6 +143,7 @@ export default function Settings() {
             {app.map((item, i) => row(item, money.length + i))}
             <LockRow />
             <SmsRow />
+            <UpdateRow />
           </Card>
         </Section>
       </View>
@@ -235,6 +238,78 @@ function LockRow() {
   );
 }
 
+type UpdateState = 'idle' | 'checking' | 'latest' | 'downloading' | 'ready' | 'failed';
+
+/** Checks Expo for a newer version of the app's code, downloads it, and restarts into it. */
+function UpdateRow() {
+  const theme = useTheme();
+  const [state, setState] = useState<UpdateState>('idle');
+  // Updates only run in the installed app, not in Expo Go or the browser.
+  const enabled = Platform.OS !== 'web' && Updates.isEnabled;
+  const builtAt = Updates.createdAt
+    ? Updates.createdAt.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+    : null;
+
+  async function check() {
+    setState('checking');
+    try {
+      const result = await Updates.checkForUpdateAsync();
+      if (!result.isAvailable) return setState('latest');
+      setState('downloading');
+      await Updates.fetchUpdateAsync();
+      setState('ready');
+    } catch {
+      setState('failed');
+    }
+  }
+
+  const summary: Record<UpdateState, string> = {
+    idle: builtAt ? `This version is from ${builtAt}` : 'See if there is a newer version',
+    checking: 'Checking…',
+    latest: 'You have the latest version',
+    downloading: 'Downloading the update…',
+    ready: 'Update ready. Restart to use it',
+    failed: "Couldn't reach the update server. Try again",
+  };
+  const tone =
+    state === 'failed' ? theme.warning : state === 'ready' || state === 'latest' ? theme.success : theme.muted;
+  const busy = state === 'checking' || state === 'downloading';
+  const ready = state === 'ready';
+
+  return (
+    <View style={styles.row}>
+      <View style={[styles.icon, { backgroundColor: theme.raised }]}>
+        <RefreshCw color={ready ? theme.success : theme.text} size={18} />
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={[styles.title, { color: theme.text }]}>App updates</Text>
+        <Text style={[styles.summary, { color: enabled ? tone : theme.muted }]}>
+          {enabled ? summary[state] : 'Works in the installed app'}
+        </Text>
+      </View>
+      {enabled && (
+        <Pressable
+          onPress={ready ? () => Updates.reloadAsync() : check}
+          disabled={busy}
+          accessibilityRole="button"
+          style={({ pressed }) => [
+            styles.smallButton,
+            {
+              backgroundColor: ready ? theme.text : theme.raised,
+              borderColor: ready ? theme.text : theme.line,
+              opacity: busy ? 0.5 : pressed ? 0.7 : 1,
+            },
+          ]}
+        >
+          <Text style={[styles.smallButtonText, { color: ready ? theme.background : theme.text }]}>
+            {ready ? 'Restart' : busy ? 'Wait' : 'Check'}
+          </Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   page: { paddingBottom: 40 },
   body: { paddingHorizontal: PAGE_PADDING },
@@ -242,6 +317,8 @@ const styles = StyleSheet.create({
   icon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   title: { fontFamily: fonts.medium, fontSize: 15 },
   summary: { fontFamily: fonts.regular, fontSize: 12.5 },
+  smallButton: { height: 34, paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, justifyContent: 'center' },
+  smallButtonText: { fontFamily: fonts.medium, fontSize: 13 },
   dots: { flexDirection: 'row', marginRight: 4 },
   dot: { width: 10, height: 10, borderRadius: 5, marginLeft: -3, borderWidth: 1.5, borderColor: '#201D1A' },
 });

@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { Lock, MessageSquareText, PieChart } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useBottomInset } from '../components/useBottomInset';
 import { Logo } from '../components/Logo';
 import { markWelcomeSeen } from '../db/flags';
 import { accountColors, fonts, useTheme } from '../theme';
@@ -31,6 +32,7 @@ const points = [
 export default function Welcome() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
 
   async function start() {
     await markWelcomeSeen();
@@ -38,7 +40,7 @@ export default function Welcome() {
   }
 
   return (
-    <View style={[styles.page, { paddingTop: insets.top + 48, paddingBottom: insets.bottom + 24 }]}>
+    <View style={[styles.page, { paddingTop: insets.top + 48, paddingBottom: bottomInset + 24 }]}>
       <View style={styles.hero}>
         <Appear>
           <Logo size={132} />

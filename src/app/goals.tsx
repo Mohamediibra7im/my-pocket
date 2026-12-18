@@ -16,7 +16,6 @@ import { useAccounts } from '../db/accounts';
 import { addGoal, addToGoal, deleteGoal, getGoals, getSavingsTotal, type Goal } from '../db/repo';
 import { fonts, statusColors, useTheme } from '../theme';
 import { useKeyboardScroll } from '../components/useKeyboardScroll';
-import { KeyboardSpacer } from '../components/KeyboardSpacer';
 
 /** Goals set aside part of what's already in Savings, so you see what each one still needs. */
 export default function GoalsScreen() {
@@ -250,7 +249,6 @@ export default function GoalsScreen() {
             </Section>
           )}
         </View>
-        <KeyboardSpacer />
       </ScrollView>
       <ConfirmDialog
         visible={deleting !== null}

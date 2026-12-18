@@ -32,7 +32,6 @@ import { IconPicker } from '../../components/IconPicker';
 import { ServiceIcon } from '../../components/ServiceIcon';
 import { matchService } from '../../core/services';
 import { useKeyboardScroll } from '../../components/useKeyboardScroll';
-import { KeyboardSpacer } from '../../components/KeyboardSpacer';
 
 /** Overdue is red, today or tomorrow is yellow, later is plain. */
 function renewalTone(renewsOn: string): 'danger' | 'warning' | null {
@@ -569,7 +568,6 @@ export default function Subscriptions() {
           setPickingDate(false);
         }}
       />
-      <KeyboardSpacer />
     </ScrollView>
   );
 }

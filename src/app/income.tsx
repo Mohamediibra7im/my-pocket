@@ -5,6 +5,7 @@ import { BriefcaseBusiness, HandCoins, X, type LucideIcon } from 'lucide-react-n
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useBottomInset } from '../components/useBottomInset';
 import { FieldError } from '../components/FieldError';
 import { ModeSwitch } from '../components/ModeSwitch';
 import { Appear } from '../components/motion';
@@ -26,6 +27,7 @@ const kinds: { kind: Kind; label: string; hint: string; Icon: LucideIcon }[] = [
 export default function Income() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const db = useSQLiteContext();
   const { names, colors } = useAccounts();
   // From an expected payment: ?type=extra&amount=9500&from=Scori&expected=3
@@ -192,7 +194,7 @@ export default function Income() {
         )}
       </ScrollView>
 
-      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16), borderTopColor: theme.line }]}>
+      <View style={[styles.footer, { paddingBottom: Math.max(bottomInset, 16), borderTopColor: theme.line }]}>
         <Pressable
           onPress={save}
           disabled={!canSave}

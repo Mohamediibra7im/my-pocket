@@ -13,8 +13,8 @@ const MARGIN = 24;
 
 /**
  * Keeps the field you're typing in visible above the keyboard on a scrolling page.
- * Spread `scrollProps` on the ScrollView, pass `onFocus` to its TextInputs, and end the
- * ScrollView's content with <KeyboardSpacer /> (Android may draw the keyboard over the page).
+ * Spread `scrollProps` on the ScrollView and pass `onFocus` to its TextInputs. Android shrinks the
+ * window for the keyboard, so the page only needs scrolling, not extra room.
  */
 export function useKeyboardScroll() {
   const ref = useRef<ComponentRef<typeof ScrollView>>(null);

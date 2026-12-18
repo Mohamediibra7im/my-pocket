@@ -5,6 +5,7 @@ import { ArrowRight, MapPin, Trash2, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useBottomInset } from '../../components/useBottomInset';
 import { FieldError } from '../../components/FieldError';
 import { amountStyle, Card } from '../../components/ui';
 import { fixedTotal, splitExtra, splitSalary, type AccountKey, type Plan } from '../../core/budget';
@@ -36,6 +37,7 @@ export default function TransactionScreen() {
   const theme = useTheme();
   const { names: accountNames, colors: accountColors } = useAccounts();
   const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const db = useSQLiteContext();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [t, setT] = useState<TransactionDetail | null | undefined>(undefined);
@@ -273,7 +275,7 @@ export default function TransactionScreen() {
         )}
       </ScrollView>
 
-      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16), borderTopColor: theme.line }]}>
+      <View style={[styles.footer, { paddingBottom: Math.max(bottomInset, 16), borderTopColor: theme.line }]}>
         <Pressable
           onPress={() => setConfirming(true)}
           accessibilityRole="button"

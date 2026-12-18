@@ -1,45 +1,50 @@
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/tabs';
-import { House, List, Plus, Repeat, Settings, type LucideIcon } from 'lucide-react-native';
+import { House, List, Plus, Repeat, Scale, type LucideIcon } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useBottomInset } from './useBottomInset';
 import { fonts, useTheme } from '../theme';
 
-// Five equal slots; the "+" takes the middle one.
-const slots = ['index', 'activity', 'add', 'subscriptions', 'settings'] as const;
+// Five equal slots, so the icons are evenly spaced and the "+" sits in the exact middle.
+// Settings opens from the gear at the top of Home.
+const slots = ['index', 'activity', 'add', 'debts', 'subscriptions'] as const;
 const tabs: Record<string, { label: string; Icon: LucideIcon }> = {
   index: { label: 'Home', Icon: House },
   activity: { label: 'Activity', Icon: List },
-  subscriptions: { label: 'Subs', Icon: Repeat },
-  settings: { label: 'Settings', Icon: Settings },
+  debts: { label: 'Debts', Icon: Scale },
+  subscriptions: { label: 'Subscriptions', Icon: Repeat },
 };
+
 const INDICATOR = 28;
+const PAD = 4;
 
 /** Flat bar on the bottom edge. A short line slides along the top to the active tab. */
 export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
-  const [width, setWidth] = useState(0);
+  const bottomInset = useBottomInset();
+  // Where each tab sits, so the line can slide to the middle of the active one.
+  const [frames, setFrames] = useState<Record<string, { x: number; width: number }>>({});
+  // Exact equal widths (flex alone lets a long label widen its slot).
+  const [barWidth, setBarWidth] = useState(0);
+  const slotWidth = barWidth ? (barWidth - PAD * 2) / slots.length : undefined;
 
   const activeName = state.routes[state.index]?.name;
-  const slotWidth = width / slots.length;
   const x = useSharedValue(0);
   const placed = useRef(false);
+  const frame = activeName ? frames[activeName] : undefined;
   useEffect(() => {
-    const i = slots.indexOf(activeName as (typeof slots)[number]);
-    if (!width || i < 0) return;
-    const target = i * slotWidth + (slotWidth - INDICATOR) / 2;
+    if (!frame) return;
+    const target = frame.x + (frame.width - INDICATOR) / 2;
     // First time: jump straight to the active tab. After that: slide.
     x.value = placed.current ? withTiming(target, { duration: 260, easing: Easing.out(Easing.cubic) }) : target;
     placed.current = true;
-  }, [activeName, width, slotWidth, x]);
+  }, [frame, x]);
   const indicator = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
 
-  // On Android the window shrinks for the keyboard; without this the bar would sit on top of it
-  // and cover the field you're typing in.
+  // Hidden while typing so it never sits on top of the keyboard.
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   useEffect(() => {
     if (Platform.OS !== 'android') return;
@@ -54,13 +59,13 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
 
   return (
     <View
-      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+      onLayout={(e) => setBarWidth(e.nativeEvent.layout.width)}
       style={[
         styles.bar,
-        { backgroundColor: theme.card, borderTopColor: theme.line, paddingBottom: Math.max(insets.bottom, 8) },
+        { backgroundColor: theme.card, borderTopColor: theme.line, paddingBottom: Math.max(bottomInset, 8) },
       ]}
     >
-      {width > 0 && <Animated.View style={[styles.indicator, { backgroundColor: theme.text }, indicator]} />}
+      {frame && <Animated.View style={[styles.indicator, { backgroundColor: theme.text }, indicator]} />}
 
       {slots.map((name) => {
         if (name === 'add') {
@@ -72,11 +77,11 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
                 router.push('/add');
               }}
               accessibilityRole="button"
-              accessibilityLabel="Add spending"
-              style={({ pressed }) => [styles.slot, { transform: [{ scale: pressed ? 0.92 : 1 }] }]}
+              accessibilityLabel="Add spending or money in"
+              style={({ pressed }) => [styles.slot, { width: slotWidth, transform: [{ scale: pressed ? 0.92 : 1 }] }]}
             >
-              <View style={[styles.icon, styles.add, { backgroundColor: theme.text }]}>
-                <Plus color={theme.background} size={20} strokeWidth={2.6} />
+              <View style={[styles.add, { backgroundColor: theme.text, shadowColor: theme.text }]}>
+                <Plus color={theme.background} size={24} strokeWidth={2.6} />
               </View>
               <Text style={[styles.label, { color: theme.text, fontFamily: fonts.bold }]}>Add</Text>
             </Pressable>
@@ -84,7 +89,7 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
         }
 
         const route = state.routes.find((r) => r.name === name);
-        if (!route) return <View key={name} style={styles.slot} />;
+        if (!route) return <View key={name} style={[styles.slot, { width: slotWidth }]} />;
         const { label, Icon } = tabs[name];
         const focused = activeName === name;
         const color = focused ? theme.text : theme.muted;
@@ -99,12 +104,21 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
             accessibilityRole="tab"
             accessibilityState={{ selected: focused }}
             accessibilityLabel={label}
-            style={({ pressed }) => [styles.slot, { opacity: pressed ? 0.6 : 1 }]}
+            onLayout={(e) => {
+              const { x: fx, width: fw } = e.nativeEvent.layout;
+              setFrames((f) => (f[name]?.x === fx && f[name]?.width === fw ? f : { ...f, [name]: { x: fx, width: fw } }));
+            }}
+            style={({ pressed }) => [styles.slot, { width: slotWidth, opacity: pressed ? 0.6 : 1 }]}
           >
             <View style={styles.icon}>
               <Icon color={color} size={22} strokeWidth={focused ? 2.2 : 1.7} />
             </View>
-            <Text style={[styles.label, { color, fontFamily: focused ? fonts.bold : fonts.medium }]} numberOfLines={1}>
+            <Text
+              style={[styles.label, { color, fontFamily: focused ? fonts.bold : fonts.medium }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.85}
+            >
               {label}
             </Text>
           </Pressable>
@@ -115,7 +129,7 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', borderTopWidth: 1, paddingTop: 8 },
+  bar: { flexDirection: 'row', borderTopWidth: 1, paddingTop: 8, paddingHorizontal: PAD },
   indicator: {
     position: 'absolute',
     top: 0,
@@ -126,8 +140,20 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 2,
   },
   // Every slot has the same shape (32px icon box + label), so icons share one line and labels another.
-  slot: { flex: 1, alignItems: 'center', justifyContent: 'flex-start', gap: 4 },
+  slot: { alignItems: 'center', justifyContent: 'flex-start', gap: 4, paddingHorizontal: 2 },
   icon: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
-  add: { borderRadius: 10 },
-  label: { fontSize: 11, lineHeight: 15 },
+  label: { alignSelf: 'stretch', fontSize: 11, lineHeight: 15, textAlign: 'center' },
+  // Raised above the bar; its bottom lines up with the other icons, so every label shares one line.
+  add: {
+    width: 46,
+    height: 46,
+    marginTop: -14,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 6,
+    shadowOpacity: 0.25,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+  },
 });

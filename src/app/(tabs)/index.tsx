@@ -13,6 +13,7 @@ import {
   MessageSquareText,
   PiggyBank,
   Scale,
+  Settings,
   TriangleAlert,
 } from 'lucide-react-native';
 import { lowAccounts } from '../../core/alerts';
@@ -29,6 +30,21 @@ import { Appear } from '../../components/motion';
 
 export default function Home() {
   const theme = useTheme();
+  // Settings lives here, at the top of Home, so the tab bar can keep the "+" in its middle.
+  const settingsButton = (
+    <Pressable
+      onPress={() => router.push('/settings')}
+      accessibilityRole="button"
+      accessibilityLabel="Settings"
+      hitSlop={8}
+      style={({ pressed }) => [
+        styles.settingsButton,
+        { backgroundColor: theme.card, borderColor: theme.line, opacity: pressed ? 0.7 : 1 },
+      ]}
+    >
+      <Settings color={theme.text} size={18} strokeWidth={2} />
+    </Pressable>
+  );
   const { names: accountNames, colors: accountColors } = useAccounts();
   const insets = useSafeAreaInsets();
   const { balances, cycleStart, weekly, sweep, reload } = useBalances();
@@ -68,6 +84,7 @@ export default function Home() {
   if (cycleStart === null) {
     return (
       <View style={[styles.empty, { paddingTop: insets.top }]}>
+        <View style={[styles.emptyTop, { top: insets.top + 16 }]}>{settingsButton}</View>
         <Text style={[styles.emptyTitle, { color: theme.text }]}>Your month starts with your salary</Text>
         <Text style={[styles.emptyBody, { color: theme.muted }]}>
           When it lands, My Pocket splits it across your accounts.
@@ -88,6 +105,7 @@ export default function Home() {
   return (
     <ScrollView contentContainerStyle={styles.scroll}>
       <ScreenTitle
+        action={settingsButton}
         title="My Pocket"
         subtitle={new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
       />
@@ -373,6 +391,15 @@ const styles = StyleSheet.create({
   name: { flex: 1, fontFamily: fonts.medium, fontSize: 15 },
   amount: { fontFamily: fonts.bold, fontSize: 16 },
   empty: { flex: 1, justifyContent: 'center', paddingHorizontal: 28, gap: 12 },
+  emptyTop: { position: 'absolute', right: PAGE_PADDING },
+  settingsButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   emptyTitle: { fontFamily: fonts.bold, fontSize: 30, lineHeight: 38 },
   emptyBody: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 24, marginBottom: 16 },
   button: { borderRadius: 16, paddingVertical: 16, alignItems: 'center' },

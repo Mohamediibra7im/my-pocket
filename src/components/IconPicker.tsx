@@ -2,7 +2,7 @@ import { Search, X } from 'lucide-react-native';
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useBottomInset } from './useBottomInset';
 import { services, type Service } from '../core/services';
 import { fonts, useTheme } from '../theme';
 import { sheetIn } from './motion';
@@ -26,7 +26,7 @@ export function IconPicker({
   onPick: (key: string | null) => void;
 }) {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const { height } = useWindowDimensions();
   const [query, setQuery] = useState('');
   const [gridWidth, setGridWidth] = useState(0);
@@ -81,7 +81,7 @@ export function IconPicker({
           {
             backgroundColor: theme.card,
             borderColor: theme.line,
-            paddingBottom: Math.max(insets.bottom, 16),
+            paddingBottom: Math.max(bottomInset, 16),
             maxHeight: height * 0.82,
           },
         ]}

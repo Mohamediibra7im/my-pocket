@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useBottomInset } from './useBottomInset';
 import { formatTime, joinTime, ordinal, splitTime } from '../core/reminders';
 import { fonts, useTheme } from '../theme';
 import { sheetIn, swap } from './motion';
@@ -33,7 +33,7 @@ export function DayTimePicker({
   onDone: (value: { day: number; minute: number }) => void;
 }) {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const [day, setDay] = useState(initialDay);
   const [clock, setClock] = useState(splitTime(initialMinute));
   // Cells get exact widths from the grid width, so a short last row doesn't stretch.
@@ -64,7 +64,7 @@ export function DayTimePicker({
         entering={sheetIn}
         style={[
           styles.sheet,
-          { backgroundColor: theme.card, borderColor: theme.line, paddingBottom: insets.bottom + 16 },
+          { backgroundColor: theme.card, borderColor: theme.line, paddingBottom: bottomInset + 16 },
         ]}
       >
         <View style={[styles.grabber, { backgroundColor: theme.line }]} />

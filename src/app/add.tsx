@@ -5,6 +5,7 @@ import { ClipboardPaste, MapPin, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useBottomInset } from '../components/useBottomInset';
 import type { AccountKey } from '../core/budget';
 import { formatEgp, toInputAmount } from '../core/money';
 import { checkAmount, checkName } from '../core/validation';
@@ -24,6 +25,7 @@ export default function AddSpending() {
   const theme = useTheme();
   const { names: accountNames, colors: accountColors } = useAccounts();
   const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const db = useSQLiteContext();
   const [amountText, setAmountText] = useState('');
   // The account you picked, if you tapped one; otherwise the place's usual account, or Daily.
@@ -299,7 +301,7 @@ export default function AddSpending() {
         </Appear>
       </ScrollView>
 
-      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16), borderTopColor: theme.line }]}>
+      <View style={[styles.footer, { paddingBottom: Math.max(bottomInset, 16), borderTopColor: theme.line }]}>
         <Pressable
           onPress={save}
           disabled={!canSave}

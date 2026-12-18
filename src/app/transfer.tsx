@@ -5,6 +5,7 @@ import { ArrowDown, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useBottomInset } from '../components/useBottomInset';
 import { amountStyle } from '../components/ui';
 import { FieldError } from '../components/FieldError';
 import type { AccountKey } from '../core/budget';
@@ -22,6 +23,7 @@ export default function Transfer() {
   const theme = useTheme();
   const { names: accountNames, colors: accountColors } = useAccounts();
   const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const db = useSQLiteContext();
   const [from, setFrom] = useState<AccountKey>('buffer');
   const [to, setTo] = useState<AccountKey>('daily');
@@ -135,7 +137,7 @@ export default function Transfer() {
         </Appear>
       </ScrollView>
 
-      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16), borderTopColor: theme.line }]}>
+      <View style={[styles.footer, { paddingBottom: Math.max(bottomInset, 16), borderTopColor: theme.line }]}>
         <Pressable
           onPress={save}
           disabled={!canSave}

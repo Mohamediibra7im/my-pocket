@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useBottomInset } from './useBottomInset';
 import { formatDate, monthGrid, monthName } from '../core/reminders';
 import { todayIso } from '../core/subscriptions';
 import { fonts, useTheme } from '../theme';
@@ -28,7 +28,7 @@ export function CalendarPicker({
   onDone: (iso: string) => void;
 }) {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const today = todayIso();
   const [selected, setSelected] = useState(value ?? today);
   const [view, setView] = useState(() => {
@@ -62,7 +62,7 @@ export function CalendarPicker({
         entering={sheetIn}
         style={[
           styles.sheet,
-          { backgroundColor: theme.card, borderColor: theme.line, paddingBottom: insets.bottom + 16 },
+          { backgroundColor: theme.card, borderColor: theme.line, paddingBottom: bottomInset + 16 },
         ]}
       >
         <View style={[styles.grabber, { backgroundColor: theme.line }]} />

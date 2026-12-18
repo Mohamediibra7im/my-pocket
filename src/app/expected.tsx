@@ -17,7 +17,6 @@ import { checkAmount, checkName } from '../core/validation';
 import { addExpected, deleteExpected, getExpected, type Expected } from '../db/repo';
 import { fonts, statusColors, useTheme } from '../theme';
 import { useKeyboardScroll } from '../components/useKeyboardScroll';
-import { KeyboardSpacer } from '../components/KeyboardSpacer';
 
 /** Money you know is coming: add it ahead, then tap "Got it" when it lands. */
 export default function ExpectedScreen() {
@@ -232,7 +231,6 @@ export default function ExpectedScreen() {
             </Section>
           )}
         </View>
-        <KeyboardSpacer />
       </ScrollView>
 
       <ConfirmDialog

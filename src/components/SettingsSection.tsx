@@ -37,7 +37,6 @@ import { fonts, statusColors, useTheme } from '../theme';
 import { palette, useAccounts } from '../db/accounts';
 import { Appear, exit, reflow } from './motion';
 import { useKeyboardScroll } from './useKeyboardScroll';
-import { KeyboardSpacer } from './KeyboardSpacer';
 import { EmptyState } from './EmptyState';
 import { ConfirmDialog } from './ConfirmDialog';
 import { NotificationsCard } from './NotificationsCard';
@@ -683,7 +682,6 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
           </>
         )}
       </View>
-      <KeyboardSpacer />
       <ConfirmDialog
         visible={deletingSource !== null}
         Icon={Trash2}

@@ -13,6 +13,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useBottomInset } from '../components/useBottomInset';
 import { CalendarPicker } from '../components/CalendarPicker';
 import { EmptyState } from '../components/EmptyState';
 import { FieldError } from '../components/FieldError';
@@ -53,6 +54,7 @@ const periods: { kind: PeriodChoice['kind']; label: string; Icon: LucideIcon }[]
 export default function ReportScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const db = useSQLiteContext();
   const { names, colors } = useAccounts();
   const [starts, setStarts] = useState<number[] | null>(null);
@@ -302,7 +304,7 @@ export default function ReportScreen() {
           entering={sheetIn}
           style={[
             styles.sheet,
-            { backgroundColor: theme.card, borderColor: theme.line, paddingBottom: Math.max(insets.bottom, 16) },
+            { backgroundColor: theme.card, borderColor: theme.line, paddingBottom: Math.max(bottomInset, 16) },
           ]}
         >
           <View style={[styles.grabber, { backgroundColor: theme.line }]} />

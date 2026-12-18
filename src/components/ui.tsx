@@ -23,14 +23,28 @@ export function amountStyle(text: string, baseSize: number) {
  * Big page title, aligned with the page content (replaces the navigator header).
  * `flush` drops the side padding when the page around it is already padded.
  */
-export function ScreenTitle({ title, subtitle, flush = false }: { title: string; subtitle?: string; flush?: boolean }) {
+export function ScreenTitle({
+  title,
+  subtitle,
+  flush = false,
+  action,
+}: {
+  title: string;
+  subtitle?: string;
+  flush?: boolean;
+  /** A small button on the title's line, on the right. */
+  action?: ReactNode;
+}) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.titleWrap, { paddingTop: insets.top + 16 }, flush && { paddingHorizontal: 0 }]}>
-      <Text style={[styles.title, { color: theme.text }]} accessibilityRole="header">
-        {title}
-      </Text>
+      <View style={styles.titleRow}>
+        <Text style={[styles.title, styles.titleLine, { color: theme.text }]} accessibilityRole="header">
+          {title}
+        </Text>
+        {action}
+      </View>
       {subtitle && <Text style={[styles.subtitle, { color: theme.muted }]}>{subtitle}</Text>}
     </View>
   );

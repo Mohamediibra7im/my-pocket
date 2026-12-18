@@ -10,7 +10,6 @@ import {
   HandCoins,
   Palette,
   PieChart,
-  Scale,
   Target,
   type LucideIcon,
 } from 'lucide-react-native';
@@ -22,8 +21,7 @@ import { fixedTotal, type AccountKey } from '../../core/budget';
 import { formatEgp } from '../../core/money';
 import { formatTime, ordinal } from '../../core/reminders';
 import { useAccounts } from '../../db/accounts';
-import { getDebts, getExpected, getGoals, getPlan, getSchedules, getSources } from '../../db/repo';
-import { debtTotals } from '../../core/debts';
+import { getExpected, getGoals, getPlan, getSchedules, getSources } from '../../db/repo';
 import { isLockOn, lockUnavailable, setLock } from '../../db/lock';
 import { isSmsOn, smsSupported, turnOffSms, turnOnSms } from '../../db/smsSync';
 import { fonts, useTheme } from '../../theme';
@@ -41,15 +39,13 @@ export default function Settings() {
     salary: string;
     expected: number;
     goals: number;
-    debts: { owe: number; owed: number };
   } | null>(null);
 
   useFocusEffect(
     useCallback(() => {
-      Promise.all([getSources(db), getPlan(db), getSchedules(db), getExpected(db), getGoals(db), getDebts(db)]).then(
-        ([sources, plan, schedules, expected, goals, debts]) =>
+      Promise.all([getSources(db), getPlan(db), getSchedules(db), getExpected(db), getGoals(db)]).then(
+        ([sources, plan, schedules, expected, goals]) =>
           setSummary({
-            debts: debtTotals(debts),
             sources: sources.length,
             fixed: fixedTotal(plan),
             expected: expected.length,
@@ -94,20 +90,6 @@ export default function Settings() {
       Icon: HandCoins,
       title: 'Expected money',
       summary: summary.expected === 0 ? 'Nothing on the way' : `${summary.expected} on the way`,
-    },
-    {
-      href: '/debts',
-      Icon: Scale,
-      title: 'Debts',
-      summary:
-        summary.debts.owe === 0 && summary.debts.owed === 0
-          ? 'None open'
-          : [
-              summary.debts.owe > 0 && `You owe ${formatEgp(summary.debts.owe)}`,
-              summary.debts.owed > 0 && `Owed to you ${formatEgp(summary.debts.owed)}`,
-            ]
-              .filter(Boolean)
-              .join(' · '),
     },
     {
       href: '/manage/sources',

@@ -10,6 +10,7 @@ import {
   Smartphone,
   Trash2,
   X,
+  ArrowDownUp,
 } from 'lucide-react-native';
 import { DayTimePicker } from './DayTimePicker';
 import { formatTime, ordinal } from '../core/reminders';
@@ -78,6 +79,8 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
   // Per account: fixed (amount in EGP) or share (percent of what's left), and its text.
   const [modes, setModes] = useState<Record<AccountKey, 'fixed' | 'share'> | null>(null);
   const [values, setValues] = useState<Record<AccountKey, string> | null>(null);
+  // Moving accounts between fixed and shares (the rows show a move button instead of a field).
+  const [arranging, setArranging] = useState(false);
   const [percents, setPercents] = useState<Record<ExtraKey, string> | null>(null);
   const [schedules, setSchedules] = useState<Record<ScheduleKey, Schedule> | null>(null);
   const [picking, setPicking] = useState<ScheduleKey | null>(null);
@@ -186,6 +189,53 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
         : null,
   };
   const amountsError = amountsValid ? null : 'Amounts are numbers like 2000 or 1500.50';
+
+  const fixedKeys = accountKeys.filter((k) => modes[k] === 'fixed');
+
+  // One account in the split: its amount or share, or while arranging, a tap to move it.
+  const splitRow = (key: AccountKey) => {
+    const fixed = modes[key] === 'fixed';
+    const lead = <View style={[styles.dot, { backgroundColor: accountColors[key] }]} />;
+    if (arranging) {
+      return (
+        <Pressable
+          key={key}
+          onPress={() => switchMode(key)}
+          accessibilityRole="button"
+          accessibilityLabel={`Move ${accountNames[key]} to ${fixed ? 'shares' : 'fixed'}`}
+          style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}
+        >
+          <FieldRow
+            lead={lead}
+            label={accountNames[key]}
+            field={
+              <Text style={[styles.moveText, { color: theme.text }]}>{fixed ? 'Make it a share' : 'Make it fixed'}</Text>
+            }
+          />
+        </Pressable>
+      );
+    }
+    return (
+      <FieldRow
+        key={key}
+        lead={lead}
+        label={accountNames[key]}
+        unit={fixed ? 'EGP' : '%'}
+        invalid={fixed ? parsedAmounts[key] === null : !!shareError}
+        field={
+          <TextInput
+            onFocus={keyboard.onFocus}
+            value={values[key]}
+            onChangeText={(t) => setValues({ ...values, [key]: t })}
+            keyboardType={fixed ? 'decimal-pad' : 'number-pad'}
+            style={numberField(values[key])}
+            maxLength={fixed ? 9 : 3}
+            accessibilityLabel={`${accountNames[key]} ${fixed ? 'monthly amount' : 'share in percent'}`}
+          />
+        }
+      />
+    );
+  };
 
   function switchMode(key: AccountKey) {
     setModes({ ...modes!, [key]: modes![key] === 'fixed' ? 'share' : 'fixed' });
@@ -532,63 +582,59 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
         {section === 'split' && (
           <>
             <Section
-              title="Salary split"
-              hint="Fixed amounts come out of each salary first. What's left is shared by percent. Tap EGP or % to switch."
+              title="Fixed every month"
+              hint={arranging ? 'Tap an account to move it.' : 'Paid first from each salary.'}
+              right={
+                <Pressable
+                  onPress={() => setArranging(!arranging)}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.headerAction, { opacity: pressed ? 0.5 : 1 }]}
+                >
+                  {arranging ? (
+                    <Check color={theme.text} size={14} strokeWidth={2.4} />
+                  ) : (
+                    <ArrowDownUp color={theme.text} size={14} strokeWidth={2.2} />
+                  )}
+                  <Text style={[styles.headerActionText, { color: theme.text }]}>
+                    {arranging ? 'Done' : 'Fixed or share'}
+                  </Text>
+                </Pressable>
+              }
             >
               <Card>
-                {accountKeys.map((key) => {
-                  const fixed = modes[key] === 'fixed';
-                  return (
-                    <FieldRow
-                      key={key}
-                      lead={<View style={[styles.dot, { backgroundColor: accountColors[key] }]} />}
-                      label={accountNames[key]}
-                      invalid={fixed ? parsedAmounts[key] === null : !!shareError}
-                      field={
-                        <>
-                          <TextInput
-                            onFocus={keyboard.onFocus}
-                            value={values[key]}
-                            onChangeText={(t) => setValues({ ...values, [key]: t })}
-                            keyboardType={fixed ? 'decimal-pad' : 'number-pad'}
-                            style={numberField(values[key])}
-                            maxLength={fixed ? 9 : 3}
-                            accessibilityLabel={`${accountNames[key]} ${fixed ? 'monthly amount' : 'share in percent'}`}
-                          />
-                          <Pressable
-                            onPress={() => switchMode(key)}
-                            hitSlop={10}
-                            accessibilityRole="button"
-                            accessibilityLabel={`${accountNames[key]}: ${fixed ? 'fixed amount. Switch to share' : 'share. Switch to fixed amount'}`}
-                          >
-                            <Text style={[styles.unit, { color: theme.muted }]}>{fixed ? 'EGP' : '%'}</Text>
-                          </Pressable>
-                        </>
-                      }
-                    />
-                  );
-                })}
-                <View style={styles.status}>
-                  <Text
-                    style={[
-                      styles.statusText,
-                      {
-                        color:
-                          shareKeys.length === 0 ? theme.muted : shareError === null ? theme.success : theme.warning,
-                      },
-                    ]}
-                  >
-                    {shareKeys.length === 0
-                      ? `Everything is fixed: ${formatEgp(fixedSum)} EGP. Any more goes by the extra-money split`
-                      : shareError === null
-                        ? `Fixed ${formatEgp(fixedSum)} EGP first, then shares of the rest`
-                        : Number.isInteger(sharesTotal) && sharesTotal !== 100
-                          ? `Shares add up to ${sharesTotal}%, they need 100%`
-                          : shareError}
-                  </Text>
-                </View>
+                {fixedKeys.length === 0 ? (
+                  <Text style={[styles.emptyLine, { color: theme.muted }]}>Nothing fixed: every salary is shared.</Text>
+                ) : (
+                  fixedKeys.map((key) => splitRow(key))
+                )}
               </Card>
               <FieldError message={amountsError} />
+            </Section>
+
+            <Section title="Shares of the rest" hint="What's left after the fixed amounts, by percent.">
+              <Card>
+                {shareKeys.length === 0 ? (
+                  <Text style={[styles.emptyLine, { color: theme.muted }]}>
+                    No shares: anything above {formatEgp(fixedSum)} EGP goes by the extra-money split.
+                  </Text>
+                ) : (
+                  [
+                    ...shareKeys.map((key) => splitRow(key)),
+                    <View key="status" style={styles.status}>
+                      <Text
+                        style={[styles.statusText, { color: shareError === null ? theme.success : theme.warning }]}
+                      >
+                        {shareError === null
+                          ? `Adds up to 100% of what's left after ${formatEgp(fixedSum)} EGP`
+                          : Number.isInteger(sharesTotal) && sharesTotal !== 100
+                            ? `Adds up to ${sharesTotal}%, needs 100%`
+                            : shareError}
+                      </Text>
+                    </View>,
+                  ]
+                )}
+              </Card>
             </Section>
 
             <Section title="Extra money" hint="How freelance money and bonuses are split.">
@@ -683,7 +729,11 @@ const styles = StyleSheet.create({
   status: { paddingVertical: 12, gap: 10 },
   statusText: { fontFamily: fonts.medium, fontSize: 13 },
   // Same as FieldRow's unit text.
-  unit: { fontFamily: fonts.medium, fontSize: 13, marginLeft: 6 },
+  headerAction: { flexDirection: 'row', alignItems: 'center', gap: 5, marginLeft: 'auto' },
+  headerActionText: { fontFamily: fonts.medium, fontSize: 13 },
+  // Same height as a number field, so rows don't jump when you start moving accounts.
+  moveText: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 20, paddingVertical: 10 },
+  emptyLine: { fontFamily: fonts.regular, fontSize: 13, paddingVertical: 14, lineHeight: 19 },
   formTitle: { fontFamily: fonts.medium, fontSize: 14 },
   input: {
     borderWidth: 1,

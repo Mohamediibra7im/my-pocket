@@ -51,8 +51,9 @@ export type NotificationState = 'on' | 'off' | 'blocked' | 'unsupported';
 /** On: allowed by Android and not turned off in the app. Blocked: Android said no. */
 export async function notificationState(): Promise<NotificationState> {
   if (Platform.OS === 'web') return 'unsupported';
-  const { status } = await Notifications.getPermissionsAsync();
-  if (status !== 'granted') return status === 'denied' ? 'blocked' : 'off';
+  const { status, canAskAgain } = await Notifications.getPermissionsAsync();
+  // Android says "denied" before it has ever asked; it is only blocked once it won't ask again.
+  if (status !== 'granted') return canAskAgain ? 'off' : 'blocked';
   return (await Storage.getItem(OFF)) === '1' ? 'off' : 'on';
 }
 

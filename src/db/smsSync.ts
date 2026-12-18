@@ -43,3 +43,11 @@ export async function syncSms(db: SQLiteDatabase): Promise<number> {
   await Storage.setItem(SINCE, String(Math.max(...messages.map((m) => m.date))));
   return added;
 }
+
+/** Reads this month again, after a card or wallet is added or changed. Handled messages stay handled. */
+export async function rereadSms(db: SQLiteDatabase) {
+  if (!(await isSmsOn())) return 0;
+  const start = await getCycleStart(db);
+  await Storage.setItem(SINCE, String(start ?? Date.now() - MONTH));
+  return syncSms(db);
+}

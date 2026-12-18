@@ -42,6 +42,7 @@ import { EmptyState } from './EmptyState';
 import { ConfirmDialog } from './ConfirmDialog';
 import { NotificationsCard } from './NotificationsCard';
 import { rescheduleNotifications } from '../db/notifications';
+import { rereadSms } from '../db/smsSync';
 
 const sourceKinds: { kind: Source['kind']; label: string }[] = [
   { kind: 'main', label: 'Main' },
@@ -193,6 +194,8 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
     else await addSource(db, values);
     closeSourceForm();
     setSources(await getSources(db));
+    // Messages read before this card was known can now match it.
+    rereadSms(db).catch(() => {});
   }
 
   function closeSourceForm() {

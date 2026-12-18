@@ -1,4 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
+import Storage from 'expo-sqlite/kv-store';
 import { splitExtra, splitSalary, type AccountKey, type ExtraKey, type Plan } from '../core/budget';
 import { nextRenewal, type Cycle, type Subscription } from '../core/subscriptions';
 import type { ScheduleKey } from './schema';
@@ -568,7 +569,20 @@ export async function confirmSpendReview(db: SQLiteDatabase, id: number, account
 }
 
 /** Drops a bank message you don't want counted (it was never in your balances). */
+/** Bank messages you ignored or recorded as income, so reading them again never brings them back. */
+const HANDLED = 'sms-handled';
+const messageKey = (createdAt: number, raw: string) => `${createdAt}:${raw.length}`;
+const handledMessages = async () => new Set<string>(JSON.parse((await Storage.getItem(HANDLED)) ?? '[]'));
+
 export async function ignoreReview(db: SQLiteDatabase, id: number) {
+  const row = await db.getFirstAsync<{ created_at: number; raw_text: string | null }>(
+    "SELECT created_at, raw_text FROM transactions WHERE id = ? AND status = 'review'",
+    id,
+  );
+  if (row?.raw_text) {
+    const keys = [...(await handledMessages()), messageKey(row.created_at, row.raw_text)];
+    await Storage.setItem(HANDLED, JSON.stringify(keys.slice(-500)));
+  }
   await db.runAsync("DELETE FROM transactions WHERE id = ? AND status = 'review'", id);
 }
 
@@ -586,7 +600,9 @@ export async function addReviewItems(
   }[],
 ) {
   let added = 0;
+  const handled = await handledMessages();
   for (const it of items) {
+    if (handled.has(messageKey(it.createdAt, it.raw))) continue;
     const seen = await db.getFirstAsync(
       'SELECT 1 AS x FROM transactions WHERE raw_text = ? AND created_at = ?',
       it.raw,

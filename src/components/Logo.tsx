@@ -2,7 +2,7 @@ import Svg, { Defs, Line, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 /**
  * The My Pocket logo: a dark wallet with a cream card sliding out of it, gold chip on the card.
- * Same drawing as the app icon (assets/icon.png), no frame around it.
+ * The wallet logo on its own, no frame. The launcher icon is the same wallet filling its shape.
  */
 export function Logo({ size = 120 }: { size?: number }) {
   return (

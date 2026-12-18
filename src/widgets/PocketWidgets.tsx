@@ -28,14 +28,16 @@ const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="12 14 96 96" widt
 
 type Props = { summary: WidgetSummary | null; width: number };
 
-function Header() {
+function Header({ title }: { title: string }) {
   return (
     <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', flexGap: 8 }}>
-      <SvgWidget svg={LOGO} style={{ width: 20, height: 20 }} />
-      <TextWidget text="Left this month" style={{ fontSize: 13, fontFamily: F.medium, color: C.muted }} />
+      <SvgWidget svg={LOGO} style={{ width: 22, height: 22 }} />
+      <TextWidget text={title} style={{ fontSize: 13, fontFamily: F.medium, color: C.muted }} />
     </FlexWidget>
   );
 }
+
+const SALARY = 'mypocket://income?type=salary';
 
 /** The month's total, a thin bar of how much is left, and this week's spending money. */
 function Month({ summary, width }: { summary: WidgetSummary; width: number }) {
@@ -79,16 +81,45 @@ function Month({ summary, width }: { summary: WidgetSummary; width: number }) {
   );
 }
 
-/** Before the first salary: what to do, and a tap that does it. */
-function Empty() {
+/** Before the first salary: what to do. The whole block opens Income. */
+function Empty({ width }: { width: number }) {
   return (
     <FlexWidget
       clickAction="OPEN_URI"
-      clickActionData={{ uri: 'mypocket://income?type=salary' }}
-      style={{ flexDirection: 'column', flexGap: 6, width: 'match_parent' }}
+      clickActionData={{ uri: SALARY }}
+      style={{ flexDirection: 'column', flexGap: 4, width: 'match_parent' }}
     >
-      <TextWidget text="Your month starts" style={{ fontSize: 17, fontFamily: F.bold, color: C.text }} />
-      <TextWidget text="Tap when your salary lands" style={{ fontSize: 13, fontFamily: F.regular, color: C.muted }} />
+      <TextWidget
+        text="Record your salary"
+        maxLines={2}
+        style={{ fontSize: 18, fontFamily: F.bold, color: C.text, width }}
+      />
+      <TextWidget
+        text="Your month starts when it lands"
+        maxLines={2}
+        style={{ fontSize: 13, fontFamily: F.regular, color: C.muted, width }}
+      />
+    </FlexWidget>
+  );
+}
+
+/** A full-width button inside the widget. */
+function Button({ label, uri }: { label: string; uri: string }) {
+  return (
+    <FlexWidget
+      clickAction="OPEN_URI"
+      clickActionData={{ uri }}
+      style={{
+        width: 'match_parent',
+        height: 38,
+        borderRadius: 12,
+        backgroundColor: C.text,
+        flexDirection: 'row',
+        justifyContent: 'center',
+        alignItems: 'center',
+      }}
+    >
+      <TextWidget text={label} style={{ fontSize: 13, fontFamily: F.bold, color: C.ground }} />
     </FlexWidget>
   );
 }
@@ -109,8 +140,17 @@ export function PocketSmall({ summary, width }: Props) {
         justifyContent: 'space-between',
       }}
     >
-      <Header />
-      {summary && summary.left !== null ? <Month summary={summary} width={inner} /> : <Empty />}
+      {summary && summary.left !== null ? (
+        <>
+          <Header title="Left this month" />
+          <Month summary={summary} width={inner} />
+        </>
+      ) : (
+        <>
+          <Header title="My Pocket" />
+          <Empty width={inner} />
+        </>
+      )}
     </FlexWidget>
   );
 }
@@ -135,54 +175,48 @@ export function PocketWide({ summary, width }: Props) {
       <FlexWidget
         style={{ width: column, height: 'match_parent', flexDirection: 'column', justifyContent: 'space-between' }}
       >
-        <Header />
-        {ready ? <Month summary={summary} width={column} /> : <Empty />}
+        <Header title={ready ? 'Left this month' : 'My Pocket'} />
+        {ready ? <Month summary={summary} width={column} /> : <Empty width={column} />}
       </FlexWidget>
       <FlexWidget
         style={{ width: column, height: 'match_parent', flexDirection: 'column', justifyContent: 'space-between' }}
       >
-        <FlexWidget style={{ flexDirection: 'column', flexGap: 6, width: 'match_parent' }}>
-          {(summary?.accounts ?? []).map((a) => (
-            <FlexWidget
-              key={a.name}
-              style={{ flexDirection: 'row', alignItems: 'center', flexGap: 8, width: 'match_parent' }}
-            >
-              <FlexWidget style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: a.color as `#${string}` }} />
-              <TextWidget
-                text={a.name}
-                maxLines={1}
-                truncate="END"
-                style={{ fontSize: 13, fontFamily: F.medium, color: C.text, width: column - 16 - 76 }}
-              />
-              <TextWidget
-                text={formatEgp(a.left)}
-                maxLines={1}
-                style={{
-                  fontSize: 13,
-                  fontFamily: F.bold,
-                  color: a.left < 0 ? C.danger : C.text,
-                  width: 60,
-                  textAlign: 'right',
-                }}
-              />
-            </FlexWidget>
-          ))}
-        </FlexWidget>
-        <FlexWidget
-          clickAction="OPEN_URI"
-          clickActionData={{ uri: 'mypocket://add' }}
-          style={{
-            width: 'match_parent',
-            height: 36,
-            borderRadius: 12,
-            backgroundColor: C.text,
-            flexDirection: 'row',
-            justifyContent: 'center',
-            alignItems: 'center',
-          }}
-        >
-          <TextWidget text="+  Add spending" style={{ fontSize: 13, fontFamily: F.bold, color: C.ground }} />
-        </FlexWidget>
+        {ready ? (
+          <FlexWidget style={{ flexDirection: 'column', flexGap: 6, width: 'match_parent' }}>
+            {(summary?.accounts ?? []).map((a) => (
+              <FlexWidget
+                key={a.name}
+                style={{ flexDirection: 'row', alignItems: 'center', flexGap: 8, width: 'match_parent' }}
+              >
+                <FlexWidget style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: a.color as `#${string}` }} />
+                <TextWidget
+                  text={a.name}
+                  maxLines={1}
+                  truncate="END"
+                  style={{ fontSize: 13, fontFamily: F.medium, color: C.text, width: column - 16 - 76 }}
+                />
+                <TextWidget
+                  text={formatEgp(a.left)}
+                  maxLines={1}
+                  style={{
+                    fontSize: 13,
+                    fontFamily: F.bold,
+                    color: a.left < 0 ? C.danger : C.text,
+                    width: 60,
+                    textAlign: 'right',
+                  }}
+                />
+              </FlexWidget>
+            ))}
+          </FlexWidget>
+        ) : (
+          <TextWidget
+            text="What's left in each account shows here after your first salary."
+            maxLines={3}
+            style={{ fontSize: 13, fontFamily: F.regular, color: C.muted, width: column }}
+          />
+        )}
+        {ready ? <Button label="+  Add spending" uri="mypocket://add" /> : <Button label="+  Record salary" uri={SALARY} />}
       </FlexWidget>
     </FlexWidget>
   );

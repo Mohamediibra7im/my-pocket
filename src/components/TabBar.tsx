@@ -15,7 +15,7 @@ const tabs: Record<string, { label: string; Icon: LucideIcon }> = {
   index: { label: 'Home', Icon: House },
   activity: { label: 'Activity', Icon: List },
   debts: { label: 'Debts', Icon: Scale },
-  subscriptions: { label: 'Subscriptions', Icon: Repeat },
+  subscriptions: { label: 'Renewals', Icon: Repeat },
 };
 
 const INDICATOR = 28;

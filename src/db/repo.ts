@@ -171,6 +171,16 @@ export async function addSource(db: SQLiteDatabase, source: Omit<Source, 'id'>) 
   );
 }
 
+export async function updateSource(db: SQLiteDatabase, id: number, source: Omit<Source, 'id'>) {
+  await db.runAsync(
+    'UPDATE sources SET name = ?, identifier = ?, kind = ? WHERE id = ?',
+    source.name,
+    source.identifier,
+    source.kind,
+    id,
+  );
+}
+
 /** Past transactions keep their amounts; they just lose the link to the removed source. */
 export async function removeSource(db: SQLiteDatabase, id: number) {
   await db.withTransactionAsync(async () => {

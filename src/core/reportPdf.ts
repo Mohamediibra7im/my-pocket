@@ -13,23 +13,14 @@ const egp = (piasters: number) =>
     maximumFractionDigits: 2,
   });
 
-/** The app logo: a pocket with a ring of account colours (same drawing as in the app). */
-function logo(colors: string[]): string {
-  const shares = [0.46, 0.15, 0.15, 0.15, 0.09];
-  const r = 26;
-  const c = 2 * Math.PI * r;
-  let at = 0;
-  const ring = shares
-    .map((share, i) => {
-      const seg = `<circle cx="60" cy="44" r="${r}" fill="none" stroke="${colors[i % colors.length]}" stroke-width="10"
-        stroke-dasharray="${share * c - 2.5} ${c}" stroke-dashoffset="${-at * c}" transform="rotate(-90 60 44)"/>`;
-      at += share;
-      return seg;
-    })
-    .join('');
-  return `<svg width="44" height="44" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">${ring}
-    <path d="M22 50 H98 V78 C98 98 80 108 60 112 C40 108 22 98 22 78 Z" fill="#2A2420" stroke="#2A2420" stroke-width="3"/>
-    <path d="M30 57 H90 V77 C90 93 76 101 60 104 C44 101 30 93 30 77 Z" fill="none" stroke="#F5EDE1" stroke-opacity="0.55" stroke-width="1.5" stroke-dasharray="4 4"/>
+/** The app logo: a dark wallet with a cream card sliding out (same drawing as the app icon). */
+function logo(): string {
+  return `<svg width="44" height="44" viewBox="12 14 96 96" xmlns="http://www.w3.org/2000/svg">
+    <defs><linearGradient id="l" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3A352F"/><stop offset="1" stop-color="#221F1C"/></linearGradient></defs>
+    <rect x="30" y="22" width="58" height="38" rx="6" fill="#FBF6EE" stroke="#E2D6C4"/>
+    <rect x="38" y="30" width="12" height="9" rx="2" fill="#E7B855"/>
+    <rect x="18" y="44" width="84" height="56" rx="14" fill="url(#l)"/>
+    <line x1="26" y1="56" x2="94" y2="56" stroke="#4A443C" stroke-width="1.6"/>
   </svg>`;
 }
 
@@ -121,7 +112,7 @@ export function reportHtml({ period, generatedOn, report, changePercent, names, 
 </style></head>
 <body><div class="page">
   <header>
-    <div class="brand">${logo(Object.values(colors))}<div><h1>My Pocket</h1><p>Monthly report</p></div></div>
+    <div class="brand">${logo()}<div><h1>My Pocket</h1><p>Monthly report</p></div></div>
     <div class="period"><div class="label">Period</div><div class="value">${escapeHtml(period)}</div></div>
   </header>
 

@@ -22,6 +22,7 @@ import { checkAmount, checkIdentifier, checkName, checkPercents } from '../core/
 import { FieldError } from './FieldError';
 import {
   addSource,
+  updateSource,
   getPlan,
   getSchedules,
   getSources,
@@ -38,6 +39,7 @@ import { Appear, exit, reflow } from './motion';
 import { useKeyboardScroll } from './useKeyboardScroll';
 import { KeyboardSpacer } from './KeyboardSpacer';
 import { EmptyState } from './EmptyState';
+import { ConfirmDialog } from './ConfirmDialog';
 import { NotificationsCard } from './NotificationsCard';
 import { rescheduleNotifications } from '../db/notifications';
 
@@ -88,6 +90,9 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
   const [newKind, setNewKind] = useState<Source['kind']>('main');
   // Errors for empty fields show only after a first try at adding.
   const [triedSource, setTriedSource] = useState(false);
+  // The card or wallet being edited (null: adding a new one), and the one waiting to be deleted.
+  const [editingSource, setEditingSource] = useState<Source | null>(null);
+  const [deletingSource, setDeletingSource] = useState<Source | null>(null);
 
   const load = useCallback(async () => {
     const [s, plan, sched] = await Promise.all([getSources(db), getPlan(db), getSchedules(db)]);
@@ -156,7 +161,12 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
 
   const nameCheck = checkName(newName, 'Name', { max: 30 });
   const idCheck = checkIdentifier(newIdentifier);
-  const duplicate = idCheck.ok && sources.some((s) => s.identifier === idCheck.value);
+  const duplicate = idCheck.ok && sources.some((s) => s.identifier === idCheck.value && s.id !== editingSource?.id);
+  const sourceChanged =
+    !editingSource ||
+    newName.trim() !== editingSource.name ||
+    newIdentifier !== editingSource.identifier ||
+    newKind !== editingSource.kind;
   const sourceErrors = {
     name: !nameCheck.ok && (triedSource || newName !== '') ? nameCheck.error : null,
     identifier: duplicate
@@ -178,16 +188,34 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
   async function add() {
     setTriedSource(true);
     if (!nameCheck.ok || !nameCheck.value || !idCheck.ok || duplicate) return;
-    await addSource(db, { name: nameCheck.value, identifier: idCheck.value, kind: newKind });
+    const values = { name: nameCheck.value, identifier: idCheck.value, kind: newKind };
+    if (editingSource) await updateSource(db, editingSource.id, values);
+    else await addSource(db, values);
+    closeSourceForm();
+    setSources(await getSources(db));
+  }
+
+  function closeSourceForm() {
     setNewName('');
     setNewIdentifier('');
+    setNewKind('main');
     setTriedSource(false);
     setAdding(false);
-    setSources(await getSources(db));
+    setEditingSource(null);
+  }
+
+  function editSource(source: Source) {
+    setEditingSource(source);
+    setNewName(source.name);
+    setNewIdentifier(source.identifier);
+    setNewKind(source.kind);
+    setTriedSource(false);
+    setAdding(true);
   }
 
   async function remove(id: number) {
     await removeSource(db, id);
+    if (editingSource?.id === id) closeSourceForm();
     setSources(await getSources(db));
   }
 
@@ -225,46 +253,54 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
         {section === 'sources' && (sources.length > 0 || adding) && (
           <Section title="Your cards and wallets" hint="Add each card by its last 4 digits, or a wallet by its number.">
             <Card>
-              {sources.map((s) => (
-                <Appear index={0} key={s.id} exiting={exit} layout={reflow} style={styles.sourceRow}>
-                  <View style={[styles.sourceIcon, { backgroundColor: theme.raised }]}>
-                    {s.identifier.length === 4 ? (
-                      <CreditCard color={theme.muted} size={18} />
-                    ) : (
-                      <Smartphone color={theme.muted} size={18} />
-                    )}
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.rowTitle, { color: theme.text }]}>{s.name}</Text>
-                    <Text style={[styles.hint, { color: theme.muted }]}>
-                      {s.identifier.length === 4 ? `•••• ${s.identifier}` : s.identifier} · {s.kind}
-                    </Text>
-                  </View>
-                  <Pressable
-                    onPress={() => remove(s.id)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Remove ${s.name}`}
-                    hitSlop={10}
-                    style={({ pressed }) => [
-                      styles.iconButton,
-                      { backgroundColor: theme.raised, opacity: pressed ? 0.6 : 1 },
-                    ]}
-                  >
-                    <Trash2 color={theme.muted} size={16} />
-                  </Pressable>
-                </Appear>
-              ))}
+              {sources
+                .filter((s) => s.id !== editingSource?.id)
+                .map((s) => (
+                  <Appear index={0} key={s.id} exiting={exit} layout={reflow}>
+                    <Pressable
+                      onPress={() => editSource(s)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Edit ${s.name}`}
+                      style={({ pressed }) => [styles.sourceRow, { opacity: pressed ? 0.7 : 1 }]}
+                    >
+                      <View style={[styles.sourceIcon, { backgroundColor: theme.raised }]}>
+                        {s.identifier.length === 4 ? (
+                          <CreditCard color={theme.muted} size={18} />
+                        ) : (
+                          <Smartphone color={theme.muted} size={18} />
+                        )}
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.rowTitle, { color: theme.text }]}>{s.name}</Text>
+                        <Text style={[styles.hint, { color: theme.muted }]}>
+                          {s.identifier.length === 4 ? `•••• ${s.identifier}` : s.identifier} · {s.kind}
+                        </Text>
+                      </View>
+                      <Pressable
+                        onPress={() => setDeletingSource(s)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Remove ${s.name}`}
+                        hitSlop={10}
+                        style={({ pressed }) => [
+                          styles.iconButton,
+                          { backgroundColor: `${theme.danger}1F`, opacity: pressed ? 0.6 : 1 },
+                        ]}
+                      >
+                        <Trash2 color={theme.danger} size={16} />
+                      </Pressable>
+                    </Pressable>
+                  </Appear>
+                ))}
               {adding ? (
                 <View style={styles.form}>
                   <View style={styles.formHead}>
-                    <Text style={[styles.formTitle, { color: theme.text }]}>New card or wallet</Text>
+                    <Text style={[styles.formTitle, { color: theme.text }]}>
+                      {editingSource ? 'Edit card or wallet' : 'New card or wallet'}
+                    </Text>
                     <Pressable
-                      onPress={() => {
-                        setAdding(false);
-                        setTriedSource(false);
-                      }}
+                      onPress={closeSourceForm}
                       accessibilityRole="button"
-                      accessibilityLabel="Cancel adding"
+                      accessibilityLabel="Cancel"
                       hitSlop={10}
                     >
                       <X color={theme.muted} size={18} />
@@ -317,14 +353,19 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
                   </View>
                   <Pressable
                     onPress={add}
+                    disabled={!sourceChanged}
                     accessibilityRole="button"
                     style={({ pressed }) => [
                       styles.secondaryButton,
-                      { borderColor: theme.text, backgroundColor: theme.text, opacity: pressed ? 0.85 : 1 },
+                      sourceChanged
+                        ? { borderColor: theme.text, backgroundColor: theme.text, opacity: pressed ? 0.85 : 1 }
+                        : { borderColor: theme.line },
                     ]}
                   >
-                    <Plus color={theme.background} size={16} strokeWidth={2.4} />
-                    <Text style={[styles.secondaryText, { color: theme.background }]}>Add card or wallet</Text>
+                    {!editingSource && <Plus color={theme.background} size={16} strokeWidth={2.4} />}
+                    <Text style={[styles.secondaryText, { color: sourceChanged ? theme.background : theme.muted }]}>
+                      {!editingSource ? 'Add card or wallet' : sourceChanged ? 'Save changes' : 'No changes'}
+                    </Text>
                   </Pressable>
                 </View>
               ) : (
@@ -622,6 +663,19 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
         )}
       </View>
       <KeyboardSpacer />
+      <ConfirmDialog
+        visible={deletingSource !== null}
+        Icon={Trash2}
+        title={`Remove ${deletingSource?.name ?? 'this card'}?`}
+        body="Its messages won't be read anymore. Movements you already have stay, with their amounts."
+        confirmLabel="Remove"
+        onCancel={() => setDeletingSource(null)}
+        onConfirm={async () => {
+          const id = deletingSource?.id;
+          setDeletingSource(null);
+          if (id !== undefined) await remove(id);
+        }}
+      />
     </ScrollView>
   );
 }

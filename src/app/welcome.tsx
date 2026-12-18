@@ -41,7 +41,7 @@ export default function Welcome() {
     <View style={[styles.page, { paddingTop: insets.top + 48, paddingBottom: insets.bottom + 24 }]}>
       <View style={styles.hero}>
         <Appear>
-          <Logo size={132} ink={theme.text} fill={theme.raised} />
+          <Logo size={132} />
         </Appear>
         <Appear index={2}>
           <Text style={[styles.name, { color: theme.text }]}>My Pocket</Text>

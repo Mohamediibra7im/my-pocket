@@ -1,61 +1,24 @@
-import Svg, { Circle, G, Path } from 'react-native-svg';
-import { accountColors } from '../theme';
+import Svg, { Defs, Line, LinearGradient, Rect, Stop } from 'react-native-svg';
 
-// A pocket with a ring of the account colours peeking out: money, already split.
-const ring = [
-  { color: accountColors.family, share: 0.46 },
-  { color: accountColors.daily, share: 0.15 },
-  { color: accountColors.personal, share: 0.15 },
-  { color: accountColors.savings, share: 0.15 },
-  { color: accountColors.buffer, share: 0.09 },
-];
-
-export function Logo({
-  size = 120,
-  ink = '#F3ECE2',
-  fill = '#2A2622',
-}: {
-  size?: number;
-  ink?: string;
-  fill?: string;
-}) {
-  const r = 26;
-  const c = 2 * Math.PI * r;
-  // Where each segment starts along the ring.
-  const starts = ring.map((_, i) => ring.slice(0, i).reduce((sum, s) => sum + s.share, 0));
+/**
+ * The My Pocket logo: a dark wallet with a cream card sliding out of it, gold chip on the card.
+ * Same drawing as the app icon (assets/icon.png), no frame around it.
+ */
+export function Logo({ size = 120 }: { size?: number }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 120 120">
-      {/* Ring, behind the pocket */}
-      <G transform="rotate(-90 60 44)">
-        {ring.map((seg, i) => {
-          const length = seg.share * c - 2.5;
-          const offset = -starts[i] * c;
-          return (
-            <Circle
-              key={seg.color}
-              cx={60}
-              cy={44}
-              r={r}
-              fill="none"
-              stroke={seg.color}
-              strokeWidth={10}
-              strokeDasharray={`${length} ${c}`}
-              strokeDashoffset={offset}
-            />
-          );
-        })}
-      </G>
-      {/* Pocket */}
-      <Path d="M22 50 H98 V78 C98 98 80 108 60 112 C40 108 22 98 22 78 Z" fill={fill} stroke={ink} strokeWidth={3} />
-      {/* Stitching */}
-      <Path
-        d="M30 57 H90 V77 C90 93 76 101 60 104 C44 101 30 93 30 77 Z"
-        fill="none"
-        stroke={ink}
-        strokeOpacity={0.45}
-        strokeWidth={1.5}
-        strokeDasharray="4 4"
-      />
+    <Svg width={size} height={size} viewBox="12 14 96 96">
+      <Defs>
+        <LinearGradient id="leather" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor="#3A352F" />
+          <Stop offset="1" stopColor="#221F1C" />
+        </LinearGradient>
+      </Defs>
+      {/* The card, half out */}
+      <Rect x={30} y={22} width={58} height={38} rx={6} fill="#F3ECE2" />
+      <Rect x={38} y={30} width={12} height={9} rx={2} fill="#E7B855" />
+      {/* The wallet */}
+      <Rect x={18} y={44} width={84} height={56} rx={14} fill="url(#leather)" />
+      <Line x1={26} y1={56} x2={94} y2={56} stroke="#4A443C" strokeWidth={1.6} />
     </Svg>
   );
 }

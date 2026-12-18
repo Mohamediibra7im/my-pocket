@@ -25,6 +25,8 @@ export type NotifyInput = {
   names: Record<AccountKey, string>;
   subscriptions: { id: number; name: string; price: number; renewsOn: string; trial: boolean }[];
   expected: { id: number; name: string; amount: number; dueOn: string }[];
+  /** Open debts with a date: what's left to pay (or to get back) on that day. */
+  debts?: { id: number; name: string; direction: 'owe' | 'owed'; left: number; dueOn: string }[];
 };
 
 // Android repeats a monthly reminder on the same day number; the 29th–31st would skip short months.
@@ -46,6 +48,7 @@ export function planNotifications({
   names,
   subscriptions,
   expected,
+  debts = [],
 }: NotifyInput): PlannedNotification[] {
   const monthly = (s: Schedule) => ({ kind: 'monthly' as const, day: monthDay(s.day), ...at(s) });
   const plan: PlannedNotification[] = [
@@ -122,6 +125,20 @@ export function planNotifications({
       body: 'Got it? Tap to record it and split it.',
       subtitle: 'Money coming in',
       url: '/expected',
+      trigger: { kind: 'date', date },
+    });
+  }
+
+  for (const d of debts) {
+    const date = onDay(d.dueOn, 10, 0);
+    if (date <= now) continue;
+    plan.push({
+      id: `debt-${d.id}`,
+      channel: d.direction === 'owe' ? 'reminders' : 'money-in',
+      title: d.direction === 'owe' ? `Pay ${d.name} ${egp(d.left)} today` : `${d.name} should pay you ${egp(d.left)} today`,
+      body: d.direction === 'owe' ? 'Record it in Debts when it is paid.' : 'Got it? Record it in Debts.',
+      subtitle: 'Debt',
+      url: '/debts',
       trigger: { kind: 'date', date },
     });
   }

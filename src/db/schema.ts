@@ -50,6 +50,23 @@ export async function ensureColumns(db: SQLiteDatabase) {
   if (!potColumns.includes('prev_renews_on')) {
     await db.execAsync('ALTER TABLE pot_moves ADD COLUMN prev_renews_on TEXT; ALTER TABLE pot_moves ADD COLUMN prev_trial INTEGER;');
   }
+  // Debts, and the movements that pay them (null: not a debt payment).
+  await db.execAsync(`
+    CREATE TABLE IF NOT EXISTS debts (
+      id INTEGER PRIMARY KEY NOT NULL,
+      name TEXT NOT NULL,
+      direction TEXT NOT NULL CHECK (direction IN ('owe', 'owed')),
+      total INTEGER NOT NULL CHECK (total > 0),     -- piasters
+      due_on TEXT,                                   -- "2027-01-05", optional
+      note TEXT,
+      created_at INTEGER NOT NULL
+    );
+  `);
+  const debtColumns = (await db.getAllAsync<{ name: string }>('PRAGMA table_info(debts)')).map((c) => c.name);
+  if (!debtColumns.includes('due_on')) await db.execAsync('ALTER TABLE debts ADD COLUMN due_on TEXT');
+  if (!debtColumns.includes('note')) await db.execAsync('ALTER TABLE debts ADD COLUMN note TEXT');
+  const txColumns = (await db.getAllAsync<{ name: string }>('PRAGMA table_info(transactions)')).map((c) => c.name);
+  if (!txColumns.includes('debt_id')) await db.execAsync('ALTER TABLE transactions ADD COLUMN debt_id INTEGER');
   const columns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(accounts)');
   if (columns.some((c) => c.name === 'share')) return;
   await db.execAsync('ALTER TABLE accounts ADD COLUMN share INTEGER');

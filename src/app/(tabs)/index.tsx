@@ -3,7 +3,8 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
 import { dueLabel } from '../../core/expected';
 import { todayIso } from '../../core/subscriptions';
-import { countReviewItems, getExpected, sweepToSavings, type Expected } from '../../db/repo';
+import { countReviewItems, getDebts, getExpected, sweepToSavings, type Expected } from '../../db/repo';
+import { debtTotals } from '../../core/debts';
 import type { SweepKey } from '../../core/sweep';
 import {
   ArrowDownLeft,
@@ -11,6 +12,7 @@ import {
   ChevronRight,
   MessageSquareText,
   PiggyBank,
+  Scale,
   TriangleAlert,
 } from 'lucide-react-native';
 import { lowAccounts } from '../../core/alerts';
@@ -33,10 +35,12 @@ export default function Home() {
   const db = useSQLiteContext();
   const [expected, setExpected] = useState<Expected[]>([]);
   const [toReview, setToReview] = useState(0);
+  const [debts, setDebts] = useState({ owe: 0, owed: 0 });
   useFocusEffect(
     useCallback(() => {
       getExpected(db).then(setExpected);
       countReviewItems(db).then(setToReview);
+      getDebts(db).then((d) => setDebts(debtTotals(d)));
     }, [db]),
   );
   const next = expected[0];
@@ -188,6 +192,30 @@ export default function Home() {
                 {toReview} {toReview === 1 ? 'bank message' : 'bank messages'} to review
               </Text>
               <Text style={[styles.small, { color: theme.muted }]}>Nothing counts until you add it</Text>
+            </View>
+            <ChevronRight color={theme.muted} size={18} />
+          </Pressable>
+        )}
+
+        {(debts.owe > 0 || debts.owed > 0) && (
+          <Pressable
+            onPress={() => router.push('/debts')}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.comingCard,
+              { borderColor: theme.line, backgroundColor: theme.card, opacity: pressed ? 0.7 : 1, marginTop: 0 },
+            ]}
+          >
+            <View style={[styles.comingIcon, { backgroundColor: theme.raised }]}>
+              <Scale color={debts.owe > 0 ? theme.warning : theme.success} size={18} />
+            </View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={[styles.alertTitle, { color: theme.text }]}>
+                {debts.owe > 0 ? `You owe ${formatEgp(debts.owe)} EGP` : `Owed to you ${formatEgp(debts.owed)} EGP`}
+              </Text>
+              <Text style={[styles.small, { color: theme.muted }]}>
+                {debts.owe > 0 && debts.owed > 0 ? `Owed to you ${formatEgp(debts.owed)} EGP` : 'Debts'}
+              </Text>
             </View>
             <ChevronRight color={theme.muted} size={18} />
           </Pressable>

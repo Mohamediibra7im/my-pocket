@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import Storage from 'expo-sqlite/kv-store';
 import { splitExtra, splitSalary, type AccountKey, type ExtraKey, type Plan } from '../core/budget';
+import type { Debt, DebtDirection } from '../core/debts';
 import { nextRenewal, type Cycle, type Subscription } from '../core/subscriptions';
 import type { ScheduleKey } from './schema';
 
@@ -356,13 +357,15 @@ export async function getPersonalSpent(db: SQLiteDatabase): Promise<number> {
 }
 
 export type TransactionDetail = RecentTransaction & {
+  /** The debt this movement pays, if any. */
+  debt_id: number | null;
   /** For a salary or extra money: how it was split. For a transfer: the receiving account. */
   children: { account_key: AccountKey; amount: number }[];
 };
 
 export async function getTransaction(db: SQLiteDatabase, id: number): Promise<TransactionDetail | null> {
-  const row = await db.getFirstAsync<RecentTransaction>(
-    'SELECT id, created_at, kind, direction, amount, account_key, merchant, status FROM transactions WHERE id = ?',
+  const row = await db.getFirstAsync<RecentTransaction & { debt_id: number | null }>(
+    'SELECT id, created_at, kind, direction, amount, account_key, merchant, status, debt_id FROM transactions WHERE id = ?',
     id,
   );
   if (!row) return null;
@@ -378,14 +381,25 @@ export async function getTransaction(db: SQLiteDatabase, id: number): Promise<Tr
  * Its date and note stay; spending already recorded is untouched.
  */
 export async function updateIncome(db: SQLiteDatabase, id: number, amount: number) {
-  const row = await db.getFirstAsync<{ kind: string; created_at: number }>(
-    "SELECT kind, created_at FROM transactions WHERE id = ? AND kind IN ('salary', 'extra')",
+  const row = await db.getFirstAsync<{ kind: string; created_at: number; debt_id: number | null }>(
+    "SELECT kind, created_at, debt_id FROM transactions WHERE id = ? AND kind IN ('salary', 'extra')",
     id,
   );
   if (!row) return;
   const plan = await getPlan(db);
-  const parts =
-    row.kind === 'salary' ? splitSalary(amount, plan) : splitExtra(amount, plan.extraPercents as Record<ExtraKey, number>);
+  // Money paid back to you went into one account: it stays there.
+  const debtAccount =
+    row.debt_id === null
+      ? null
+      : await db.getFirstAsync<{ account_key: AccountKey }>(
+          'SELECT account_key FROM transactions WHERE parent_id = ? LIMIT 1',
+          id,
+        );
+  const parts = debtAccount
+    ? { [debtAccount.account_key]: amount }
+    : row.kind === 'salary'
+      ? splitSalary(amount, plan)
+      : splitExtra(amount, plan.extraPercents as Record<ExtraKey, number>);
   await db.withTransactionAsync(async () => {
     await db.runAsync('UPDATE transactions SET amount = ? WHERE id = ?', amount, id);
     await db.runAsync('DELETE FROM transactions WHERE parent_id = ?', id);
@@ -698,3 +712,105 @@ export async function addReviewItems(
   }
   return added;
 }
+
+// Debts
+
+type DebtRow = {
+  id: number;
+  name: string;
+  direction: DebtDirection;
+  total: number;
+  due_on: string | null;
+  note: string | null;
+  paid: number;
+};
+
+/** Every debt with what's been paid so far (summed from its movements), open ones first. */
+export async function getDebts(db: SQLiteDatabase): Promise<Debt[]> {
+  const rows = await db.getAllAsync<DebtRow>(
+    `SELECT d.id, d.name, d.direction, d.total, d.due_on, d.note,
+            COALESCE((SELECT SUM(t.amount) FROM transactions t
+                       WHERE t.debt_id = d.id AND t.parent_id IS NULL AND t.status = 'confirmed'), 0) AS paid
+       FROM debts d ORDER BY d.created_at, d.id`,
+  );
+  const debts = rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    direction: r.direction,
+    total: r.total,
+    dueOn: r.due_on,
+    note: r.note,
+    paid: r.paid,
+  }));
+  return [...debts.filter((d) => d.paid < d.total), ...debts.filter((d) => d.paid >= d.total)];
+}
+
+export type DebtInput = Pick<Debt, 'name' | 'direction' | 'total' | 'dueOn' | 'note'>;
+
+/** Adding a debt moves no money: only paying it does. */
+export async function addDebt(db: SQLiteDatabase, d: DebtInput, at = Date.now()) {
+  await db.runAsync(
+    'INSERT INTO debts (name, direction, total, due_on, note, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    d.name,
+    d.direction,
+    d.total,
+    d.dueOn,
+    d.note,
+    at,
+  );
+}
+
+export async function updateDebt(db: SQLiteDatabase, id: number, d: DebtInput) {
+  await db.runAsync(
+    'UPDATE debts SET name = ?, direction = ?, total = ?, due_on = ?, note = ? WHERE id = ?',
+    d.name,
+    d.direction,
+    d.total,
+    d.dueOn,
+    d.note,
+    id,
+  );
+}
+
+/** Removes a debt. Its payments moved real money, so they stay in Activity, no longer linked. */
+export async function deleteDebt(db: SQLiteDatabase, id: number) {
+  await db.withTransactionAsync(async () => {
+    await db.runAsync('UPDATE transactions SET debt_id = NULL WHERE debt_id = ?', id);
+    await db.runAsync('DELETE FROM debts WHERE id = ?', id);
+  });
+}
+
+/**
+ * Records a payment on a debt. You paying: spending from the account you pick.
+ * Paid back to you: money in, all of it into the account you pick.
+ */
+export async function payDebt(
+  db: SQLiteDatabase,
+  debt: Pick<Debt, 'id' | 'name' | 'direction'>,
+  amount: number,
+  accountKey: AccountKey,
+  at = Date.now(),
+) {
+  await db.withTransactionAsync(async () => {
+    if (debt.direction === 'owe') {
+      await db.runAsync(
+        "INSERT INTO transactions (created_at, kind, direction, amount, account_key, merchant, debt_id) VALUES (?, 'spend', 'out', ?, ?, ?, ?)",
+        at,
+        amount,
+        accountKey,
+        `Paid back ${debt.name}`,
+        debt.id,
+      );
+    } else {
+      const { lastInsertRowId } = await db.runAsync(
+        "INSERT INTO transactions (created_at, kind, direction, amount, merchant, debt_id) VALUES (?, 'extra', 'in', ?, ?, ?)",
+        at,
+        amount,
+        `${debt.name} paid you back`,
+        debt.id,
+      );
+      await allocate(db, lastInsertRowId, { [accountKey]: amount }, at);
+    }
+  });
+}
+

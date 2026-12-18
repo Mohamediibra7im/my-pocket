@@ -10,6 +10,7 @@ export const BACKUP_TABLES = [
   'place_rules',
   'expected',
   'goals',
+  'debts',
 ] as const;
 export type BackupTable = (typeof BACKUP_TABLES)[number];
 
@@ -36,6 +37,7 @@ export function checkBackup(
   // Backups made before expected money existed simply have none.
   b.tables.expected ??= [];
   b.tables.goals ??= [];
+  b.tables.debts ??= [];
   for (const t of BACKUP_TABLES) {
     if (!Array.isArray(b.tables[t])) return { ok: false, error: `The backup is missing its ${t.replace('_', ' ')}` };
   }

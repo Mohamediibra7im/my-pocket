@@ -754,7 +754,7 @@ const styles = StyleSheet.create({
   invalid: { borderColor: statusColors.danger },
   dot: { width: 10, height: 10, borderRadius: 5 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 },
+  chip: { borderWidth: 1.5, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 7 },
   chipText: { fontFamily: fonts.medium, fontSize: 13 },
   secondaryButton: {
     flexDirection: 'row',

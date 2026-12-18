@@ -38,6 +38,23 @@ test('before a salary, a share account has no amount yet, so the reminder leaves
   expect(plan.find((n) => n.id === 'family')!.title).toBe('Send 6,000 EGP to Family');
 });
 
+test('a debt with a date gets one reminder that day at 10:00; past dates are skipped', () => {
+  const plan = planNotifications(
+    input({
+      debts: [
+        { id: 3, name: 'Ahmed', direction: 'owe', left: 100000, dueOn: '2027-01-05' },
+        { id: 4, name: 'Sara', direction: 'owed', left: 50000, dueOn: '2027-01-06' },
+        { id: 5, name: 'Old', direction: 'owe', left: 100, dueOn: '2026-12-01' },
+      ],
+    }),
+  );
+  const owe = plan.find((n) => n.id === 'debt-3')!;
+  expect(owe.title).toBe('Pay Ahmed 1,000 EGP today');
+  expect(owe.trigger).toEqual({ kind: 'date', date: new Date(2027, 0, 5, 10, 0) });
+  expect(plan.find((n) => n.id === 'debt-4')!.title).toBe('Sara should pay you 500 EGP today');
+  expect(plan.find((n) => n.id === 'debt-5')).toBeUndefined();
+});
+
 test('a reminder on the 29th–31st moves to the 28th so short months still get it', () => {
   expect(planNotifications(input()).find((n) => n.id === 'sweep')!.trigger).toEqual({
     kind: 'monthly',

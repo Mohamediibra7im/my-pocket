@@ -14,6 +14,7 @@ export async function exportBackup(db: SQLiteDatabase): Promise<Backup> {
 // Children are deleted before their parents and inserted after them.
 const deleteOrder: BackupTable[] = [
   'goals',
+  'debts',
   'expected',
   'pot_moves',
   'place_rules',
@@ -25,6 +26,7 @@ const deleteOrder: BackupTable[] = [
 ];
 const insertOrder: BackupTable[] = [
   'accounts',
+  'debts',
   'schedules',
   'sources',
   'subscriptions',

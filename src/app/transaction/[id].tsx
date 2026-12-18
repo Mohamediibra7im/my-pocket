@@ -88,8 +88,13 @@ export default function TransactionScreen() {
   // Where a salary or extra money goes: the stored split until the amount changes, then today's split.
   let split = t.children;
   if (isIncome && changed && amountCheck.ok && plan) {
+    // Money paid back to you stays in the one account it went into.
     const parts =
-      t.kind === 'salary' ? splitSalary(amountCheck.value, plan) : splitExtra(amountCheck.value, plan.extraPercents);
+      t.debt_id !== null && t.children[0]
+        ? { [t.children[0].account_key]: amountCheck.value }
+        : t.kind === 'salary'
+          ? splitSalary(amountCheck.value, plan)
+          : splitExtra(amountCheck.value, plan.extraPercents);
     split = Object.entries(parts).map(([key, amount]) => ({ account_key: key as AccountKey, amount }));
   }
   split = split.filter((c) => c.amount > 0);
@@ -243,7 +248,9 @@ export default function TransactionScreen() {
             )}
 
             <Text style={[styles.note, { color: theme.muted }]}>
-              Changing the amount splits it again with your current split. Spending you already recorded stays.
+              {t.debt_id !== null
+                ? 'This was paid back on a debt: changing it changes what is left on that debt.'
+                : 'Changing the amount splits it again with your current split. Spending you already recorded stays.'}
             </Text>
           </>
         ) : (
@@ -348,7 +355,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     borderWidth: 1,
-    borderRadius: 999,
+    borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 9,
   },
@@ -369,7 +376,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     borderWidth: 1,
-    borderRadius: 999,
+    borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 9,
   },

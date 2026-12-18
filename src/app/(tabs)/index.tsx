@@ -12,8 +12,7 @@ import {
   ChevronRight,
   MessageSquareText,
   PiggyBank,
-  Scale,
-  Settings,
+  HandCoins,
   TriangleAlert,
 } from 'lucide-react-native';
 import { lowAccounts } from '../../core/alerts';
@@ -30,21 +29,6 @@ import { Appear } from '../../components/motion';
 
 export default function Home() {
   const theme = useTheme();
-  // Settings lives here, at the top of Home, so the tab bar can keep the "+" in its middle.
-  const settingsButton = (
-    <Pressable
-      onPress={() => router.push('/settings')}
-      accessibilityRole="button"
-      accessibilityLabel="Settings"
-      hitSlop={8}
-      style={({ pressed }) => [
-        styles.settingsButton,
-        { backgroundColor: theme.card, borderColor: theme.line, opacity: pressed ? 0.7 : 1 },
-      ]}
-    >
-      <Settings color={theme.text} size={18} strokeWidth={2} />
-    </Pressable>
-  );
   const { names: accountNames, colors: accountColors } = useAccounts();
   const insets = useSafeAreaInsets();
   const { balances, cycleStart, weekly, sweep, reload } = useBalances();
@@ -84,7 +68,6 @@ export default function Home() {
   if (cycleStart === null) {
     return (
       <View style={[styles.empty, { paddingTop: insets.top }]}>
-        <View style={[styles.emptyTop, { top: insets.top + 16 }]}>{settingsButton}</View>
         <Text style={[styles.emptyTitle, { color: theme.text }]}>Your month starts with your salary</Text>
         <Text style={[styles.emptyBody, { color: theme.muted }]}>
           When it lands, My Pocket splits it across your accounts.
@@ -105,7 +88,6 @@ export default function Home() {
   return (
     <ScrollView contentContainerStyle={styles.scroll}>
       <ScreenTitle
-        action={settingsButton}
         title="My Pocket"
         subtitle={new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
       />
@@ -215,29 +197,39 @@ export default function Home() {
           </Pressable>
         )}
 
-        {(debts.owe > 0 || debts.owed > 0) && (
-          <Pressable
-            onPress={() => router.push('/debts')}
-            accessibilityRole="button"
-            style={({ pressed }) => [
-              styles.comingCard,
-              { borderColor: theme.line, backgroundColor: theme.card, opacity: pressed ? 0.7 : 1, marginTop: 0 },
-            ]}
-          >
-            <View style={[styles.comingIcon, { backgroundColor: theme.raised }]}>
-              <Scale color={debts.owe > 0 ? theme.warning : theme.success} size={18} />
-            </View>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={[styles.alertTitle, { color: theme.text }]}>
-                {debts.owe > 0 ? `You owe ${formatEgp(debts.owe)} EGP` : `Owed to you ${formatEgp(debts.owed)} EGP`}
-              </Text>
-              <Text style={[styles.small, { color: theme.muted }]}>
-                {debts.owe > 0 && debts.owed > 0 ? `Owed to you ${formatEgp(debts.owed)} EGP` : 'Debts'}
-              </Text>
-            </View>
-            <ChevronRight color={theme.muted} size={18} />
-          </Pressable>
-        )}
+        {/* Debts live here (and in Settings), always one tap away. */}
+        <Pressable
+          onPress={() => router.push('/debts')}
+          accessibilityRole="button"
+          style={({ pressed }) => [
+            styles.comingCard,
+            { borderColor: theme.line, backgroundColor: theme.card, opacity: pressed ? 0.7 : 1, marginTop: 0 },
+          ]}
+        >
+          <View style={[styles.comingIcon, { backgroundColor: theme.raised }]}>
+            <HandCoins
+              color={debts.owe > 0 ? theme.warning : debts.owed > 0 ? theme.success : theme.muted}
+              size={18}
+            />
+          </View>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={[styles.alertTitle, { color: theme.text }]}>
+              {debts.owe > 0
+                ? `You owe ${formatEgp(debts.owe)} EGP`
+                : debts.owed > 0
+                  ? `Owed to you ${formatEgp(debts.owed)} EGP`
+                  : 'Debts'}
+            </Text>
+            <Text style={[styles.small, { color: theme.muted }]}>
+              {debts.owe > 0 && debts.owed > 0
+                ? `Owed to you ${formatEgp(debts.owed)} EGP`
+                : debts.owe > 0 || debts.owed > 0
+                  ? 'Debts'
+                  : 'Nothing owed either way'}
+            </Text>
+          </View>
+          <ChevronRight color={theme.muted} size={18} />
+        </Pressable>
 
         {alerts.length > 0 && (
           <Appear
@@ -391,15 +383,6 @@ const styles = StyleSheet.create({
   name: { flex: 1, fontFamily: fonts.medium, fontSize: 15 },
   amount: { fontFamily: fonts.bold, fontSize: 16 },
   empty: { flex: 1, justifyContent: 'center', paddingHorizontal: 28, gap: 12 },
-  emptyTop: { position: 'absolute', right: PAGE_PADDING },
-  settingsButton: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   emptyTitle: { fontFamily: fonts.bold, fontSize: 30, lineHeight: 38 },
   emptyBody: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 24, marginBottom: 16 },
   button: { borderRadius: 16, paddingVertical: 16, alignItems: 'center' },

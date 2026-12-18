@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/tabs';
-import { House, List, Plus, Repeat, Scale, type LucideIcon } from 'lucide-react-native';
+import { House, List, Plus, Repeat, Settings, type LucideIcon } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -9,13 +9,12 @@ import { useBottomInset } from './useBottomInset';
 import { fonts, useTheme } from '../theme';
 
 // Five equal slots, so the icons are evenly spaced and the "+" sits in the exact middle.
-// Settings opens from the gear at the top of Home.
-const slots = ['index', 'activity', 'add', 'debts', 'subscriptions'] as const;
+const slots = ['index', 'activity', 'add', 'subscriptions', 'settings'] as const;
 const tabs: Record<string, { label: string; Icon: LucideIcon }> = {
   index: { label: 'Home', Icon: House },
   activity: { label: 'Activity', Icon: List },
-  debts: { label: 'Debts', Icon: Scale },
   subscriptions: { label: 'Renewals', Icon: Repeat },
+  settings: { label: 'Settings', Icon: Settings },
 };
 
 const INDICATOR = 28;
@@ -78,12 +77,15 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
               }}
               accessibilityRole="button"
               accessibilityLabel="Add spending or money in"
-              style={({ pressed }) => [styles.slot, { width: slotWidth, transform: [{ scale: pressed ? 0.92 : 1 }] }]}
+              style={({ pressed }) => [
+                styles.slot,
+                styles.addSlot,
+                { width: slotWidth, transform: [{ scale: pressed ? 0.92 : 1 }] },
+              ]}
             >
               <View style={[styles.add, { backgroundColor: theme.text, shadowColor: theme.text }]}>
-                <Plus color={theme.background} size={24} strokeWidth={2.6} />
+                <Plus color={theme.background} size={22} strokeWidth={2.6} />
               </View>
-              <Text style={[styles.label, { color: theme.text, fontFamily: fonts.bold }]}>Add</Text>
             </Pressable>
           );
         }
@@ -129,7 +131,7 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', borderTopWidth: 1, paddingTop: 8, paddingHorizontal: PAD },
+  bar: { flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, paddingTop: 7, paddingHorizontal: PAD },
   indicator: {
     position: 'absolute',
     top: 0,
@@ -139,16 +141,16 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: 2,
     borderBottomRightRadius: 2,
   },
-  // Every slot has the same shape (32px icon box + label), so icons share one line and labels another.
-  slot: { alignItems: 'center', justifyContent: 'flex-start', gap: 4, paddingHorizontal: 2 },
-  icon: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
-  label: { alignSelf: 'stretch', fontSize: 11, lineHeight: 15, textAlign: 'center' },
-  // Raised above the bar; its bottom lines up with the other icons, so every label shares one line.
+  // Every tab has the same shape (26 icon box, 2 gap, 14 label = 42 high), so icons share one line
+  // and labels another; the "+" is exactly that height, so it lines up with both.
+  slot: { alignItems: 'center', justifyContent: 'flex-start', gap: 2, paddingHorizontal: 2 },
+  icon: { width: 26, height: 26, alignItems: 'center', justifyContent: 'center' },
+  label: { alignSelf: 'stretch', fontSize: 11, lineHeight: 14, textAlign: 'center' },
+  addSlot: { justifyContent: 'center' },
   add: {
-    width: 46,
-    height: 46,
-    marginTop: -14,
-    borderRadius: 15,
+    width: 42,
+    height: 42,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 6,

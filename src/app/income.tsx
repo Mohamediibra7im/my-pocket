@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { BriefcaseBusiness, HandCoins, X, type LucideIcon } from 'lucide-react-native';
+import { BriefcaseBusiness, Coins, X, type LucideIcon } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,7 +20,7 @@ import { fonts, useTheme } from '../theme';
 type Kind = 'salary' | 'extra';
 const kinds: { kind: Kind; label: string; hint: string; Icon: LucideIcon }[] = [
   { kind: 'salary', label: 'Salary', hint: 'Starts a new month', Icon: BriefcaseBusiness },
-  { kind: 'extra', label: 'Extra money', hint: 'Freelance, bonus, gift', Icon: HandCoins },
+  { kind: 'extra', label: 'Extra money', hint: 'Freelance, bonus, gift', Icon: Coins },
 ];
 
 /** Record money coming in, with a live preview of where it goes. */

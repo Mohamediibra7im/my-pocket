@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { CalendarDays, ChevronRight, HandCoins, Plus, Trash2, X } from 'lucide-react-native';
+import { BanknoteArrowDown, CalendarDays, ChevronRight, Plus, Trash2, X } from 'lucide-react-native';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { useCallback, useState } from 'react';
@@ -95,7 +95,7 @@ export default function ExpectedScreen() {
         <View style={styles.body}>
           {items.length === 0 && !adding ? (
             <EmptyState
-              Icon={HandCoins}
+              Icon={BanknoteArrowDown}
               color={theme.success}
               title="Nothing on the way"
               body="Add money you know is coming, like a freelance payment, and plan with it before it lands."

@@ -7,6 +7,7 @@ import {
   DatabaseBackup,
   Fingerprint,
   MessageSquareText,
+  BanknoteArrowDown,
   HandCoins,
   Palette,
   PieChart,
@@ -21,7 +22,8 @@ import { fixedTotal, type AccountKey } from '../../core/budget';
 import { formatEgp } from '../../core/money';
 import { formatTime, ordinal } from '../../core/reminders';
 import { useAccounts } from '../../db/accounts';
-import { getExpected, getGoals, getPlan, getSchedules, getSources } from '../../db/repo';
+import { getDebts, getExpected, getGoals, getPlan, getSchedules, getSources } from '../../db/repo';
+import { debtTotals } from '../../core/debts';
 import { isLockOn, lockUnavailable, setLock } from '../../db/lock';
 import { isSmsOn, smsSupported, turnOffSms, turnOnSms } from '../../db/smsSync';
 import { fonts, useTheme } from '../../theme';
@@ -39,13 +41,15 @@ export default function Settings() {
     salary: string;
     expected: number;
     goals: number;
+    debts: { owe: number; owed: number };
   } | null>(null);
 
   useFocusEffect(
     useCallback(() => {
-      Promise.all([getSources(db), getPlan(db), getSchedules(db), getExpected(db), getGoals(db)]).then(
-        ([sources, plan, schedules, expected, goals]) =>
+      Promise.all([getSources(db), getPlan(db), getSchedules(db), getExpected(db), getGoals(db), getDebts(db)]).then(
+        ([sources, plan, schedules, expected, goals, debts]) =>
           setSummary({
+            debts: debtTotals(debts),
             sources: sources.length,
             fixed: fixedTotal(plan),
             expected: expected.length,
@@ -86,8 +90,22 @@ export default function Settings() {
       summary: summary.goals === 0 ? 'No goals yet' : `${summary.goals} ${summary.goals === 1 ? 'goal' : 'goals'}`,
     },
     {
-      href: '/expected',
+      href: '/debts',
       Icon: HandCoins,
+      title: 'Debts',
+      summary:
+        summary.debts.owe === 0 && summary.debts.owed === 0
+          ? 'Nothing owed either way'
+          : [
+              summary.debts.owe > 0 && `You owe ${formatEgp(summary.debts.owe)}`,
+              summary.debts.owed > 0 && `Owed to you ${formatEgp(summary.debts.owed)}`,
+            ]
+              .filter(Boolean)
+              .join(' · '),
+    },
+    {
+      href: '/expected',
+      Icon: BanknoteArrowDown,
       title: 'Expected money',
       summary: summary.expected === 0 ? 'Nothing on the way' : `${summary.expected} on the way`,
     },

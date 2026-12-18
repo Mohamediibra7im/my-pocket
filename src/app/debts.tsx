@@ -5,7 +5,7 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   CalendarDays,
-  Handshake,
+  HandCoins,
   Plus,
   Trash2,
   X,
@@ -13,25 +13,25 @@ import {
 } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { CalendarPicker } from '../../components/CalendarPicker';
-import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { EmptyState } from '../../components/EmptyState';
-import { FieldError } from '../../components/FieldError';
-import { Appear } from '../../components/motion';
-import { ProgressBar } from '../../components/ProgressBar';
-import { Card, PAGE_PADDING, Section, SubHeader } from '../../components/ui';
-import { useKeyboardScroll } from '../../components/useKeyboardScroll';
-import type { AccountKey } from '../../core/budget';
-import { checkDebtPayment, debtLeft, debtTotals, type Debt, type DebtDirection } from '../../core/debts';
-import { dueLabel } from '../../core/expected';
-import { formatEgp, toInputAmount } from '../../core/money';
-import { formatDate } from '../../core/reminders';
-import { todayIso } from '../../core/subscriptions';
-import { checkAmount, checkName } from '../../core/validation';
-import { useAccounts } from '../../db/accounts';
-import { rescheduleNotifications } from '../../db/notifications';
-import { addDebt, deleteDebt, getDebts, payDebt, updateDebt, type DebtInput } from '../../db/repo';
-import { fonts, statusColors, useTheme } from '../../theme';
+import { CalendarPicker } from '../components/CalendarPicker';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { EmptyState } from '../components/EmptyState';
+import { FieldError } from '../components/FieldError';
+import { Appear } from '../components/motion';
+import { ProgressBar } from '../components/ProgressBar';
+import { Card, PAGE_PADDING, Section, SubHeader } from '../components/ui';
+import { useKeyboardScroll } from '../components/useKeyboardScroll';
+import type { AccountKey } from '../core/budget';
+import { checkDebtPayment, debtLeft, debtTotals, type Debt, type DebtDirection } from '../core/debts';
+import { dueLabel } from '../core/expected';
+import { formatEgp, toInputAmount } from '../core/money';
+import { formatDate } from '../core/reminders';
+import { todayIso } from '../core/subscriptions';
+import { checkAmount, checkName } from '../core/validation';
+import { useAccounts } from '../db/accounts';
+import { rescheduleNotifications } from '../db/notifications';
+import { addDebt, deleteDebt, getDebts, payDebt, updateDebt, type DebtInput } from '../db/repo';
+import { fonts, statusColors, useTheme } from '../theme';
 
 const ACCOUNTS: AccountKey[] = ['daily', 'personal', 'growth', 'family', 'buffer', 'savings'];
 const CONTROL = 48; // height of every field and button
@@ -483,7 +483,7 @@ export default function DebtsScreen() {
         <View style={styles.body}>
           {debts.length === 0 && !form ? (
             <EmptyState
-              Icon={Handshake}
+              Icon={HandCoins}
               color={theme.warning}
               title="No debts"
               body="Add money you owe or money someone owes you, then record each payment as it happens."

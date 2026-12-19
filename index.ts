@@ -12,4 +12,11 @@ if (Platform.OS === 'android') {
   } catch {
     // Expo Go has no widget module: the app runs without widgets.
   }
+  try {
+    // Defines the background update check, so Android can run it while the app is closed.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    require('./src/db/appUpdate');
+  } catch {
+    // Expo Go has no background task module.
+  }
 }

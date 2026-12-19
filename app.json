@@ -5,9 +5,12 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "CFBundleAllowMixedLocalizations": true
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -36,7 +39,10 @@
           "fonts": [
             "./assets/fonts/Lexend_400Regular.ttf",
             "./assets/fonts/Lexend_500Medium.ttf",
-            "./assets/fonts/Lexend_700Bold.ttf"
+            "./assets/fonts/Lexend_700Bold.ttf",
+            "./assets/fonts/ReadexPro_400Regular.ttf",
+            "./assets/fonts/ReadexPro_500Medium.ttf",
+            "./assets/fonts/ReadexPro_700Bold.ttf"
           ],
           "widgets": [
             {
@@ -65,7 +71,8 @@
             }
           ]
         }
-      ]
+      ],
+      "expo-background-task"
     ],
     "experiments": {
       "typedRoutes": true
@@ -87,6 +94,9 @@
     },
     "runtimeVersion": {
       "policy": "fingerprint"
+    },
+    "locales": {
+      "ar": "./languages/ar.json"
     }
   }
 }

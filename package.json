@@ -4,8 +4,10 @@
   "main": "index.ts",
   "dependencies": {
     "@expo-google-fonts/lexend": "^0.4.1",
+    "@expo-google-fonts/readex-pro": "^0.4.1",
     "@expo/metro-runtime": "~58.0.19",
     "expo": "~58.1.4",
+    "expo-background-task": "~58.0.15",
     "expo-constants": "~58.0.16",
     "expo-dev-client": "~58.0.23",
     "expo-document-picker": "~58.0.5",
@@ -22,6 +24,7 @@
     "expo-sqlite": "~58.0.19",
     "expo-status-bar": "~58.0.6",
     "expo-system-ui": "~58.0.7",
+    "expo-task-manager": "~58.0.16",
     "expo-updates": "~58.0.24",
     "html2canvas": "^1.4.1",
     "jspdf": "^4.2.1",
@@ -60,6 +63,10 @@
   },
   "private": true,
   "jest": {
-    "preset": "jest-expo"
+    "preset": "jest-expo",
+    "testPathIgnorePatterns": [
+      "/node_modules/",
+      "<rootDir>/website/"
+    ]
   }
 }

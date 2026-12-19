@@ -41,10 +41,26 @@ export function Donut<K extends string>({
     setSelected(selected === key ? null : key);
   }
 
+  // Each part is a whole circle with only its slice drawn, and Android hit-tests the whole circle,
+  // so a tap anywhere picked the last part. Work out the part from where the ring was touched.
+  function onRingPress(x: number, y: number) {
+    const dx = x - SIZE / 2;
+    const dy = y - SIZE / 2;
+    const distance = Math.hypot(dx, dy);
+    if (distance < RADIUS - STROKE || distance > RADIUS + STROKE) return;
+    // Angle from 12 o'clock, clockwise, as a share of the circle (the ring starts at the top).
+    let angle = Math.atan2(dy, dx) + Math.PI / 2;
+    if (angle < 0) angle += 2 * Math.PI;
+    const at = angle / (2 * Math.PI);
+    const hit = segments.find((s) => at >= s.start && at < s.end);
+    if (hit) toggle(hit.key);
+  }
+
   return (
     <View style={styles.wrap}>
       <Appear>
-        <Svg width={SIZE} height={SIZE}>
+        <Pressable onPress={(e) => onRingPress(e.nativeEvent.locationX, e.nativeEvent.locationY)}>
+        <Svg width={SIZE} height={SIZE} pointerEvents="none">
           <Circle cx={SIZE / 2} cy={SIZE / 2} r={RADIUS} stroke={theme.line} strokeWidth={STROKE} fill="none" />
           <G transform={`rotate(-90 ${SIZE / 2} ${SIZE / 2})`}>
             {segments.map((s) => {
@@ -63,16 +79,13 @@ export function Donut<K extends string>({
                   strokeOpacity={dimmed ? 0.3 : 1}
                   strokeDasharray={`${length} ${CIRCUMFERENCE}`}
                   strokeDashoffset={-s.start * CIRCUMFERENCE}
-                  // react-native-svg leaks touch-responder props into the DOM on web; a plain click is enough there.
-                  {...(Platform.OS === 'web'
-                    ? ({ onClick: () => toggle(s.key) } as object)
-                    : { onPress: () => toggle(s.key) })}
                   accessibilityLabel={`${part.label}: ${s.percent} percent`}
                 />
               );
             })}
           </G>
         </Svg>
+        </Pressable>
       </Appear>
 
       <Pressable

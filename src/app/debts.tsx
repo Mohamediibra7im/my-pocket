@@ -512,7 +512,11 @@ export default function DebtsScreen() {
                 const list = debts.filter((d) => d.direction === direction);
                 if (list.length === 0) return null;
                 return (
-                  <Section key={direction} title={title}>
+                  <Section
+                    key={direction}
+                    title={title}
+                    hint={list.length === 1 ? "Tap it to edit." : "Tap one to edit it."}
+                  >
                     <Card>{list.map(renderDebt)}</Card>
                   </Section>
                 );

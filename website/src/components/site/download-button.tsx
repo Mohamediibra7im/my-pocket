@@ -3,16 +3,22 @@
 import { Download } from "lucide-react";
 import { motion } from "motion/react";
 import { useTranslations } from "next-intl";
+import { useState } from "react";
+import { InstallGuide } from "@/components/site/install-guide";
 import { APK_URL } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
-/** The APK link. A plain <a download>: it's a file, not a page. */
+/** The APK link: a plain <a download> (it's a file, not a page) that also opens the install steps. */
 export function DownloadButton({ size = "lg", className, label }: { size?: "sm" | "lg"; className?: string; label?: string }) {
   const t = useTranslations("download");
+  const [guide, setGuide] = useState(false);
   return (
+    <>
     <motion.a
       href={APK_URL}
       download
+      // The download goes ahead as usual; the guide opens beside it.
+      onClick={() => setGuide(true)}
       type="application/vnd.android.package-archive"
       whileHover={{ y: -2 }}
       whileTap={{ scale: 0.97 }}
@@ -31,5 +37,7 @@ export function DownloadButton({ size = "lg", className, label }: { size?: "sm" 
       <Download className={cn("transition-transform group-hover:translate-y-0.5", size === "lg" ? "size-5" : "size-4")} />
       {label ?? t("cta")}
     </motion.a>
+    <InstallGuide open={guide} onOpenChange={setGuide} />
+    </>
   );
 }

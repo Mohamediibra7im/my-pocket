@@ -6,6 +6,9 @@ export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://my-pocket-
 /** The APK is dropped into public/ at release time; this link never changes. */
 export const APK_URL = "/my-pocket.apk";
 
+/** The public source code, linked where people decide whether to trust the APK. */
+export const REPO_URL = "https://github.com/Mohamediibra7im/my-pocket";
+
 export const ogLocale = (locale: Locale) => (locale === "ar" ? "ar_AR" : "en_US");
 
 /** "/ar/privacy" or "/privacy" (English has no prefix). `path` is "" for the home page or "/privacy". */

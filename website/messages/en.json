@@ -41,7 +41,7 @@
   "download": {
     "cta": "Download for Android",
     "meta": "Free APK. No account needed.",
-    "steps": "Open the file on your phone, allow installs from your browser when Android asks, then tap Install."
+    "steps": "Turn off Play Protect scanning for a minute, open the file, tap Install, then turn scanning back on. The download shows each step."
   },
   "accounts": {
     "family": "Family",
@@ -274,7 +274,7 @@
     "items": [
       {
         "q": "How do I install an APK?",
-        "a": "Tap Download on your Android phone. When the file finishes, open it. Android will ask you to allow installs from your browser (Chrome, for example): allow it, go back, and tap Install. You can turn that permission off again afterwards."
+        "a": "Tap Download on your Android phone. Chrome warns about every app file from outside Google Play: tap Download anyway. Because My Pocket reads bank SMS, Play Protect blocks it with no option to continue, so first open the Play Store, tap your profile picture → Play Protect → ⚙, and turn off Scan apps with Play Protect. Then open the file, allow installs from your browser if asked, tap Install, and turn Play Protect scanning back on."
       },
       {
         "q": "Why isn't it on Google Play?",
@@ -380,5 +380,55 @@
     "title": "This page has no place here.",
     "body": "The link may be old or mistyped.",
     "home": "Go to the home page"
+  },
+  "install": {
+    "title": "Installing My Pocket",
+    "lead": "Your download has started. Because My Pocket reads your bank SMS, Android needs a few extra taps to install it. It takes about a minute.",
+    "steps": [
+      {
+        "title": "Chrome: “File might be harmful”",
+        "body": "Chrome says this about every app file from outside Google Play. Tap Download anyway.",
+        "mock": {
+          "head": "File might be harmful",
+          "text": "my-pocket.apk",
+          "no": "Cancel",
+          "yes": "Download anyway"
+        }
+      },
+      {
+        "title": "Pause Play Protect before you open the file",
+        "body": "Play Protect blocks any app from outside Google Play that reads SMS, with no way to continue. Open the Play Store, tap your profile picture → Play Protect → ⚙ settings, and turn off Scan apps with Play Protect.",
+        "mock": {
+          "head": "Scan apps with Play Protect",
+          "text": "Turn off app scanning?",
+          "no": "Cancel",
+          "yes": "Turn off"
+        }
+      },
+      {
+        "title": "Open the file and install",
+        "body": "Open my-pocket.apk from your downloads. If Android asks, tap Settings, turn on Allow from this source, go back and tap Install.",
+        "mock": {
+          "head": "Do you want to install this app?",
+          "text": "My Pocket",
+          "no": "Cancel",
+          "yes": "Install"
+        }
+      },
+      {
+        "title": "Turn Play Protect back on",
+        "body": "Go back to Play Protect settings and turn Scan apps with Play Protect on again. My Pocket keeps working.",
+        "mock": {
+          "head": "Scan apps with Play Protect",
+          "text": "",
+          "no": "",
+          "yes": "On"
+        }
+      }
+    ],
+    "trust": "Why it's safe: My Pocket has no account and no server, and nothing leaves your phone. The code is public.",
+    "source": "See the source code",
+    "again": "Download didn't start? Try again",
+    "close": "Got it"
   }
 }

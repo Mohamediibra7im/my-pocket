@@ -1,0 +1,231 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-readex);
+  --font-heading: var(--font-readex);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-raised: var(--raised);
+
+  /* The six accounts: the brand's colours. */
+  --color-family: var(--family);
+  --color-daily: var(--daily);
+  --color-personal: var(--personal);
+  --color-growth: var(--growth);
+  --color-savings: var(--savings);
+  --color-buffer: var(--buffer);
+  --color-danger: var(--danger);
+
+  /* Soft corners everywhere; nothing is a pill. */
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 20px;
+  --radius-3xl: 28px;
+  --radius-4xl: 32px;
+}
+
+/* Light: warm paper, inks darkened so every accent passes AA on it. */
+:root {
+  --background: #f3ede3;
+  --foreground: #221c16;
+  --card: #fbf7f1;
+  --card-foreground: #221c16;
+  --raised: #e9e1d4;
+  --popover: #fbf7f1;
+  --popover-foreground: #221c16;
+  --primary: #221c16;
+  --primary-foreground: #f8f3ec;
+  --secondary: #e9e1d4;
+  --secondary-foreground: #221c16;
+  --muted: #e9e1d4;
+  --muted-foreground: #6e6356;
+  --accent: #e9e1d4;
+  --accent-foreground: #221c16;
+  --destructive: #b8452f;
+  --danger: #b8452f;
+  --border: #ddd3c4;
+  --input: #ddd3c4;
+  --ring: #3a5f9e;
+  --radius: 0.75rem;
+
+  --family: #3a5f9e;
+  --daily: #ad4c25;
+  --personal: #8a4c80;
+  --growth: #22716b;
+  --savings: #33764a;
+  --buffer: #8a620c;
+
+  --phone-shell: #2a2622;
+  --grain-opacity: 0.05;
+}
+
+/* Dark: the app itself. */
+.dark {
+  --background: #151311;
+  --foreground: #f3ece2;
+  --card: #201d1a;
+  --card-foreground: #f3ece2;
+  --raised: #2a2622;
+  --popover: #201d1a;
+  --popover-foreground: #f3ece2;
+  --primary: #f3ece2;
+  --primary-foreground: #151311;
+  --secondary: #2a2622;
+  --secondary-foreground: #f3ece2;
+  --muted: #2a2622;
+  --muted-foreground: #9a8f82;
+  --accent: #2a2622;
+  --accent-foreground: #f3ece2;
+  --destructive: #e5735c;
+  --danger: #e5735c;
+  --border: #34302b;
+  --input: #34302b;
+  --ring: #7b9bd1;
+
+  --family: #7b9bd1;
+  --daily: #e8825a;
+  --personal: #c795bf;
+  --growth: #5db5ae;
+  --savings: #7cbe8e;
+  --buffer: #ebb84a;
+
+  --phone-shell: #0d0c0b;
+  --grain-opacity: 0.035;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "ss01";
+    text-rendering: optimizeLegibility;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--buffer) 40%, transparent);
+  }
+  [id] {
+    scroll-margin-top: 6rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+/* Paper grain over everything, very faint: keeps flat fills from looking digital. */
+.grain::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 60;
+  opacity: var(--grain-opacity);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Theme switch: the new theme grows out of the toggle as a circle. */
+html.theme-vt::view-transition-old(root),
+html.theme-vt::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html.theme-vt::view-transition-new(root) {
+  animation: theme-reveal 560ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes theme-reveal {
+  from {
+    clip-path: circle(0 at var(--vt-x, 50%) var(--vt-y, 0%));
+  }
+  to {
+    clip-path: circle(var(--vt-r, 150vmax) at var(--vt-x, 50%) var(--vt-y, 0%));
+  }
+}
+
+/* Page changes (home, privacy, the other language): the old page sinks away, the new one rises. */
+::view-transition-old(.page) {
+  animation: page-out 200ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+::view-transition-new(.page) {
+  animation: page-in 460ms cubic-bezier(0.22, 1, 0.36, 1) 80ms both;
+}
+@keyframes page-out {
+  to {
+    opacity: 0;
+    transform: translateY(-12px) scale(0.99);
+    filter: blur(4px);
+  }
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+    filter: blur(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/* The bank names strip scrolls on its own; it stops for hover and reduced motion. */
+@keyframes marquee {
+  to {
+    transform: translateX(calc(-50% * var(--dir, 1)));
+  }
+}
+.marquee {
+  animation: marquee 48s linear infinite;
+}
+[dir="rtl"] .marquee {
+  --dir: -1;
+}
+.marquee-wrap:hover .marquee {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .marquee {
+    animation: none;
+  }
+}

@@ -1,0 +1,384 @@
+{
+  "meta": {
+    "siteName": "My Pocket",
+    "title": "My Pocket: the budget app that reads your bank SMS",
+    "description": "Split your salary into accounts, let your bank and wallet messages record your spending, and see what's left this week. Free for Android. Your data stays on your phone.",
+    "keywords": [
+      "My Pocket app",
+      "budget app",
+      "salary split",
+      "bank SMS expense tracker",
+      "InstaPay",
+      "Vodafone Cash",
+      "personal finance app",
+      "EGP budget",
+      "Android budget app",
+      "money manager",
+      "محفظتي"
+    ],
+    "ogAlt": "My Pocket: every pound has a place",
+    "privacyTitle": "Privacy policy",
+    "privacyDescription": "My Pocket keeps your money data on your phone. No account, no server, no tracking. Read exactly what the app does with your SMS.",
+    "notFoundTitle": "Page not found",
+    "ogLine": "Your salary split into accounts, your spending recorded from bank SMS. Free for Android.",
+    "ogPrivacyLine": "No account, no server, no tracking. Your money data stays on your phone.",
+    "author": "Mohamed Ibrahim"
+  },
+  "nav": {
+    "features": "Features",
+    "privacy": "Privacy",
+    "faq": "Questions",
+    "download": "Download",
+    "home": "My Pocket home",
+    "language": "العربية",
+    "languageLabel": "Switch to Arabic",
+    "theme": "Theme",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "Same as device",
+    "skip": "Skip to content"
+  },
+  "download": {
+    "cta": "Download for Android",
+    "meta": "Free APK. No account needed.",
+    "steps": "Open the file on your phone, allow installs from your browser when Android asks, then tap Install."
+  },
+  "accounts": {
+    "family": "Family",
+    "daily": "Daily",
+    "personal": "Personal",
+    "growth": "Growth",
+    "savings": "Savings",
+    "buffer": "Buffer"
+  },
+  "hero": {
+    "title": "Every pound has a place.",
+    "lead": "My Pocket splits your salary into accounts and reads your bank and wallet messages, so each payment lands where it belongs. All of it on your phone.",
+    "badge": "Free for Android",
+    "smsFrom": "CIB",
+    "smsText": "Your card ending 4821 was debited with EGP 185.50 at CARREFOUR MAADI",
+    "smsNow": "now"
+  },
+  "split": {
+    "title": "Payday, already sorted.",
+    "lead": "Tell My Pocket what each account gets, as a fixed amount or a share. When the salary lands, it's divided in one go.",
+    "salary": "Salary",
+    "fixed": "fixed",
+    "share": "share",
+    "note": "Rename them, add your own, or delete the ones you don't need. No fixed salary? Add income as it comes and split it the same way."
+  },
+  "sms": {
+    "title": "Your bank already tells you what you spent.",
+    "lead": "My Pocket reads the messages your bank and wallet send, on your phone, and records the payment in the right account. Messages it isn't sure about wait in a Review list for you.",
+    "stepArrive": "A message arrives",
+    "stepRead": "Amount and place are read",
+    "stepLand": "It lands in Daily",
+    "message": "Your card ending 4821 was debited with EGP 185.50 at CARREFOUR MAADI on 17/12",
+    "sender": "CIB",
+    "amount": "185.50",
+    "place": "Carrefour Maadi",
+    "card": "Card 4821",
+    "account": "Daily",
+    "left": "left this month",
+    "paste": "Got a message from another phone? Paste it and it's read the same way.",
+    "languages": "Arabic and English messages, and Arabic digits too."
+  },
+  "steps": {
+    "title": "Set up once, then just live.",
+    "items": [
+      {
+        "title": "Install and set your split",
+        "body": "Download the APK, pick Arabic or English, and say how your salary should be divided."
+      },
+      {
+        "title": "Add your cards and wallets",
+        "body": "Tell it the last digits of your cards and your wallet numbers, and allow it to read SMS."
+      },
+      {
+        "title": "Spend as usual",
+        "body": "Payments are recorded as the messages arrive. Open the app to see what's left this week."
+      }
+    ]
+  },
+  "features": {
+    "title": "Everything a month needs.",
+    "lead": "No bank connection and no sign-up. Just the tools to know where your money is.",
+    "weekly": {
+      "title": "What's left this week",
+      "body": "Your daily money divided into weeks, so you know what you can spend today without doing the maths.",
+      "label": "You can spend this week",
+      "amount": "1,240",
+      "line": "Week 2 of 4 · 5 days left"
+    },
+    "subs": {
+      "title": "Subscriptions and trials",
+      "body": "See every renewal coming, save a little each month for the yearly ones, and get reminded before a free trial turns into a charge."
+    },
+    "debts": {
+      "title": "Debts, both ways",
+      "body": "What you owe and what you're owed, in one place.",
+      "owe": "You owe",
+      "owed": "Owed to you"
+    },
+    "goals": {
+      "title": "Savings goals",
+      "body": "Put money aside for something specific and watch it fill up.",
+      "name": "Summer trip",
+      "of": "of"
+    },
+    "list": [
+      {
+        "icon": "arrow-left-right",
+        "title": "Transfers between accounts",
+        "body": "Short in Daily? Move money from Personal in two taps."
+      },
+      {
+        "icon": "calendar-clock",
+        "title": "Expected money",
+        "body": "Money coming to you, with the day it should arrive."
+      },
+      {
+        "icon": "file-text",
+        "title": "Monthly PDF report",
+        "body": "Where the month went, ready to keep or share."
+      },
+      {
+        "icon": "archive",
+        "title": "Backup to a file",
+        "body": "Save everything to a file you keep, and restore it on a new phone."
+      },
+      {
+        "icon": "fingerprint",
+        "title": "Fingerprint lock",
+        "body": "Only you can open it."
+      },
+      {
+        "icon": "layout-grid",
+        "title": "Home screen widgets",
+        "body": "What's left, without opening the app."
+      },
+      {
+        "icon": "bell",
+        "title": "Reminders",
+        "body": "Payday, family transfer, renewals and month's end."
+      },
+      {
+        "icon": "languages",
+        "title": "Arabic and English",
+        "body": "Switch the language from Settings, any time."
+      },
+      {
+        "icon": "sun-moon",
+        "title": "Light and dark",
+        "body": "Pick one or follow your phone."
+      }
+    ]
+  },
+  "subsMock": {
+    "title": "Subscriptions",
+    "pot": "Subscriptions pot",
+    "saved": "saved of",
+    "month": "/ month",
+    "year": "/ year",
+    "trial": "Trial ends in 3 days",
+    "renews": "Renews on",
+    "items": [
+      {
+        "name": "Netflix",
+        "price": "240",
+        "cycle": "month",
+        "when": "Dec 24"
+      },
+      {
+        "name": "Shahid VIP",
+        "price": "0",
+        "cycle": "trial",
+        "when": ""
+      },
+      {
+        "name": "Spotify",
+        "price": "99",
+        "cycle": "month",
+        "when": "Jan 3"
+      },
+      {
+        "name": "Google One",
+        "price": "650",
+        "cycle": "year",
+        "when": "Mar 12"
+      }
+    ]
+  },
+  "homeMock": {
+    "title": "My Pocket",
+    "date": "Friday, 19 December",
+    "leftMonth": "Left this month",
+    "canSpend": "You can spend this week",
+    "weekLine": "Week 2 of 4 · 5 days left",
+    "accounts": "Accounts",
+    "tabs": [
+      "Home",
+      "Activity",
+      "Renewals",
+      "Settings"
+    ]
+  },
+  "banks": {
+    "title": "Works with your bank and wallet messages.",
+    "lead": "Works with the messages these send, in Arabic and in English. Another bank? If its messages mention your card's last digits, it works too.",
+    "names": [
+      "National Bank of Egypt",
+      "Banque Misr",
+      "CIB",
+      "QNB",
+      "Banque du Caire",
+      "Arab African International Bank",
+      "HSBC",
+      "Alex Bank",
+      "ADIB",
+      "Faisal Islamic Bank",
+      "Emirates NBD",
+      "Housing & Development Bank",
+      "Suez Canal Bank",
+      "Crédit Agricole",
+      "FAB Misr",
+      "Al Baraka Bank",
+      "InstaPay",
+      "Vodafone Cash",
+      "e& money",
+      "Orange Cash",
+      "WE Pay"
+    ]
+  },
+  "privacy": {
+    "title": "It stays on your phone.",
+    "lead": "There's no My Pocket account and no My Pocket server. Your salary, your spending and your messages never leave your phone.",
+    "points": [
+      {
+        "title": "Read on the phone",
+        "body": "Messages are checked on the phone itself. Only bank and wallet messages are used; the rest are ignored."
+      },
+      {
+        "title": "No sign-up, no tracking",
+        "body": "No email, no password, no analytics, no ads."
+      },
+      {
+        "title": "Backups you hold",
+        "body": "A backup is a file you save where you choose. Nobody else has a copy."
+      }
+    ],
+    "link": "Read the privacy policy"
+  },
+  "faq": {
+    "title": "Questions",
+    "items": [
+      {
+        "q": "How do I install an APK?",
+        "a": "Tap Download on your Android phone. When the file finishes, open it. Android will ask you to allow installs from your browser (Chrome, for example): allow it, go back, and tap Install. You can turn that permission off again afterwards."
+      },
+      {
+        "q": "Why isn't it on Google Play?",
+        "a": "Not yet. For now the app is downloaded from this site only, so you always get it from the source."
+      },
+      {
+        "q": "Is it free?",
+        "a": "Yes. There's no subscription and nothing to unlock."
+      },
+      {
+        "q": "Is my data safe?",
+        "a": "Your data is stored on your phone, not on a server, so there's nothing for anyone else to see. Turn on the fingerprint lock to keep it private on the phone too, and make a backup file from time to time."
+      },
+      {
+        "q": "Why does it ask to read SMS?",
+        "a": "That's how payments get recorded on their own. It only uses messages from banks and wallets, and reads them on your phone. You can also skip it and add payments by hand or by pasting a message."
+      },
+      {
+        "q": "Is there an iPhone version?",
+        "a": "Not yet. My Pocket is Android only for now, because reading bank messages isn't possible on iPhone."
+      },
+      {
+        "q": "Which banks does it understand?",
+        "a": "The common banks and wallets, including NBE, Banque Misr, CIB, QNB, InstaPay and Vodafone Cash. A message it can't read goes to Review, where you can sort it in one tap."
+      }
+    ]
+  },
+  "cta": {
+    "title": "Give every pound a place.",
+    "lead": "Free, Android, and yours alone."
+  },
+  "footer": {
+    "tagline": "A budget app that keeps your money data on your phone.",
+    "privacy": "Privacy policy",
+    "download": "Download APK",
+    "rights": "© 2026 My Pocket",
+    "credit": "Made by <link>Mohamed Ibrahim</link>"
+  },
+  "privacyPage": {
+    "title": "Privacy policy",
+    "updated": "Last updated: 19 December 2026",
+    "intro": "My Pocket is a budgeting app for Android. It was built so your money stays your business: everything you enter, and everything it reads, is kept on your phone. This page explains exactly what that means.",
+    "sections": [
+      {
+        "title": "What the app stores",
+        "body": [
+          "Your accounts and how your salary is split, your income and spending, subscriptions, debts, goals, expected money, and your settings.",
+          "All of it is saved in a database on your phone. There is no My Pocket account and no My Pocket server, so none of it is sent to us or anyone else."
+        ]
+      },
+      {
+        "title": "Text messages (SMS)",
+        "body": [
+          "If you allow it, My Pocket reads the SMS on your phone to find messages from banks and wallets, and turns them into payments in your accounts.",
+          "Messages are read on the phone. Messages that aren't from a bank or wallet are ignored and not stored. Messages are never uploaded, shared or sold.",
+          "You can refuse or remove the SMS permission at any time in Android settings and add payments by hand instead."
+        ]
+      },
+      {
+        "title": "Backups",
+        "body": [
+          "A backup is a file the app creates when you ask, saved where you choose: your phone, a drive or a chat with yourself. Whoever has the file can restore it, so keep it somewhere safe.",
+          "We never receive a copy."
+        ]
+      },
+      {
+        "title": "Notifications, widgets and the fingerprint lock",
+        "body": [
+          "Reminders are scheduled on the phone. Widgets show your numbers on your home screen only.",
+          "The fingerprint lock uses Android's own check. The app never sees or stores your fingerprint."
+        ]
+      },
+      {
+        "title": "Internet",
+        "body": [
+          "Your data never leaves the phone. The app uses the internet only to download updates to the app itself and, when you make a PDF report, to load its font. Neither includes any of your data."
+        ]
+      },
+      {
+        "title": "This website",
+        "body": [
+          "This site has no analytics, no ads and no tracking, and it sets no cookies. It remembers your light or dark choice in your browser's own storage. Like any website, the hosting provider keeps standard server logs, such as IP addresses, for security."
+        ]
+      },
+      {
+        "title": "Children",
+        "body": [
+          "My Pocket isn't aimed at children and collects nothing from anyone."
+        ]
+      },
+      {
+        "title": "Changes",
+        "body": [
+          "If this policy changes, the new version will be posted on this page with a new date."
+        ]
+      }
+    ],
+    "back": "Back to home",
+    "contactTitle": "Contact",
+    "contact": "Questions about privacy? Contact the developer, <link>Mohamed Ibrahim</link>."
+  },
+  "notFound": {
+    "title": "This page has no place here.",
+    "body": "The link may be old or mistyped.",
+    "home": "Go to the home page"
+  }
+}

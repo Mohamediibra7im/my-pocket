@@ -10,7 +10,7 @@ export default function GlobalNotFound() {
           <p className="text-6xl font-semibold">404</p>
           <p className="mt-3 text-[#9A8F82]">Page not found · الصفحة غير موجودة</p>
           <p className="mt-6 flex justify-center gap-4">
-            <Link className="underline underline-offset-4" href="/en">
+            <Link className="underline underline-offset-4" href="/">
               Home
             </Link>
             <Link className="underline underline-offset-4" href="/ar">

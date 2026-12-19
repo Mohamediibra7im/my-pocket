@@ -8,8 +8,9 @@ export const APK_URL = "/my-pocket.apk";
 
 export const ogLocale = (locale: Locale) => (locale === "ar" ? "ar_AR" : "en_US");
 
-/** "/ar/privacy" style path for a locale. `path` is "" for the home page or "/privacy". */
-export const localePath = (locale: Locale, path = "") => `/${locale}${path}`;
+/** "/ar/privacy" or "/privacy" (English has no prefix). `path` is "" for the home page or "/privacy". */
+export const localePath = (locale: Locale, path = "") =>
+  locale === routing.defaultLocale ? path || "/" : `/${locale}${path}`;
 
 export function languageAlternates(path = "") {
   return {

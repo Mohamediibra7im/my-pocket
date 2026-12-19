@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "My Pocket",
     short_name: "My Pocket",
     description: "A budget app that reads your bank SMS. Your data stays on your phone.",
-    start_url: "/en",
+    start_url: "/",
     display: "standalone",
     background_color: "#151311",
     theme_color: "#151311",

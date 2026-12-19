@@ -2,7 +2,7 @@
 
 The marketing site and privacy policy for the My Pocket Android app, and where people download the APK.
 
-Live: https://my-pocket-eg.vercel.app (English at `/en`, the default, and Arabic at `/ar`).
+Live: https://my-pocket-eg.vercel.app (English at `/`, Arabic at `/ar`).
 
 ## Stack
 

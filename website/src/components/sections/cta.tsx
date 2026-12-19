@@ -5,6 +5,7 @@ import { motion } from "motion/react";
 import { useTranslations } from "next-intl";
 import { RevealText } from "@/components/motion/reveal";
 import { DownloadButton } from "@/components/site/download-button";
+import { InstallGuideButton } from "@/components/site/install-guide";
 import { Logo } from "@/components/site/logo";
 import { SAMPLE, accountBg } from "@/components/site/split-bar";
 import { cn } from "@/lib/utils";
@@ -36,7 +37,10 @@ export function Cta() {
         ))}
       </motion.div>
       <div className="mt-10 flex flex-col items-center gap-4">
-        <DownloadButton />
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <DownloadButton />
+          <InstallGuideButton />
+        </div>
         <p className="flex max-w-md items-start gap-2 text-start text-[13px] leading-relaxed text-muted-foreground">
           <Info className="mt-0.5 size-4 shrink-0" />
           {d("steps")}

@@ -429,6 +429,9 @@
     "trust": "Why it's safe: My Pocket has no account and no server, and nothing leaves your phone. The code is public.",
     "source": "See the source code",
     "again": "Download didn't start? Try again",
-    "close": "Got it"
+    "close": "Got it",
+    "open": "How to install",
+    "leadGuide": "Because My Pocket reads your bank SMS, Android needs a few extra taps to install it. It takes about a minute.",
+    "get": "Download the APK"
   }
 }

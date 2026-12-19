@@ -229,3 +229,45 @@ html.theme-vt::view-transition-new(root) {
     animation: none;
   }
 }
+
+/* Scrollbar in the site's palette: a slim warm thumb on the page colour, brighter on hover. */
+@layer base {
+  html {
+    /* Space for the scrollbar is always kept, so opening a dialog (which hides it) moves nothing. */
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--muted-foreground) 45%, transparent) var(--background);
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--background);
+  }
+  ::-webkit-scrollbar-thumb {
+    border: 3px solid var(--background);
+    border-radius: 8px;
+    background: color-mix(in oklab, var(--muted-foreground) 45%, transparent);
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--muted-foreground);
+  }
+  ::-webkit-scrollbar-corner {
+    background: var(--background);
+  }
+}
+
+/* Scrolling inside a card (the install guide): no track strip, and the bar stays clear of the rounded corners. */
+@layer components {
+  .scroll-panel {
+    scrollbar-color: color-mix(in oklab, var(--muted-foreground) 45%, transparent) transparent;
+  }
+  .scroll-panel::-webkit-scrollbar-track {
+    margin-block: 16px;
+    background: transparent;
+  }
+  .scroll-panel::-webkit-scrollbar-thumb {
+    border-color: var(--card);
+  }
+}

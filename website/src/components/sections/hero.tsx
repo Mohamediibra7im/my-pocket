@@ -7,6 +7,7 @@ import { HomeScreen } from "@/components/mock/home-screen";
 import { Phone } from "@/components/mock/phone";
 import { RevealText } from "@/components/motion/reveal";
 import { DownloadButton } from "@/components/site/download-button";
+import { InstallGuideButton } from "@/components/site/install-guide";
 import { Logo } from "@/components/site/logo";
 import { SAMPLE } from "@/components/site/split-bar";
 
@@ -45,8 +46,9 @@ export function Hero() {
           >
             <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
               <DownloadButton />
-              <span className="text-sm text-muted-foreground">{d("meta")}</span>
+              <InstallGuideButton />
             </div>
+            <span className="text-sm text-muted-foreground">{d("meta")}</span>
             <p className="flex max-w-md items-start gap-2 text-[13px] leading-relaxed text-muted-foreground">
               <Info className="mt-0.5 size-4 shrink-0" />
               {d("steps")}

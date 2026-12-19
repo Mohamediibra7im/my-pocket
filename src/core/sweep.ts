@@ -1,7 +1,7 @@
-import type { AccountKey } from './budget';
+import type { BuiltInKey } from './budget';
 import { daysUntil } from './subscriptions';
 
-export type SweepKey = Extract<AccountKey, 'daily' | 'personal' | 'buffer'>;
+export type SweepKey = Extract<BuiltInKey, 'daily' | 'personal' | 'buffer'>;
 const pad = (n: number) => String(n).padStart(2, '0');
 
 /**

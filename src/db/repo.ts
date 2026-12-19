@@ -1,7 +1,8 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import Storage from 'expo-sqlite/kv-store';
-import { splitIncome, type AccountKey, type ExtraKey, type Plan } from '../core/budget';
+import { removeFromPlan, splitIncome, type AccountKey, type ExtraKey, type Plan } from '../core/budget';
 import type { Debt, DebtDirection } from '../core/debts';
+import type { IncomeType } from '../core/incomeTypes';
 import { nextRenewal, type Cycle, type Subscription } from '../core/subscriptions';
 import type { ScheduleKey } from './schema';
 
@@ -23,7 +24,7 @@ export type AccountBalance = {
 };
 
 export async function getPlan(db: SQLiteDatabase): Promise<Plan> {
-  const rows = await db.getAllAsync<AccountRow>('SELECT * FROM accounts ORDER BY position');
+  const rows = await db.getAllAsync<AccountRow>('SELECT * FROM accounts WHERE archived_at IS NULL ORDER BY position');
   const amounts = Object.fromEntries(rows.map((r) => [r.key, r.share === null ? r.monthly_amount : 0])) as Plan['amounts'];
   const shares = Object.fromEntries(rows.filter((r) => r.share !== null).map((r) => [r.key, r.share])) as Plan['shares'];
   const extraPercents = Object.fromEntries(
@@ -49,6 +50,7 @@ export async function getBalances(db: SQLiteDatabase): Promise<AccountBalance[]>
        FROM accounts a
        LEFT JOIN transactions t
          ON t.account_key = a.key AND t.status = 'confirmed' AND t.created_at >= ?
+      WHERE a.archived_at IS NULL
       GROUP BY a.key
       ORDER BY a.position`,
     since,
@@ -77,17 +79,19 @@ async function recordIncome(
   at: number,
   note: string | null,
   to: AccountKey | null,
+  type: IncomeType | null = null,
 ) {
   const plan = await getPlan(db);
   await db.withTransactionAsync(async () => {
     const { lastInsertRowId } = await db.runAsync(
-      "INSERT INTO transactions (created_at, kind, direction, amount, source_id, merchant, to_account) VALUES (?, ?, 'in', ?, ?, ?, ?)",
+      "INSERT INTO transactions (created_at, kind, direction, amount, source_id, merchant, to_account, income_type) VALUES (?, ?, 'in', ?, ?, ?, ?, ?)",
       at,
       kind,
       amount,
       sourceId,
       note,
       to,
+      type,
     );
     await allocate(db, lastInsertRowId, splitIncome(kind, amount, plan, to), at);
   });
@@ -113,8 +117,9 @@ export async function recordExtra(
   at = Date.now(),
   note: string | null = null,
   to: AccountKey | null = null,
+  type: IncomeType | null = null,
 ) {
-  await recordIncome(db, 'extra', amount, sourceId, at, note, to);
+  await recordIncome(db, 'extra', amount, sourceId, at, note, to, type);
 }
 
 export async function recordSpend(
@@ -146,8 +151,9 @@ async function rememberPlace(db: SQLiteDatabase, merchant: string, accountKey: A
 export const placeKey = (merchant: string) => merchant.trim().replace(/\s+/g, ' ').toLowerCase();
 
 export async function getPlaceRules(db: SQLiteDatabase): Promise<Record<string, AccountKey>> {
+  // A place whose account was deleted has no usual account anymore.
   const rows = await db.getAllAsync<{ merchant: string; account_key: AccountKey }>(
-    'SELECT merchant, account_key FROM place_rules',
+    'SELECT merchant, account_key FROM place_rules WHERE account_key IN (SELECT key FROM accounts WHERE archived_at IS NULL)',
   );
   return Object.fromEntries(rows.map((r) => [r.merchant, r.account_key]));
 }
@@ -161,12 +167,14 @@ export type RecentTransaction = {
   account_key: AccountKey | null;
   merchant: string | null;
   status: 'confirmed' | 'review';
+  /** Salary and extra money only: what kind of money came in (core/incomeTypes). */
+  income_type?: string | null;
 };
 
 /** Latest money movements, without the internal allocation rows. */
 export async function getRecent(db: SQLiteDatabase, limit = 10): Promise<RecentTransaction[]> {
   return db.getAllAsync<RecentTransaction>(
-    `SELECT id, created_at, kind, direction, amount, account_key, merchant, status
+    `SELECT id, created_at, kind, direction, amount, account_key, merchant, status, income_type
        FROM transactions WHERE parent_id IS NULL AND kind != 'allocation' AND status = 'confirmed'
       ORDER BY created_at DESC, id DESC LIMIT ?`,
     limit,
@@ -211,19 +219,73 @@ export async function removeSource(db: SQLiteDatabase, id: number) {
  * plus the extra-money percentages. Applies from the next salary.
  */
 export async function savePlan(db: SQLiteDatabase, plan: Plan) {
+  await db.withTransactionAsync(() => writePlan(db, plan));
+}
+
+async function writePlan(db: SQLiteDatabase, plan: Plan) {
+  for (const [key, amount] of Object.entries(plan.amounts)) {
+    const share = plan.shares[key];
+    // A share account keeps its old amount, so the app's older code still has something to go by.
+    await db.runAsync(
+      'UPDATE accounts SET monthly_amount = CASE WHEN ? IS NULL THEN ? ELSE monthly_amount END, share = ?, extra_percent = ? WHERE key = ?',
+      share ?? null,
+      amount,
+      share ?? null,
+      plan.extraPercents[key as ExtraKey] ?? 0,
+      key,
+    );
+  }
+}
+
+/** A new account: last in the list, fixed at 0 EGP until you set it in Monthly split. */
+export async function addAccount(db: SQLiteDatabase, name: string, color: string, at = Date.now()) {
+  const row = await db.getFirstAsync<{ next: number }>('SELECT COALESCE(MAX(position), -1) + 1 AS next FROM accounts');
+  await db.runAsync(
+    'INSERT INTO accounts (key, monthly_amount, extra_percent, position, share, name, color) VALUES (?, 0, 0, ?, NULL, ?, ?)',
+    `acc-${at}`,
+    row?.next ?? 0,
+    name,
+    color,
+  );
+}
+
+/**
+ * Deletes an account, all or nothing. What's left in it this month moves to `moveTo` as a normal
+ * transfer; its share and extra-money percent go to others (see removeFromPlan). The row stays,
+ * marked archived, so past movements keep its name.
+ */
+export async function archiveAccount(
+  db: SQLiteDatabase,
+  key: AccountKey,
+  move: { to: AccountKey; amount: number; note: string } | null,
+  at = Date.now(),
+) {
+  const plan = removeFromPlan(await getPlan(db), key);
   await db.withTransactionAsync(async () => {
-    for (const [key, amount] of Object.entries(plan.amounts) as [AccountKey, number][]) {
-      const share = plan.shares[key];
-      // A share account keeps its old amount, so the app's older code still has something to go by.
-      await db.runAsync(
-        'UPDATE accounts SET monthly_amount = CASE WHEN ? IS NULL THEN ? ELSE monthly_amount END, share = ?, extra_percent = ? WHERE key = ?',
-        share ?? null,
-        amount,
-        share ?? null,
-        plan.extraPercents[key as ExtraKey] ?? 0,
+    if (move && move.amount > 0 && move.to !== key) {
+      const { lastInsertRowId } = await db.runAsync(
+        "INSERT INTO transactions (created_at, kind, direction, amount, account_key, merchant) VALUES (?, 'transfer', 'out', ?, ?, ?)",
+        at,
+        move.amount,
         key,
+        move.note,
+      );
+      await db.runAsync(
+        "INSERT INTO transactions (created_at, kind, direction, amount, account_key, parent_id) VALUES (?, 'transfer', 'in', ?, ?, ?)",
+        at,
+        move.amount,
+        move.to,
+        lastInsertRowId,
       );
     }
+    await writePlan(db, plan);
+    await db.runAsync(
+      'UPDATE accounts SET archived_at = ?, share = NULL, extra_percent = 0, monthly_amount = 0 WHERE key = ?',
+      at,
+      key,
+    );
+    // Bank messages waiting for review stop pointing at it; you pick an account when you add them.
+    await db.runAsync("UPDATE transactions SET account_key = NULL WHERE status = 'review' AND account_key = ?", key);
   });
 }
 
@@ -374,7 +436,7 @@ export type TransactionDetail = RecentTransaction & {
 
 export async function getTransaction(db: SQLiteDatabase, id: number): Promise<TransactionDetail | null> {
   const row = await db.getFirstAsync<RecentTransaction & { debt_id: number | null; to_account: AccountKey | null }>(
-    'SELECT id, created_at, kind, direction, amount, account_key, merchant, status, debt_id, to_account FROM transactions WHERE id = ?',
+    'SELECT id, created_at, kind, direction, amount, account_key, merchant, status, debt_id, to_account, income_type FROM transactions WHERE id = ?',
     id,
   );
   if (!row) return null;
@@ -525,8 +587,9 @@ export async function getMovementsBetween(db: SQLiteDatabase, from: number, to: 
     account_key: AccountKey | null;
     merchant: string | null;
     created_at: number;
+    income_type: string | null;
   }>(
-    `SELECT kind, amount, account_key, merchant, created_at FROM transactions
+    `SELECT kind, amount, account_key, merchant, created_at, income_type FROM transactions
       WHERE parent_id IS NULL AND kind != 'allocation' AND status = 'confirmed'
         AND created_at >= ? AND created_at < ?`,
     from,
@@ -801,7 +864,7 @@ export async function payDebt(
       );
     } else {
       const { lastInsertRowId } = await db.runAsync(
-        "INSERT INTO transactions (created_at, kind, direction, amount, merchant, debt_id) VALUES (?, 'extra', 'in', ?, ?, ?)",
+        "INSERT INTO transactions (created_at, kind, direction, amount, merchant, debt_id, income_type) VALUES (?, 'extra', 'in', ?, ?, ?, 'payback')",
         at,
         amount,
         `${debt.name} paid you back`,

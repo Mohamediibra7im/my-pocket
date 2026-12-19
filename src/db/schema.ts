@@ -1,5 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { defaultPlan, sharesFromAmounts, type AccountKey } from '../core/budget';
+import { defaultPlan, sharesFromAmounts, type AccountKey, type BuiltInKey } from '../core/budget';
 
 export const SCHEMA_VERSION = 10;
 const LATEST = SCHEMA_VERSION;
@@ -16,7 +16,7 @@ export const scheduleNames: Record<ScheduleKey, string> = {
 
 const defaultScheduleDays: Record<ScheduleKey, number> = { salary: 20, family: 1, savings: 20, buffer: 20, sweep: 19 };
 
-export const accountNames: Record<AccountKey, string> = {
+export const accountNames: Record<BuiltInKey, string> = {
   family: 'Family',
   daily: 'Daily',
   personal: 'Personal',
@@ -69,7 +69,11 @@ export async function ensureColumns(db: SQLiteDatabase) {
   if (!txColumns.includes('debt_id')) await db.execAsync('ALTER TABLE transactions ADD COLUMN debt_id INTEGER');
   // Income you sent to one account instead of splitting it (null: split).
   if (!txColumns.includes('to_account')) await db.execAsync('ALTER TABLE transactions ADD COLUMN to_account TEXT');
+  // What kind of money came in (core/incomeTypes); null on rows from before types existed.
+  if (!txColumns.includes('income_type')) await db.execAsync('ALTER TABLE transactions ADD COLUMN income_type TEXT');
   const columns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(accounts)');
+  // When you deleted an account (null: in use). Its past movements keep showing its name.
+  if (!columns.some((c) => c.name === 'archived_at')) await db.execAsync('ALTER TABLE accounts ADD COLUMN archived_at INTEGER');
   if (columns.some((c) => c.name === 'share')) return;
   await db.execAsync('ALTER TABLE accounts ADD COLUMN share INTEGER');
   await convertToShares(db);

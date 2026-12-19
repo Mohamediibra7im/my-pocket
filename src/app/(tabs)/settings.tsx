@@ -19,7 +19,7 @@ import { useCallback, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Appear } from '../../components/motion';
 import { Card, PAGE_PADDING, ScreenTitle, Section } from '../../components/ui';
-import { fixedTotal, type AccountKey } from '../../core/budget';
+import { fixedTotal } from '../../core/budget';
 import { formatEgp } from '../../core/money';
 import { formatTime, ordinal } from '../../core/reminders';
 import { useAccounts } from '../../db/accounts';
@@ -34,7 +34,7 @@ type Item = { href: Href; Icon: LucideIcon; title: string; summary: string; extr
 export default function Settings() {
   const theme = useTheme();
   const db = useSQLiteContext();
-  const { names, colors } = useAccounts();
+  const { colors, keys } = useAccounts();
   const [summary, setSummary] = useState<{
     sources: number;
     fixed: number;
@@ -60,7 +60,6 @@ export default function Settings() {
 
   if (!summary) return null;
 
-  const keys = Object.keys(names) as AccountKey[];
   const money: Item[] = [
     {
       href: '/manage/split',

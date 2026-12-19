@@ -89,3 +89,10 @@ test('expected money reminds on its day', () => {
   expect(scori.channel).toBe('money-in');
   expect(scori.trigger).toEqual({ kind: 'date', date: new Date(2026, 11, 20, 10, 0) });
 });
+
+test('a deleted Family or Buffer has no reminder, and the sweep leaves it out', () => {
+  const plan = planNotifications(input({ names: { daily: 'Daily', personal: 'Personal', savings: 'Savings', car: 'Car' } }));
+  expect(plan.map((n) => n.id)).not.toContain('family');
+  expect(plan.map((n) => n.id)).not.toContain('buffer');
+  expect(plan.find((n) => n.id === 'sweep')!.body).toBe("What's left in Daily and Personal can go to Savings.");
+});

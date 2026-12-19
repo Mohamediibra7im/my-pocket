@@ -1,6 +1,7 @@
 import {
   defaultPlan,
   fixedTotal,
+  removeFromPlan,
   sharesFromAmounts,
   splitExtra,
   splitIncome,
@@ -140,5 +141,42 @@ describe('splitIncome', () => {
     expect(splitIncome('extra', 1_000 * EGP, defaultPlan, null)).toEqual(
       splitExtra(1_000 * EGP, defaultPlan.extraPercents),
     );
+  });
+});
+
+describe('removeFromPlan', () => {
+  test("a deleted share goes to Savings' share, so shares still add up to 100", () => {
+    const plan = removeFromPlan(defaultPlan, 'buffer');
+    expect(plan.amounts).not.toHaveProperty('buffer');
+    expect(plan.shares).toEqual({ personal: 40, growth: 0, savings: 60 });
+  });
+
+  test('when Savings is fixed, the share goes to the biggest share left', () => {
+    const plan: Plan = { ...defaultPlan, shares: { personal: 40, growth: 10, buffer: 50 } };
+    expect(removeFromPlan(plan, 'buffer').shares).toEqual({ personal: 90, growth: 10 });
+  });
+
+  test('a fixed account just leaves; its extra-money percent goes to Savings', () => {
+    const fixed = removeFromPlan(defaultPlan, 'family');
+    expect(fixed.amounts).not.toHaveProperty('family');
+    expect(fixed.shares).toEqual(defaultPlan.shares);
+    const growth = removeFromPlan(defaultPlan, 'growth');
+    expect(growth.extraPercents).toEqual({ savings: 80, personal: 20 });
+  });
+
+  test('the last share leaving leaves no shares, and the salary still adds up', () => {
+    const plan = removeFromPlan({ ...defaultPlan, shares: { buffer: 100 } }, 'buffer');
+    expect(plan.shares).toEqual({});
+    expect(Object.values(splitSalary(13_000 * EGP, plan)).reduce((a, b) => a + b, 0)).toBe(13_000 * EGP);
+  });
+
+  test("a split without a deleted account, plus one you added, cuts yours first and never goes over", () => {
+    const plan = removeFromPlan(defaultPlan, 'family');
+    plan.amounts['acc-1'] = 1_000 * EGP;
+    const split = splitSalary(2_500 * EGP, plan);
+    expect(split).not.toHaveProperty('family');
+    expect(split['acc-1']).toBe(500 * EGP);
+    expect(split.daily).toBe(2_000 * EGP);
+    expect(Object.values(split).reduce((a, b) => a + b, 0)).toBe(2_500 * EGP);
   });
 });

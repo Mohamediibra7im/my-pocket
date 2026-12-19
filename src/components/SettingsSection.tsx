@@ -24,6 +24,7 @@ import { FieldError } from './FieldError';
 import {
   addSource,
   updateSource,
+  getBalances,
   getPlan,
   getSchedules,
   getSources,
@@ -49,7 +50,17 @@ const sourceKinds: { kind: Source['kind']; label: string }[] = [
   { kind: 'savings', label: 'Savings' },
   { kind: 'buffer', label: 'Buffer' },
 ];
-const extraKeys: ExtraKey[] = ['savings', 'growth', 'personal'];
+const allExtraKeys: ExtraKey[] = ['savings', 'growth', 'personal'];
+// These accounts do a job in the app, so they can't be deleted.
+const keptAccounts: Record<string, string> = {
+  daily: 'Used for your daily spending',
+  personal: 'Used for your weekly allowance',
+  savings: 'Used for leftovers and goals',
+};
+// Reminders that belong to an account; they go when the account is deleted.
+const reminderAccount: Partial<Record<ScheduleKey, AccountKey>> = { family: 'family', buffer: 'buffer' };
+/** The account form's key while adding a new account. */
+const NEW = 'new';
 
 const poundsText = (piasters: number) => String(piasters / 100);
 /** Empty or "0" means zero here. */
@@ -59,7 +70,7 @@ export type SettingsSectionKey = 'sources' | 'accounts' | 'reminders' | 'split';
 
 export const sectionTitles: Record<SettingsSectionKey, { title: string; subtitle: string }> = {
   sources: { title: 'Cards & wallets', subtitle: 'My Pocket finds these in your bank and wallet messages' },
-  accounts: { title: 'Accounts', subtitle: 'Names and colours' },
+  accounts: { title: 'Accounts', subtitle: 'Add, rename, recolour or delete' },
   reminders: { title: 'Reminders', subtitle: 'Day and time for each one' },
   split: { title: 'Monthly split', subtitle: 'Fixed amounts, shares and extra money' },
 };
@@ -68,8 +79,16 @@ export const sectionTitles: Record<SettingsSectionKey, { title: string; subtitle
 export function SettingsSection({ section }: { section: SettingsSectionKey }) {
   const theme = useTheme();
   const keyboard = useKeyboardScroll();
-  const { names: accountNames, colors: accountColors, save: saveAccount } = useAccounts();
-  // Which account is being renamed / recoloured, and its draft values.
+  const {
+    names: accountNames,
+    colors: accountColors,
+    keys: activeKeys,
+    save: saveAccount,
+    add: addAccount,
+    remove: removeAccount,
+  } = useAccounts();
+  const extraKeys = allExtraKeys.filter((k) => activeKeys.includes(k));
+  // Which account is being renamed / recoloured (NEW: being added), and its draft values.
   const [editingAccount, setEditingAccount] = useState<AccountKey | null>(null);
   const [accountName, setAccountName] = useState('');
   const [accountColor, setAccountColor] = useState('');
@@ -97,16 +116,26 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
   // The card or wallet being edited (null: adding a new one), and the one waiting to be deleted.
   const [editingSource, setEditingSource] = useState<Source | null>(null);
   const [deletingSource, setDeletingSource] = useState<Source | null>(null);
+  // The account waiting to be deleted, where its money goes, and what's left in each account.
+  const [deletingAccount, setDeletingAccount] = useState<AccountKey | null>(null);
+  const [moveTo, setMoveTo] = useState<AccountKey>('savings');
+  const [left, setLeft] = useState<Record<AccountKey, number>>({});
 
   const load = useCallback(async () => {
-    const [s, plan, sched] = await Promise.all([getSources(db), getPlan(db), getSchedules(db)]);
+    const [s, plan, sched, balances] = await Promise.all([
+      getSources(db),
+      getPlan(db),
+      getSchedules(db),
+      getBalances(db),
+    ]);
     setSources(s);
+    setLeft(Object.fromEntries(balances.map((b) => [b.key, b.left])));
     const keys = Object.keys(plan.amounts) as AccountKey[];
     const loadedModes = Object.fromEntries(keys.map((k) => [k, k in plan.shares ? 'share' : 'fixed']));
     const loadedValues = Object.fromEntries(
       keys.map((k) => [k, k in plan.shares ? String(plan.shares[k]) : poundsText(plan.amounts[k])]),
     );
-    const loadedPercents = Object.fromEntries(extraKeys.map((k) => [k, String(plan.extraPercents[k] ?? 0)]));
+    const loadedPercents = Object.fromEntries(allExtraKeys.map((k) => [k, String(plan.extraPercents[k] ?? 0)]));
     setModes(loadedModes as never);
     setValues(loadedValues as never);
     setPercents(loadedPercents as never);
@@ -147,7 +176,7 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
   const accountNameCheck = checkName(accountName, 'Name', { max: 20 });
   const accountNameTaken =
     accountNameCheck.ok &&
-    (Object.keys(accountNames) as AccountKey[]).some(
+    activeKeys.some(
       (k) => k !== editingAccount && accountNames[k].toLowerCase() === accountNameCheck.value?.toLowerCase(),
     );
   const accountError = !accountNameCheck.ok
@@ -158,18 +187,41 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
 
   function startEditingAccount(key: AccountKey) {
     setEditingAccount(key);
-    setAccountName(accountNames[key]);
-    setAccountColor(accountColors[key]);
+    setAccountName(key === NEW ? '' : accountNames[key]);
+    // A new account starts with a colour no other account uses, when there is one.
+    setAccountColor(
+      key === NEW ? (palette.find((c) => !activeKeys.some((k) => accountColors[k] === c)) ?? palette[0]) : accountColors[key],
+    );
   }
 
+  const addingAccount = editingAccount === NEW;
   const accountChanged =
-    editingAccount !== null &&
-    (accountName.trim() !== accountNames[editingAccount] || accountColor !== accountColors[editingAccount]);
+    addingAccount ||
+    (editingAccount !== null &&
+      (accountName.trim() !== accountNames[editingAccount] || accountColor !== accountColors[editingAccount]));
+  // While adding, an empty name only shows its error once something was typed.
+  const shownAccountError = addingAccount && accountName === '' ? null : accountError;
 
   async function saveAccountMeta() {
     if (!editingAccount || !accountChanged || accountError || !accountNameCheck.ok || !accountNameCheck.value) return;
-    await saveAccount(editingAccount, accountNameCheck.value, accountColor);
+    if (addingAccount) await addAccount(accountNameCheck.value, accountColor);
+    else await saveAccount(editingAccount, accountNameCheck.value, accountColor);
     setEditingAccount(null);
+  }
+
+  function askDeleteAccount(key: AccountKey) {
+    setMoveTo('savings');
+    setDeletingAccount(key);
+  }
+
+  async function deleteAccount() {
+    const key = deletingAccount;
+    setDeletingAccount(null);
+    if (!key) return;
+    const amount = Math.max(0, left[key] ?? 0);
+    if (editingAccount === key) setEditingAccount(null);
+    await removeAccount(key, amount > 0 ? { to: moveTo, amount, note: `To ${accountNames[moveTo]}` } : null);
+    await load();
   }
 
   const nameCheck = checkName(newName, 'Name', { max: 30 });
@@ -441,19 +493,21 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
           </Section>
         )}
 
-        {/* Accounts: names and colours */}
+        {/* Accounts: add, rename, recolour, delete */}
         {section === 'accounts' && (
           <Section title="Your accounts" hint="Tap one to rename it or change its colour.">
             <Card>
-              {(Object.keys(accountNames) as AccountKey[]).map((key) =>
+              {[...activeKeys, ...(addingAccount ? [NEW] : [])].map((key) =>
                 editingAccount === key ? (
                   <View key={key} style={styles.form}>
                     <View style={styles.formHead}>
-                      <Text style={[styles.formTitle, { color: theme.text }]}>Edit account</Text>
+                      <Text style={[styles.formTitle, { color: theme.text }]}>
+                        {addingAccount ? 'New account' : 'Edit account'}
+                      </Text>
                       <Pressable
                         onPress={() => setEditingAccount(null)}
                         accessibilityRole="button"
-                        accessibilityLabel="Cancel editing"
+                        accessibilityLabel={addingAccount ? 'Cancel adding' : 'Cancel editing'}
                         hitSlop={10}
                       >
                         <X color={theme.muted} size={18} />
@@ -463,13 +517,14 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
                       onFocus={keyboard.onFocus}
                       value={accountName}
                       onChangeText={setAccountName}
-                      placeholder="Account name"
+                      placeholder={addingAccount ? 'Name, e.g. Car' : 'Account name'}
                       placeholderTextColor={theme.muted}
-                      style={[input, accountError && styles.invalid]}
+                      style={[input, shownAccountError && styles.invalid]}
                       maxLength={30}
+                      autoFocus={addingAccount}
                       accessibilityLabel="Account name"
                     />
-                    <FieldError message={accountError} />
+                    <FieldError message={shownAccountError} />
                     <View style={styles.swatches}>
                       {palette.map((c) => (
                         <Pressable
@@ -487,6 +542,11 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
                         </Pressable>
                       ))}
                     </View>
+                    {addingAccount && (
+                      <Text style={[styles.hint, { color: theme.muted }]}>
+                        It starts at 0 EGP. Set its amount or share in Monthly split.
+                      </Text>
+                    )}
                     <Pressable
                       onPress={saveAccountMeta}
                       disabled={!!accountError || !accountChanged}
@@ -500,13 +560,16 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
                         },
                       ]}
                     >
+                      {addingAccount && (
+                        <Plus color={accountError ? theme.muted : theme.background} size={16} strokeWidth={2.4} />
+                      )}
                       <Text
                         style={[
                           styles.secondaryText,
                           { color: accountError || !accountChanged ? theme.muted : theme.background },
                         ]}
                       >
-                        {accountChanged ? 'Save' : 'No changes'}
+                        {addingAccount ? 'Add account' : accountChanged ? 'Save' : 'No changes'}
                       </Text>
                     </Pressable>
                   </View>
@@ -519,10 +582,42 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
                     style={({ pressed }) => [styles.accountRow, { opacity: pressed ? 0.6 : 1 }]}
                   >
                     <View style={[styles.sourceIcon, { backgroundColor: accountColors[key] }]} />
-                    <Text style={[styles.rowTitle, { color: theme.text, flex: 1 }]}>{accountNames[key]}</Text>
-                    <ChevronRight color={theme.muted} size={18} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.rowTitle, { color: theme.text }]}>{accountNames[key]}</Text>
+                      {keptAccounts[key] && (
+                        <Text style={[styles.hint, { color: theme.muted }]}>{keptAccounts[key]}</Text>
+                      )}
+                    </View>
+                    {keptAccounts[key] ? (
+                      <ChevronRight color={theme.muted} size={18} />
+                    ) : (
+                      <Pressable
+                        onPress={() => askDeleteAccount(key)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Delete ${accountNames[key]}`}
+                        hitSlop={10}
+                        style={({ pressed }) => [
+                          styles.iconButton,
+                          { backgroundColor: `${theme.danger}1F`, opacity: pressed ? 0.6 : 1 },
+                        ]}
+                      >
+                        <Trash2 color={theme.danger} size={16} />
+                      </Pressable>
+                    )}
                   </Pressable>
                 ),
+              )}
+              {!addingAccount && (
+                <Pressable
+                  onPress={() => startEditingAccount(NEW)}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.addRow, { opacity: pressed ? 0.6 : 1 }]}
+                >
+                  <View style={[styles.sourceIcon, { backgroundColor: theme.raised }]}>
+                    <Plus color={theme.text} size={18} strokeWidth={2.2} />
+                  </View>
+                  <Text style={[styles.rowTitle, { color: theme.text }]}>Add an account</Text>
+                </Pressable>
               )}
             </Card>
           </Section>
@@ -533,7 +628,12 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
         {section === 'reminders' && (
           <Section title="Your reminders" hint="Tap one to choose its day and time.">
             <Card>
-              {(Object.keys(schedules) as ScheduleKey[]).map((key) => (
+              {(Object.keys(schedules) as ScheduleKey[])
+                .filter((key) => {
+                  const account = reminderAccount[key];
+                  return !account || activeKeys.includes(account);
+                })
+                .map((key) => (
                 <Pressable
                   key={key}
                   onPress={() => setPicking(key)}
@@ -693,6 +793,51 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
           if (id !== undefined) await remove(id);
         }}
       />
+      <ConfirmDialog
+        visible={deletingAccount !== null}
+        Icon={Trash2}
+        title={`Delete ${deletingAccount ? accountNames[deletingAccount] : 'this account'}?`}
+        body={
+          deletingAccount && (left[deletingAccount] ?? 0) > 0
+            ? `${formatEgp(left[deletingAccount])} EGP is left in it this month. It moves to the account you pick. Past movements keep its name.`
+            : 'It leaves your monthly split. Past movements keep its name.'
+        }
+        confirmLabel="Delete"
+        onCancel={() => setDeletingAccount(null)}
+        onConfirm={deleteAccount}
+      >
+        {deletingAccount && (left[deletingAccount] ?? 0) > 0 && (
+          <View style={[styles.chips, styles.moveChips]}>
+            {activeKeys
+              .filter((k) => k !== deletingAccount)
+              .map((k) => {
+                const selected = k === moveTo;
+                return (
+                  <Pressable
+                    key={k}
+                    onPress={() => setMoveTo(k)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected }}
+                    accessibilityLabel={`Move it to ${accountNames[k]}`}
+                    style={[
+                      styles.chip,
+                      styles.moveChip,
+                      {
+                        borderColor: selected ? accountColors[k] : theme.line,
+                        backgroundColor: selected ? accountColors[k] : 'transparent',
+                      },
+                    ]}
+                  >
+                    {!selected && <View style={[styles.dot, { backgroundColor: accountColors[k] }]} />}
+                    <Text style={[styles.chipText, { color: selected ? theme.background : theme.text }]}>
+                      {accountNames[k]}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+          </View>
+        )}
+      </ConfirmDialog>
       <KeyboardRoom />
     </ScrollView>
   );
@@ -707,7 +852,7 @@ const styles = StyleSheet.create({
   hint: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 19 },
   sourceRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60 },
   sourceIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  iconButton: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  iconButton: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   rowTitle: { fontFamily: fonts.medium, fontSize: 15 },
   reminderRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 8 },
   reminderName: { flex: 1, lineHeight: 20 },
@@ -755,6 +900,8 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { borderWidth: 1.5, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 7 },
   chipText: { fontFamily: fonts.medium, fontSize: 13 },
+  moveChips: { justifyContent: 'center', marginTop: 16 },
+  moveChip: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   secondaryButton: {
     flexDirection: 'row',
     gap: 6,

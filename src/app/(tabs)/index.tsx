@@ -280,7 +280,7 @@ export default function Home() {
 
         <Section title="Accounts" hint="What's left in each, this month.">
           <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.line }]}>
-            {shown.map((b, i) => (
+            {balances.map((b, i) => (
               <Appear
                 index={i + 1}
                 key={b.key}

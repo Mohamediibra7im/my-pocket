@@ -17,17 +17,16 @@ import { fonts, useTheme } from '../theme';
 import { useAccounts } from '../db/accounts';
 import { Appear } from '../components/motion';
 
-const accounts: AccountKey[] = ['daily', 'personal', 'growth', 'family', 'buffer', 'savings'];
-
 /** Move money from one account to another, e.g. Buffer → Daily when the week runs short. */
 export default function Transfer() {
   const theme = useTheme();
   const keyboard = useKeyboardScroll();
-  const { names: accountNames, colors: accountColors } = useAccounts();
+  const { names: accountNames, colors: accountColors, spendKeys: accounts } = useAccounts();
   const insets = useSafeAreaInsets();
   const bottomInset = useBottomInset();
   const db = useSQLiteContext();
-  const [from, setFrom] = useState<AccountKey>('buffer');
+  // Buffer can be deleted; Savings can't.
+  const [from, setFrom] = useState<AccountKey>(accounts.includes('buffer') ? 'buffer' : 'savings');
   const [to, setTo] = useState<AccountKey>('daily');
   const [amountText, setAmountText] = useState('');
   const [left, setLeft] = useState<Partial<Record<AccountKey, number>>>({});

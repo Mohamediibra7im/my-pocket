@@ -1,4 +1,5 @@
 import type { LucideIcon } from 'lucide-react-native';
+import type { ReactNode } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { fonts, useTheme } from '../theme';
@@ -17,6 +18,7 @@ export function ConfirmDialog({
   confirmLabel,
   onCancel,
   onConfirm,
+  children,
 }: {
   visible: boolean;
   tone?: 'danger' | 'warning';
@@ -26,6 +28,8 @@ export function ConfirmDialog({
   confirmLabel: string;
   onCancel: () => void;
   onConfirm: () => void;
+  /** A choice to make before confirming, shown under the text. */
+  children?: ReactNode;
 }) {
   const theme = useTheme();
   const color = tone === 'danger' ? theme.danger : theme.warning;
@@ -43,6 +47,7 @@ export function ConfirmDialog({
           </View>
           <Text style={[styles.title, { color: theme.text }]}>{title}</Text>
           <Text style={[styles.body, { color: theme.muted }]}>{body}</Text>
+          {children}
           <View style={styles.actions}>
             <Pressable
               onPress={onCancel}

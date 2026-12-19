@@ -1,14 +1,16 @@
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { ArrowRight, MapPin, Trash2, X } from 'lucide-react-native';
+import { ArrowRight, PenLine, Trash2, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AmountCard } from '../../components/AmountCard';
+import { incomeTitle } from '../../core/incomeTypes';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKeyboardScroll } from '../../components/useKeyboardScroll';
 import { useBottomInset } from '../../components/useBottomInset';
 import { FieldError } from '../../components/FieldError';
-import { amountStyle, Card } from '../../components/ui';
+import { Card } from '../../components/ui';
 import { fixedTotal, splitIncome, type AccountKey, type Plan } from '../../core/budget';
 import { formatEgp, toInputAmount } from '../../core/money';
 import { checkAmount, checkName } from '../../core/validation';
@@ -25,7 +27,6 @@ import { useAccounts } from '../../db/accounts';
 import { Appear } from '../../components/motion';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 
-const spendAccounts: AccountKey[] = ['daily', 'personal', 'growth', 'family', 'buffer', 'savings'];
 
 const kindTitle: Record<TransactionDetail['kind'], string> = {
   spend: 'Spending',
@@ -37,7 +38,7 @@ const kindTitle: Record<TransactionDetail['kind'], string> = {
 export default function TransactionScreen() {
   const theme = useTheme();
   const keyboard = useKeyboardScroll();
-  const { names: accountNames, colors: accountColors } = useAccounts();
+  const { names: accountNames, colors: accountColors, spendKeys } = useAccounts();
   const insets = useSafeAreaInsets();
   const bottomInset = useBottomInset();
   const db = useSQLiteContext();
@@ -81,7 +82,7 @@ export default function TransactionScreen() {
   const isIncome = t.kind === 'salary' || t.kind === 'extra';
   const editable = t.kind !== 'transfer';
   const amountCheck = checkAmount(amountText);
-  const placeCheck = checkName(place, 'Place', { optional: true });
+  const placeCheck = checkName(place, 'Description', { optional: true });
   const changed = isIncome
     ? amountCheck.ok && amountCheck.value !== t.amount
     : editable &&
@@ -132,7 +133,11 @@ export default function TransactionScreen() {
       <ScrollView {...keyboard.scrollProps} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
           <View>
-            <Text style={[styles.title, { color: theme.text }]}>{kindTitle[t.kind]}</Text>
+            <Text style={[styles.title, { color: theme.text }]}>
+              {t.kind === 'salary' || t.kind === 'extra'
+                ? incomeTitle(t.kind, t.income_type ?? null, null)
+                : kindTitle[t.kind]}
+            </Text>
             <Text style={[styles.when, { color: theme.muted }]}>{when}</Text>
           </View>
           <Pressable
@@ -148,25 +153,22 @@ export default function TransactionScreen() {
 
         {t.kind === 'spend' ? (
           <>
-            <Appear index={0} style={styles.amountBlock}>
-              <View style={styles.amountRow}>
-                <TextInput
-                  onFocus={keyboard.onFocus}
-                  value={amountText}
-                  onChangeText={setAmountText}
-                  keyboardType="decimal-pad"
-                  style={[styles.amountInput, { color: theme.text, ...amountStyle(amountText, 48) }]}
-                  accessibilityLabel="Amount in EGP"
-                />
-                <Text style={[styles.currency, { color: theme.muted }]}>EGP</Text>
-              </View>
-              <FieldError message={amountCheck.ok ? null : (amountCheck.error ?? 'Enter an amount')} />
+            <Appear index={0}>
+              <AmountCard
+                label="Spending"
+                tone="out"
+                value={amountText}
+                onChangeText={setAmountText}
+                onFocus={keyboard.onFocus}
+                error={amountCheck.ok ? null : (amountCheck.error ?? 'Enter an amount')}
+              />
             </Appear>
 
             <View style={{ gap: 10 }}>
               <Text style={[styles.label, { color: theme.muted }]}>From</Text>
               <View style={styles.chips}>
-                {spendAccounts.map((key) => {
+                {/* A spend on a deleted account still shows (and keeps) that account. */}
+                {(spendKeys.includes(account) ? spendKeys : [...spendKeys, account]).map((key) => {
                   const selected = key === account;
                   return (
                     <Pressable
@@ -193,9 +195,9 @@ export default function TransactionScreen() {
             </View>
 
             <View style={{ gap: 10 }}>
-              <Text style={[styles.label, { color: theme.muted }]}>Where</Text>
+              <Text style={[styles.label, { color: theme.muted }]}>Description</Text>
               <View style={[styles.placeField, { backgroundColor: theme.card, borderColor: theme.line }]}>
-                <MapPin color={theme.muted} size={18} />
+                <PenLine color={theme.muted} size={18} />
                 <TextInput
                   onFocus={keyboard.onFocus}
                   value={place}
@@ -204,7 +206,7 @@ export default function TransactionScreen() {
                   placeholderTextColor={theme.muted}
                   style={[styles.placeInput, { color: theme.text }]}
                   maxLength={60}
-                  accessibilityLabel="Where"
+                  accessibilityLabel="Description"
                 />
               </View>
               <FieldError message={placeCheck.ok ? null : placeCheck.error} />
@@ -212,24 +214,15 @@ export default function TransactionScreen() {
           </>
         ) : isIncome ? (
           <>
-            <Appear index={0} style={styles.amountBlock}>
-              <View style={styles.amountRow}>
-                <Text
-                  style={[styles.amountInput, { color: theme.success, fontSize: amountStyle(amountText, 48).fontSize }]}
-                >
-                  +
-                </Text>
-                <TextInput
-                  onFocus={keyboard.onFocus}
-                  value={amountText}
-                  onChangeText={setAmountText}
-                  keyboardType="decimal-pad"
-                  style={[styles.amountInput, { color: theme.success, ...amountStyle(amountText, 48) }]}
-                  accessibilityLabel="Amount in EGP"
-                />
-                <Text style={[styles.currency, { color: theme.muted }]}>EGP</Text>
-              </View>
-              <FieldError message={amountCheck.ok ? null : (amountCheck.error ?? 'Enter an amount')} />
+            <Appear index={0}>
+              <AmountCard
+                label="Money in"
+                tone="in"
+                value={amountText}
+                onChangeText={setAmountText}
+                onFocus={keyboard.onFocus}
+                error={amountCheck.ok ? null : (amountCheck.error ?? 'Enter an amount')}
+              />
             </Appear>
 
             {amountCheck.ok && split.length > 0 && (

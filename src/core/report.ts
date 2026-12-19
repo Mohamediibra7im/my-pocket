@@ -1,10 +1,13 @@
 import type { AccountKey } from './budget';
+import { countsAsIncome } from './incomeTypes';
 
 export type ReportRow = {
   kind: 'salary' | 'extra' | 'spend' | 'transfer';
   amount: number | null;
   account_key: AccountKey | null;
   merchant: string | null;
+  /** Income rows: refunds, borrowed money and debts paid back don't count as income. */
+  income_type?: string | null;
   /** When it happened (unix ms); only the day-by-day chart needs it. */
   created_at?: number;
 };
@@ -24,7 +27,7 @@ export function summarize(rows: ReportRow[], topN = 5): Report {
   let income = 0;
   for (const r of rows) {
     const amount = r.amount ?? 0;
-    if (r.kind === 'salary' || r.kind === 'extra') income += amount;
+    if (countsAsIncome(r.kind, r.income_type ?? null)) income += amount;
     if (r.kind !== 'spend') continue;
     spent += amount;
     if (r.account_key) byAccount.set(r.account_key, (byAccount.get(r.account_key) ?? 0) + amount);

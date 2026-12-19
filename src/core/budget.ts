@@ -1,6 +1,9 @@
 // All money is in piasters (1 EGP = 100).
 
-export type AccountKey = 'family' | 'daily' | 'personal' | 'growth' | 'savings' | 'buffer';
+/** The six accounts every install starts with; some have jobs (Daily spends, Personal's weekly money, Savings). */
+export type BuiltInKey = 'family' | 'daily' | 'personal' | 'growth' | 'savings' | 'buffer';
+/** A built-in key, or one you added ("acc-…"). */
+export type AccountKey = string;
 export type ExtraKey = 'savings' | 'growth' | 'personal';
 
 export type Plan = {
@@ -13,7 +16,10 @@ export type Plan = {
 };
 
 export const defaultPlan: Plan = {
-  amounts: { family: 600_000, daily: 200_000, personal: 0, growth: 0, savings: 0, buffer: 0 },
+  amounts: { family: 600_000, daily: 200_000, personal: 0, growth: 0, savings: 0, buffer: 0 } satisfies Record<
+    BuiltInKey,
+    number
+  >,
   shares: { personal: 40, growth: 0, savings: 40, buffer: 20 },
   extraPercents: { savings: 50, growth: 30, personal: 20 },
 };
@@ -21,8 +27,8 @@ export const defaultPlan: Plan = {
 /** Accounts that start fixed; the others share the rest. */
 export const fixedByDefault: AccountKey[] = ['family', 'daily'];
 
-/** When the salary doesn't cover the fixed amounts, cut in this order (family last). */
-const cutOrder: AccountKey[] = ['personal', 'buffer', 'savings', 'growth', 'daily', 'family'];
+/** When the salary doesn't cover the fixed amounts, cut in this order (accounts you added first, family last). */
+const cutOrder: BuiltInKey[] = ['personal', 'buffer', 'savings', 'growth', 'daily', 'family'];
 
 const isShare = (plan: Plan, key: AccountKey) => plan.shares[key] !== undefined;
 
@@ -56,7 +62,8 @@ export function splitSalary(salary: number, plan: Plan): Record<AccountKey, numb
   }
 
   let shortfall = -rest;
-  for (const key of cutOrder) {
+  const builtIn: string[] = cutOrder;
+  for (const key of [...keys.filter((k) => !builtIn.includes(k)), ...cutOrder.filter((k) => k in split)]) {
     const cut = Math.min(split[key], shortfall);
     split[key] -= cut;
     shortfall -= cut;
@@ -80,6 +87,28 @@ export function sharesFromAmounts(
   const order = keys.map((_, i) => i).sort((a, b) => exact[b] - shares[b] - (exact[a] - shares[a]));
   for (let i = 0; i < 100 - shares.reduce((a, b) => a + b, 0); i++) shares[order[i]]++;
   return Object.fromEntries(keys.map((k, i) => [k, shares[i]]));
+}
+
+/**
+ * The plan without a deleted account. A fixed amount just leaves; a share goes to Savings (or, when
+ * Savings is fixed, to the biggest share left); its extra-money percent goes to Savings.
+ */
+export function removeFromPlan(plan: Plan, key: AccountKey): Plan {
+  const amounts = { ...plan.amounts };
+  const shares = { ...plan.shares };
+  const extraPercents: Record<string, number> = { ...plan.extraPercents };
+  const share = shares[key];
+  const extra = extraPercents[key];
+  delete amounts[key];
+  delete shares[key];
+  delete extraPercents[key];
+  const shareKeys = Object.keys(shares);
+  if (share && shareKeys.length > 0) {
+    const to = 'savings' in shares ? 'savings' : shareKeys.reduce((a, b) => ((shares[b] ?? 0) > (shares[a] ?? 0) ? b : a));
+    shares[to] = (shares[to] ?? 0) + share;
+  }
+  if (extra) extraPercents.savings = (extraPercents.savings ?? 0) + extra;
+  return { amounts, shares, extraPercents: extraPercents as Plan['extraPercents'] };
 }
 
 /** Splits by percentage; the rounding remainder goes to the biggest share so nothing is lost. */
@@ -115,7 +144,7 @@ export function splitIncome(
   amount: number,
   plan: Plan,
   to: AccountKey | null = null,
-): Partial<Record<AccountKey, number>> {
-  if (to) return { [to]: amount } as Partial<Record<AccountKey, number>>;
+): Record<AccountKey, number> {
+  if (to) return { [to]: amount };
   return kind === 'salary' ? splitSalary(amount, plan) : splitExtra(amount, plan.extraPercents);
 }

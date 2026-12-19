@@ -1,13 +1,32 @@
 import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { AccountKey } from '../core/budget';
-import { accountColors as defaultColors } from '../theme';
-import { accountNames as defaultNames } from './schema';
+import { accountColors } from '../theme';
+import { addAccount, archiveAccount } from './repo';
+import { accountNames } from './schema';
+
+const defaultNames: Record<AccountKey, string> = accountNames;
+const defaultColors: Record<AccountKey, string> = accountColors;
+const defaultKeys = Object.keys(defaultNames);
+// Most spending comes from these, so they come first in "From" chips; accounts you added follow.
+const spendOrder = ['daily', 'personal', 'growth', 'family', 'buffer', 'savings'];
+const bySpendOrder = (keys: AccountKey[]) => [
+  ...spendOrder.filter((k) => keys.includes(k)),
+  ...keys.filter((k) => !spendOrder.includes(k)),
+];
 
 type AccountMeta = {
+  /** Every account's name and colour, deleted ones too, so past movements still show them. */
   names: Record<AccountKey, string>;
   colors: Record<AccountKey, string>;
+  /** The accounts in use, in their order. Lists, chips and the split use these. */
+  keys: AccountKey[];
+  /** The same accounts, the ones you spend from most first. */
+  spendKeys: AccountKey[];
   save: (key: AccountKey, name: string, color: string) => Promise<void>;
+  add: (name: string, color: string) => Promise<void>;
+  /** Deletes an account; what's left in it moves first (see archiveAccount). */
+  remove: (key: AccountKey, move: { to: AccountKey; amount: number; note: string } | null) => Promise<void>;
   /** Re-read from the database (after a restore). */
   reload: () => Promise<void>;
 };
@@ -15,25 +34,43 @@ type AccountMeta = {
 const fallback: AccountMeta = {
   names: defaultNames,
   colors: defaultColors,
+  keys: defaultKeys,
+  spendKeys: bySpendOrder(defaultKeys),
   save: async () => {},
+  add: async () => {},
+  remove: async () => {},
   reload: async () => {},
 };
 const AccountsContext = createContext<AccountMeta>(fallback);
 
 async function readMeta(db: SQLiteDatabase) {
-  const rows = await db.getAllAsync<{ key: AccountKey; name: string | null; color: string | null }>(
-    'SELECT key, name, color FROM accounts',
+  const rows = await db.getAllAsync<{ key: AccountKey; name: string | null; color: string | null; archived_at: number | null }>(
+    'SELECT key, name, color, archived_at FROM accounts ORDER BY position',
   );
+  const keys = rows.filter((r) => r.archived_at === null).map((r) => r.key);
   return {
-    names: { ...defaultNames, ...Object.fromEntries(rows.filter((r) => r.name).map((r) => [r.key, r.name])) },
-    colors: { ...defaultColors, ...Object.fromEntries(rows.filter((r) => r.color).map((r) => [r.key, r.color])) },
+    names: {
+      ...defaultNames,
+      ...Object.fromEntries(rows.map((r) => [r.key, r.name || defaultNames[r.key] || 'Account'])),
+    },
+    colors: {
+      ...defaultColors,
+      ...Object.fromEntries(rows.map((r) => [r.key, r.color || defaultColors[r.key] || palette[palette.length - 1]])),
+    },
+    keys,
+    spendKeys: bySpendOrder(keys),
   };
 }
 
 /** Loads your account names and colours once and shares them with every screen. */
 export function AccountsProvider({ children }: { children: ReactNode }) {
   const db = useSQLiteContext();
-  const [meta, setMeta] = useState({ names: defaultNames, colors: defaultColors });
+  const [meta, setMeta] = useState({
+    names: fallback.names,
+    colors: fallback.colors,
+    keys: fallback.keys,
+    spendKeys: fallback.spendKeys,
+  });
 
   const load = useCallback(() => readMeta(db).then(setMeta), [db]);
 
@@ -49,7 +86,25 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
     [db, load],
   );
 
-  return <AccountsContext.Provider value={{ ...meta, save, reload: load }}>{children}</AccountsContext.Provider>;
+  const add = useCallback(
+    async (name: string, color: string) => {
+      await addAccount(db, name, color);
+      await load();
+    },
+    [db, load],
+  );
+
+  const remove = useCallback(
+    async (key: AccountKey, move: { to: AccountKey; amount: number; note: string } | null) => {
+      await archiveAccount(db, key, move);
+      await load();
+    },
+    [db, load],
+  );
+
+  return (
+    <AccountsContext.Provider value={{ ...meta, save, add, remove, reload: load }}>{children}</AccountsContext.Provider>
+  );
 }
 
 export const useAccounts = () => useContext(AccountsContext);

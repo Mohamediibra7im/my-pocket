@@ -13,6 +13,7 @@ import {
 } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { incomeTitle } from '../../core/incomeTypes';
 import type { AccountKey } from '../../core/budget';
 import { filterMovements, type MovementKind } from '../../core/filter';
 import { Card, PAGE_PADDING, ScreenTitle, Section } from '../../components/ui';
@@ -32,16 +33,15 @@ function dayTitle(ms: number) {
 }
 
 function title(t: RecentTransaction, accountNames: Record<string, string>) {
+  if (t.kind === 'salary' || t.kind === 'extra') return incomeTitle(t.kind, t.income_type ?? null, t.merchant);
   if (t.merchant) return t.merchant;
-  if (t.kind === 'salary') return 'Salary';
-  if (t.kind === 'extra') return 'Extra money';
   if (t.kind === 'transfer') return t.merchant ?? 'Moved money';
   return t.account_key ? accountNames[t.account_key] : 'Spending';
 }
 
 export default function Activity() {
   const theme = useTheme();
-  const { names: accountNames, colors: accountColors } = useAccounts();
+  const { names: accountNames, colors: accountColors, keys } = useAccounts();
   const db = useSQLiteContext();
   const [items, setItems] = useState<RecentTransaction[] | null>(null);
   const [query, setQuery] = useState('');
@@ -147,7 +147,7 @@ export default function Activity() {
                 );
               })}
               <View style={[styles.chipDivider, { backgroundColor: theme.line }]} />
-              {(Object.keys(accountNames) as AccountKey[]).map((k) => {
+              {keys.map((k) => {
                 const selected = k === account;
                 return (
                   <Pressable

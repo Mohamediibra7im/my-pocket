@@ -14,8 +14,6 @@ import { useAccounts } from '../db/accounts';
 import { confirmSpendReview, getReviewItems, ignoreReview, type ReviewItem } from '../db/repo';
 import { fonts, useTheme } from '../theme';
 
-const spendAccounts: AccountKey[] = ['daily', 'personal', 'growth', 'family', 'buffer', 'savings'];
-
 const when = (ms: number) =>
   new Date(ms).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
@@ -23,7 +21,7 @@ const when = (ms: number) =>
 export default function ReviewScreen() {
   const theme = useTheme();
   const db = useSQLiteContext();
-  const { names, colors } = useAccounts();
+  const { names, colors, spendKeys } = useAccounts();
   const [items, setItems] = useState<ReviewItem[] | null>(null);
   // The account you picked for each spending, before adding it.
   const [picked, setPicked] = useState<Record<number, AccountKey>>({});
@@ -50,7 +48,8 @@ export default function ReviewScreen() {
           />
         )}
         {items.map((item, i) => {
-          const account = picked[item.id] ?? item.account_key ?? 'daily';
+          const suggested = item.account_key && spendKeys.includes(item.account_key) ? item.account_key : null;
+          const account = picked[item.id] ?? suggested ?? 'daily';
           const title = item.merchant ?? (item.kind === 'extra' ? 'Money in' : 'Card payment');
           return (
             <Appear
@@ -78,7 +77,7 @@ export default function ReviewScreen() {
 
               {item.kind === 'spend' && (
                 <View style={styles.chips}>
-                  {spendAccounts.map((key) => {
+                  {spendKeys.map((key) => {
                     const selected = key === account;
                     return (
                       <Pressable

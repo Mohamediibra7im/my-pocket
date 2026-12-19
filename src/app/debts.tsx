@@ -34,7 +34,6 @@ import { rescheduleNotifications } from '../db/notifications';
 import { addDebt, deleteDebt, getDebts, payDebt, updateDebt, type DebtInput } from '../db/repo';
 import { fonts, statusColors, useTheme } from '../theme';
 
-const ACCOUNTS: AccountKey[] = ['daily', 'personal', 'growth', 'family', 'buffer', 'savings'];
 const CONTROL = 48; // height of every field and button
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -74,7 +73,7 @@ export default function DebtsScreen() {
   const theme = useTheme();
   const keyboard = useKeyboardScroll();
   const db = useSQLiteContext();
-  const { names, colors } = useAccounts();
+  const { names, colors, spendKeys } = useAccounts();
   const [debts, setDebts] = useState<Debt[]>([]);
   const [form, setForm] = useState<Form | null>(null);
   const [tried, setTried] = useState(false);
@@ -351,7 +350,7 @@ export default function DebtsScreen() {
         <View style={styles.field}>
           <Text style={[styles.label, { color: theme.muted }]}>{owe ? 'From' : 'Into'}</Text>
           <View style={styles.chips}>
-            {ACCOUNTS.map((key) => {
+            {spendKeys.map((key) => {
               const selected = key === paying.account;
               return (
                 <Pressable

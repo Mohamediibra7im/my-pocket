@@ -1,16 +1,16 @@
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { ClipboardPaste, MapPin, X } from 'lucide-react-native';
+import { ClipboardPaste, PenLine, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AmountCard } from '../components/AmountCard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKeyboardScroll } from '../components/useKeyboardScroll';
 import { useBottomInset } from '../components/useBottomInset';
 import type { AccountKey } from '../core/budget';
 import { formatEgp, toInputAmount } from '../core/money';
 import { checkAmount, checkName } from '../core/validation';
-import { amountStyle } from '../components/ui';
 import { FieldError } from '../components/FieldError';
 import { getBalances, getPlaceRules, getSources, placeKey, recordSpend, type Source } from '../db/repo';
 import { readBankMessage } from '../core/paste';
@@ -19,13 +19,10 @@ import { useAccounts } from '../db/accounts';
 import { Appear } from '../components/motion';
 import { ModeSwitch } from '../components/ModeSwitch';
 
-// Most spending comes from these, so they come first.
-const spendAccounts: AccountKey[] = ['daily', 'personal', 'growth', 'family', 'buffer', 'savings'];
-
 export default function AddSpending() {
   const theme = useTheme();
   const keyboard = useKeyboardScroll();
-  const { names: accountNames, colors: accountColors } = useAccounts();
+  const { names: accountNames, colors: accountColors, spendKeys } = useAccounts();
   const insets = useSafeAreaInsets();
   const bottomInset = useBottomInset();
   const db = useSQLiteContext();
@@ -44,7 +41,7 @@ export default function AddSpending() {
   const account: AccountKey = picked ?? remembered ?? 'daily';
   const amountCheck = checkAmount(amountText);
   const amount = amountCheck.ok ? amountCheck.value : null;
-  const placeCheck = checkName(place, 'Place', { optional: true });
+  const placeCheck = checkName(place, 'Description', { optional: true });
   const canSave = amount !== null && placeCheck.ok;
   const color = accountColors[account];
 
@@ -208,49 +205,45 @@ export default function AddSpending() {
         )}
 
         {/* Amount: big and centred, no box */}
-        <Appear index={0} style={styles.amountBlock}>
-          <View style={styles.amountRow}>
-            <TextInput
-              onFocus={keyboard.onFocus}
-              value={amountText}
-              onChangeText={setAmountText}
-              placeholder="0"
-              placeholderTextColor={theme.muted}
-              keyboardType="decimal-pad"
-              autoFocus
-              style={[styles.amountInput, { color: theme.text, ...amountStyle(amountText, 56) }]}
-              accessibilityLabel="Amount in EGP"
-            />
-            <Text style={[styles.currency, { color: theme.muted }]}>EGP</Text>
-          </View>
-          <FieldError message={amountCheck.ok ? null : amountCheck.error} />
-          <Text
-            style={[
-              styles.left,
-              {
-                color:
-                  after !== null && after < 0
-                    ? theme.danger
-                    : after !== null && remaining !== undefined && after < remaining * 0.1
-                      ? theme.warning
-                      : theme.muted,
-              },
-            ]}
-          >
-            {remaining === undefined
-              ? ' '
-              : after === null
-                ? `${formatEgp(remaining)} EGP left in ${accountNames[account]}`
-                : after >= 0
-                  ? `${formatEgp(after)} EGP left in ${accountNames[account]} after this`
-                  : `${formatEgp(-after)} EGP more than ${accountNames[account]} has`}
-          </Text>
+        <Appear index={0}>
+          <AmountCard
+            label="Spending"
+            tone="out"
+            value={amountText}
+            onChangeText={setAmountText}
+            onFocus={keyboard.onFocus}
+            autoFocus
+            error={amountCheck.ok ? null : amountCheck.error}
+            note={
+              <Text
+                style={[
+                  styles.left,
+                  {
+                    color:
+                      after !== null && after < 0
+                        ? theme.danger
+                        : after !== null && remaining !== undefined && after < remaining * 0.1
+                          ? theme.warning
+                          : theme.muted,
+                  },
+                ]}
+              >
+                {remaining === undefined
+                  ? ' '
+                  : after === null
+                    ? `${formatEgp(remaining)} EGP left in ${accountNames[account]}`
+                    : after >= 0
+                      ? `${formatEgp(after)} EGP left in ${accountNames[account]} after this`
+                      : `${formatEgp(-after)} EGP more than ${accountNames[account]} has`}
+              </Text>
+            }
+          />
         </Appear>
 
         <Appear index={1} style={{ gap: 10 }}>
           <Text style={[styles.label, { color: theme.muted }]}>From</Text>
           <View style={styles.chips}>
-            {spendAccounts.map((key) => {
+            {spendKeys.map((key) => {
               const selected = key === account;
               return (
                 <Pressable
@@ -281,19 +274,19 @@ export default function AddSpending() {
         </Appear>
 
         <Appear index={2} style={{ gap: 10 }}>
-          <Text style={[styles.label, { color: theme.muted }]}>Where (optional)</Text>
+          <Text style={[styles.label, { color: theme.muted }]}>Description (optional)</Text>
           <View style={[styles.placeField, { backgroundColor: theme.card, borderColor: theme.line }]}>
-            <MapPin color={theme.muted} size={18} />
+            <PenLine color={theme.muted} size={18} />
             <TextInput
               onFocus={keyboard.onFocus}
               value={place}
               onChangeText={setPlace}
-              placeholder="e.g. Koshary El Tahrir"
+              placeholder="e.g. Koshary, internet bill, gift for Mum"
               placeholderTextColor={theme.muted}
               style={[styles.placeInput, { color: theme.text }]}
               returnKeyType="done"
               onSubmitEditing={save}
-              accessibilityLabel="Where"
+              accessibilityLabel="Description"
               maxLength={60}
             />
           </View>

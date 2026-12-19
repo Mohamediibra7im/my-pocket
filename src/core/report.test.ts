@@ -135,3 +135,15 @@ describe('insights', () => {
     });
   });
 });
+
+test('refunds, borrowed money and debts paid back are not counted as income', () => {
+  const r = summarize([
+    { kind: 'salary', amount: 1_000_000, account_key: null, merchant: null },
+    { kind: 'extra', amount: 50_000, account_key: null, merchant: null, income_type: 'refund' },
+    { kind: 'extra', amount: 200_000, account_key: null, merchant: 'Ahmed', income_type: 'borrowed' },
+    { kind: 'extra', amount: 30_000, account_key: null, merchant: null, income_type: 'payback' },
+    { kind: 'extra', amount: 40_000, account_key: null, merchant: null, income_type: 'bonus' },
+    { kind: 'extra', amount: 10_000, account_key: null, merchant: null },
+  ]);
+  expect(r.income).toBe(1_050_000);
+});

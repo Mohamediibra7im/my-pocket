@@ -93,7 +93,8 @@ export async function rescheduleNotifications(db: SQLiteDatabase, names: Record<
     now: new Date(),
     schedules,
     amounts,
-    names,
+    // Only accounts in use: a deleted one gets no reminder.
+    names: Object.fromEntries(balances.map((b) => [b.key, names[b.key]])),
     subscriptions,
     expected,
     debts: debts

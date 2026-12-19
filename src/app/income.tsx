@@ -1,28 +1,60 @@
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { BriefcaseBusiness, Coins, X, type LucideIcon } from 'lucide-react-native';
+import {
+  Award,
+  BriefcaseBusiness,
+  Gift,
+  HandCoins,
+  Laptop,
+  ReceiptText,
+  UserRoundCheck,
+  X,
+  type LucideIcon,
+} from 'lucide-react-native';
 import { useEffect, useState } from 'react';
+import { checkDebtPayment, debtLeft, type Debt } from '../core/debts';
+import { incomeTypeOrder, incomeTypes, type IncomeType } from '../core/incomeTypes';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AmountCard } from '../components/AmountCard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKeyboardScroll } from '../components/useKeyboardScroll';
 import { useBottomInset } from '../components/useBottomInset';
 import { FieldError } from '../components/FieldError';
 import { ModeSwitch } from '../components/ModeSwitch';
 import { Appear } from '../components/motion';
-import { amountStyle, Card } from '../components/ui';
+import { Card } from '../components/ui';
 import { fixedTotal, splitIncome, type AccountKey, type Plan } from '../core/budget';
 import { formatEgp } from '../core/money';
 import { checkAmount, checkName } from '../core/validation';
 import { useAccounts } from '../db/accounts';
-import { getPlan, ignoreReview, markExpectedReceived, recordExtra, recordSalary } from '../db/repo';
+import {
+  addDebt,
+  getDebts,
+  getPlan,
+  ignoreReview,
+  markExpectedReceived,
+  payDebt,
+  recordExtra,
+  recordSalary,
+} from '../db/repo';
 import { fonts, useTheme } from '../theme';
 
-type Kind = 'salary' | 'extra';
-const kinds: { kind: Kind; label: string; hint: string; Icon: LucideIcon }[] = [
-  { kind: 'salary', label: 'Salary', hint: 'Starts a new month', Icon: BriefcaseBusiness },
-  { kind: 'extra', label: 'Extra money', hint: 'Freelance, bonus, gift', Icon: Coins },
-];
+// Each icon shows what the money is: a job, side work on a laptop, a reward, a present, a receipt
+// paid back, money handed to you, and a person who has settled up.
+const icons: Record<IncomeType, LucideIcon> = {
+  salary: BriefcaseBusiness,
+  freelance: Laptop,
+  bonus: Award,
+  gift: Gift,
+  refund: ReceiptText,
+  borrowed: HandCoins,
+  payback: UserRoundCheck,
+};
+
+/** "?type=" from other screens: an income type, or the old "extra" (expected money, a bank message). */
+const typeFromParam = (p?: string): IncomeType =>
+  p && p in incomeTypes ? (p as IncomeType) : p === 'extra' ? 'freelance' : 'salary';
 
 /** Record money coming in, with a live preview of where it goes. */
 export default function Income() {
@@ -31,7 +63,7 @@ export default function Income() {
   const insets = useSafeAreaInsets();
   const bottomInset = useBottomInset();
   const db = useSQLiteContext();
-  const { names, colors } = useAccounts();
+  const { names, colors, keys } = useAccounts();
   // From an expected payment: ?type=extra&amount=9500&from=Scori&expected=3
   const params = useLocalSearchParams<{
     type?: string;
@@ -40,27 +72,48 @@ export default function Income() {
     expected?: string;
     review?: string;
   }>();
-  const [kind, setKind] = useState<Kind>(params.type === 'extra' ? 'extra' : 'salary');
+  const [type, setType] = useState<IncomeType>(typeFromParam(params.type));
+  const info = incomeTypes[type];
+  const kind = info.kind;
+  // Paid back: which of the debts owed to you.
+  const [owed, setOwed] = useState<Debt[]>([]);
+  const [debtId, setDebtId] = useState<number | null>(null);
+  const debt = owed.find((d) => d.id === debtId) ?? null;
   const [amountText, setAmountText] = useState(params.amount ?? '');
   const [from, setFrom] = useState(params.from ?? '');
   const [plan, setPlan] = useState<Plan | null>(null);
   // null: split it; otherwise all of it goes to this account.
   const [to, setTo] = useState<AccountKey | null>(null);
+  // Refunds, borrowed money and debts paid back always go to one account.
+  const target = info.destination === 'account' ? (to ?? 'daily') : to;
 
   useEffect(() => {
     // The salary changes month to month, so the field starts empty.
     getPlan(db).then(setPlan);
+    getDebts(db).then((all) => setOwed(all.filter((d) => d.direction === 'owed' && debtLeft(d) > 0)));
   }, [db]);
+
+  function pickType(next: IncomeType) {
+    if (Platform.OS !== 'web') Haptics.selectionAsync();
+    setType(next);
+    if (incomeTypes[next].destination === 'split' && incomeTypes[type].destination === 'account') setTo(null);
+  }
 
   const amountCheck = checkAmount(amountText);
   const amount = amountCheck.ok ? amountCheck.value : null;
-  const fromCheck = checkName(from, 'Source', { optional: true });
-  const canSave = amount !== null && fromCheck.ok && plan !== null;
+  // Borrowed: who lent it is the debt's name, so it's needed.
+  const fromCheck = checkName(from, type === 'borrowed' ? 'Who lent you' : 'Source', { optional: type !== 'borrowed' });
+  const debtError =
+    type !== 'payback' ? null : !debt ? null : amount !== null ? checkDebtPayment(amount, debt) : null;
+  const canSave =
+    amount !== null &&
+    plan !== null &&
+    (type === 'payback' ? debt !== null && debtError === null : fromCheck.ok && !(type === 'borrowed' && !fromCheck.value));
 
   const preview: Partial<Record<AccountKey, number>> =
-    plan && amount !== null ? splitIncome(kind, amount, plan, to) : {};
+    plan && amount !== null ? splitIncome(kind, amount, plan, target) : {};
   // A split salary below the fixed amounts: say which fixed accounts got less than usual.
-  const short = plan && amount !== null && kind === 'salary' && !to ? fixedTotal(plan) - amount : 0;
+  const short = plan && amount !== null && kind === 'salary' && !target ? fixedTotal(plan) - amount : 0;
   const cut =
     plan && short > 0
       ? (Object.keys(plan.amounts) as AccountKey[]).filter(
@@ -77,9 +130,19 @@ export default function Income() {
   }
 
   async function save() {
-    if (!canSave || amount === null || !fromCheck.ok) return;
-    if (kind === 'salary') await recordSalary(db, amount, null, undefined, fromCheck.value, to);
-    else await recordExtra(db, amount, null, undefined, fromCheck.value, to);
+    if (!canSave || amount === null) return;
+    if (type === 'payback') {
+      if (!debt || !target) return;
+      await payDebt(db, debt, amount, target);
+    } else {
+      if (!fromCheck.ok) return;
+      if (type === 'salary') await recordSalary(db, amount, null, undefined, fromCheck.value, target);
+      else await recordExtra(db, amount, null, undefined, fromCheck.value, target, type);
+      // Borrowed money is now a debt you owe.
+      if (type === 'borrowed' && fromCheck.value) {
+        await addDebt(db, { name: fromCheck.value, direction: 'owe', total: amount, dueOn: null, note: null });
+      }
+    }
     if (params.expected) await markExpectedReceived(db, Number(params.expected));
     // Recorded from a bank message: it's now real money in, so the message leaves the review list.
     if (params.review) await ignoreReview(db, Number(params.review));
@@ -106,63 +169,96 @@ export default function Income() {
           </Pressable>
         </View>
 
-        <Appear index={0} style={styles.amountBlock}>
-          <View style={styles.amountRow}>
-            <Text style={[styles.plus, { color: theme.success }]}>+</Text>
-            <TextInput
-              onFocus={keyboard.onFocus}
-              value={amountText}
-              onChangeText={setAmountText}
-              placeholder="0"
-              placeholderTextColor={theme.muted}
-              keyboardType="decimal-pad"
-              autoFocus={params.type === 'extra' && !params.amount}
-              style={[styles.amountInput, { color: theme.text, ...amountStyle(amountText, 52) }]}
-              accessibilityLabel="Amount received in EGP"
-            />
-            <Text style={[styles.currency, { color: theme.muted }]}>EGP</Text>
-          </View>
-          <FieldError message={amountCheck.ok ? null : amountCheck.error} />
+        <Appear index={0}>
+          <AmountCard
+            label="Money in"
+            tone="in"
+            value={amountText}
+            onChangeText={setAmountText}
+            onFocus={keyboard.onFocus}
+            autoFocus={params.type === 'extra' && !params.amount}
+            error={amountCheck.ok ? null : amountCheck.error}
+          />
         </Appear>
 
         <Appear index={1} style={{ gap: 10 }}>
           <Text style={[styles.label, { color: theme.muted }]}>What is it</Text>
-          {/* Two tiles side by side; the chosen one is green. */}
+          {/* Four to a row; the chosen one is green, and its hint shows under the grid. */}
           <View style={styles.tiles}>
-            {kinds.map(({ kind: k, label, hint, Icon }) => {
-              const selected = k === kind;
+            {incomeTypeOrder.map((t) => {
+              const selected = t === type;
+              const Icon = icons[t];
               return (
                 <Pressable
-                  key={k}
-                  onPress={() => setKind(k)}
+                  key={t}
+                  onPress={() => pickType(t)}
                   accessibilityRole="radio"
                   accessibilityState={{ selected }}
-                  accessibilityLabel={`${label}: ${hint}`}
+                  accessibilityLabel={`${incomeTypes[t].label}: ${incomeTypes[t].hint}`}
                   style={({ pressed }) => [
                     styles.tile,
                     {
                       backgroundColor: selected ? theme.raised : theme.card,
                       borderColor: selected ? theme.success : theme.line,
-                      transform: [{ scale: pressed ? 0.98 : 1 }],
+                      transform: [{ scale: pressed ? 0.97 : 1 }],
                     },
                   ]}
                 >
                   <View style={[styles.icon, { backgroundColor: selected ? theme.success : theme.raised }]}>
-                    <Icon color={selected ? theme.background : theme.muted} size={20} />
+                    <Icon color={selected ? theme.background : theme.muted} size={18} />
                   </View>
-                  <Text style={[styles.kindTitle, { color: theme.text }]}>{label}</Text>
-                  <Text style={[styles.kindHint, { color: theme.muted }]}>{hint}</Text>
+                  <Text style={[styles.kindTitle, { color: theme.text }]} numberOfLines={1}>
+                    {incomeTypes[t].label}
+                  </Text>
                 </Pressable>
               );
             })}
           </View>
+          <Text style={[styles.kindHint, { color: theme.muted }]}>{info.hint}</Text>
         </Appear>
+
+        {type === 'payback' && (
+          <Appear index={2} style={{ gap: 10 }}>
+            <Text style={[styles.label, { color: theme.muted }]}>Who paid you back</Text>
+            {owed.length === 0 ? (
+              <Text style={[styles.kindHint, { color: theme.muted }]}>
+                No one owes you money. Add it first from Debts on Home.
+              </Text>
+            ) : (
+              <View style={styles.chips}>
+                {owed.map((d) => {
+                  const selected = d.id === debtId;
+                  return (
+                    <Pressable
+                      key={d.id}
+                      onPress={() => setDebtId(d.id)}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected }}
+                      style={[
+                        styles.chip,
+                        {
+                          borderColor: selected ? theme.success : theme.line,
+                          backgroundColor: selected ? theme.success : theme.card,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.chipText, { color: selected ? theme.background : theme.text }]}>
+                        {d.name} · {formatEgp(debtLeft(d))}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+            <FieldError message={debtError} />
+          </Appear>
+        )}
 
         <Appear index={2} style={{ gap: 10 }}>
           <Text style={[styles.label, { color: theme.muted }]}>Goes to</Text>
           <View style={styles.chips}>
-            {([null, ...(Object.keys(names) as AccountKey[])] as (AccountKey | null)[]).map((key) => {
-              const selected = key === to;
+            {[...(info.destination === 'split' ? [null] : []), ...keys].map((key) => {
+              const selected = key === target;
               const color = key ? colors[key] : theme.success;
               return (
                 <Pressable
@@ -193,13 +289,16 @@ export default function Income() {
           </View>
         </Appear>
 
+        {type !== 'payback' && (
         <Appear index={3} style={{ gap: 10 }}>
-          <Text style={[styles.label, { color: theme.muted }]}>From (optional)</Text>
+          <Text style={[styles.label, { color: theme.muted }]}>
+            {type === 'borrowed' ? 'Who lent you' : 'From (optional)'}
+          </Text>
           <TextInput
             onFocus={keyboard.onFocus}
             value={from}
             onChangeText={setFrom}
-            placeholder={kind === 'salary' ? 'e.g. Company name' : 'e.g. Scori'}
+            placeholder={type === 'salary' ? 'e.g. Company name' : type === 'borrowed' ? 'e.g. Ahmed' : 'e.g. Scori'}
             placeholderTextColor={theme.muted}
             style={[styles.input, { color: theme.text, backgroundColor: theme.card, borderColor: theme.line }]}
             maxLength={60}
@@ -207,6 +306,7 @@ export default function Income() {
           />
           <FieldError message={fromCheck.ok ? null : fromCheck.error} />
         </Appear>
+        )}
 
         {parts.length > 0 && (
           <Appear index={4} style={{ gap: 10 }}>
@@ -243,7 +343,7 @@ export default function Income() {
         >
           <Text style={[styles.buttonText, { color: canSave ? theme.background : theme.muted }]}>
             {canSave && amount !== null
-              ? `Add ${formatEgp(amount)} EGP ${kind === 'salary' ? 'salary' : 'extra money'}${to ? ` to ${names[to]}` : ''}`
+              ? `Add ${formatEgp(amount)} EGP ${info.label.toLowerCase()}${target ? ` to ${names[target]}` : ''}`
               : amountText.trim()
                 ? 'Check the amount'
                 : 'Enter an amount'}
@@ -265,8 +365,9 @@ const styles = StyleSheet.create({
   amountInput: { fontFamily: fonts.bold, fontSize: 52, padding: 0, textAlign: 'center' },
   currency: { fontFamily: fonts.medium, fontSize: 18 },
   label: { fontFamily: fonts.medium, fontSize: 13 },
-  tiles: { flexDirection: 'row', gap: 10 },
-  tile: { flex: 1, borderWidth: 1.5, borderRadius: 16, padding: 14, gap: 4 },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  // Four per row: (100% - 3 gaps) / 4.
+  tile: { width: '23.2%', borderWidth: 1.5, borderRadius: 14, paddingVertical: 12, alignItems: 'center', gap: 6 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
     flexDirection: 'row',
@@ -279,8 +380,8 @@ const styles = StyleSheet.create({
   },
   chipDot: { width: 7, height: 7, borderRadius: 4 },
   chipText: { fontFamily: fonts.medium, fontSize: 14 },
-  icon: { width: 38, height: 38, borderRadius: 11, alignItems: 'center', justifyContent: 'center', marginBottom: 6 },
-  kindTitle: { fontFamily: fonts.medium, fontSize: 15 },
+  icon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  kindTitle: { fontFamily: fonts.medium, fontSize: 13 },
   kindHint: { fontFamily: fonts.regular, fontSize: 12.5, lineHeight: 17 },
   input: {
     borderWidth: 1,

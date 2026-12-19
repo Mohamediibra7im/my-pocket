@@ -17,6 +17,7 @@ import {
   type AccountBalance,
   type RecentTransaction,
 } from './repo';
+import { cycleDay, getPayType } from './flags';
 
 export type Weekly = { allowance: number; perWeek: number; week: number; weeks: number; daysLeft: number };
 
@@ -32,7 +33,7 @@ export type HomeData = {
 
 /** Everything the home screen (and the home screen widget) shows for the current cycle. */
 export async function getHomeData(db: SQLiteDatabase): Promise<HomeData> {
-  const [balances, cycleStart, recent, pot, subs, schedules, personalSpent, swept] = await Promise.all([
+  const [balances, cycleStart, recent, pot, subs, schedules, personalSpent, swept, pay] = await Promise.all([
     getBalances(db),
     getCycleStart(db),
     getRecent(db),
@@ -41,6 +42,7 @@ export async function getHomeData(db: SQLiteDatabase): Promise<HomeData> {
     getSchedules(db),
     getPersonalSpent(db),
     sweptThisCycle(db),
+    getPayType(),
   ]);
   const target = potTarget(subs);
 
@@ -52,7 +54,7 @@ export async function getHomeData(db: SQLiteDatabase): Promise<HomeData> {
     const { week, weeks, daysLeftInWeek, nextSalary } = cycleWeeks({
       start,
       today: todayIso(),
-      salaryDay: schedules.salary.day,
+      salaryDay: cycleDay(pay, schedules.salary.day),
     });
     weekly = {
       // Subscription payments come out of the pot, not the weekly money.

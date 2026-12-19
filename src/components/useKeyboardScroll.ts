@@ -21,7 +21,8 @@ type Measurable = { measureInWindow: (cb: (x: number, y: number, w: number, h: n
 export function useKeyboardScroll() {
   const ref = useRef<ComponentRef<typeof ScrollView>>(null);
   const offset = useRef(0);
-  const keyboardHeight = useRef<number | null>(null);
+  // Where the keyboard's top edge is on screen, from the keyboard event itself.
+  const keyboardTop = useRef<number | null>(Keyboard.isVisible() ? (Keyboard.metrics()?.screenY ?? null) : null);
   // The field being typed in, from its own focus event (TextInput.State isn't on every RN version).
   const focused = useRef<Measurable | null>(null);
 
@@ -34,10 +35,9 @@ export function useKeyboardScroll() {
         ?.currentlyFocusedInput?.() ??
       null;
     const scroll = ref.current;
-    if (!input || !scroll || keyboardHeight.current === null) return;
+    if (!input || !scroll || keyboardTop.current === null) return;
     scroll.measureInWindow((_sx, scrollTop, _sw, scrollHeight) => {
-      const keyboardTop = Dimensions.get('window').height - (keyboardHeight.current ?? 0);
-      const limit = Math.min(scrollTop + scrollHeight, keyboardTop) - MARGIN;
+      const limit = Math.min(scrollTop + scrollHeight, keyboardTop.current ?? Infinity) - MARGIN;
       input.measureInWindow((_x, top, _w, height) => {
         if (top + height > limit) scroll.scrollTo({ y: offset.current + top + height - limit, animated: true });
       });
@@ -47,11 +47,12 @@ export function useKeyboardScroll() {
   useEffect(() => {
     if (Platform.OS === 'web') return;
     const shown = Keyboard.addListener('keyboardDidShow', (e) => {
-      keyboardHeight.current = e.endCoordinates.height;
+      // screenY is the keyboard's top; fall back to the screen height minus its height.
+      keyboardTop.current = e.endCoordinates.screenY || Dimensions.get('screen').height - e.endCoordinates.height;
       setTimeout(reveal, 300);
     });
     const hidden = Keyboard.addListener('keyboardDidHide', () => {
-      keyboardHeight.current = null;
+      keyboardTop.current = null;
     });
     return () => {
       shown.remove();

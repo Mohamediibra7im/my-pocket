@@ -12,17 +12,21 @@ const ABOVE_KEYBOARD = 12;
 
 export function useBottomInset() {
   const insets = useSafeAreaInsets();
-  // A page can open with the keyboard already up (it stays up between pages).
-  const [keyboardOpen, setKeyboardOpen] = useState(() => Keyboard.isVisible());
+  // The keyboard's own height, from Android's keyboard events: the installed app doesn't count the
+  // keyboard in the bottom inset the way Expo Go does, so the inset alone left buttons and fields
+  // under it. A page can open with the keyboard already up (it stays up between pages).
+  const [keyboard, setKeyboard] = useState(() => (Keyboard.isVisible() ? (Keyboard.metrics()?.height ?? 0) : 0));
   useEffect(() => {
-    const shown = Keyboard.addListener('keyboardDidShow', () => setKeyboardOpen(true));
-    const hidden = Keyboard.addListener('keyboardDidHide', () => setKeyboardOpen(false));
+    const shown = Keyboard.addListener('keyboardDidShow', (e) => setKeyboard(e.endCoordinates.height));
+    const hidden = Keyboard.addListener('keyboardDidHide', () => setKeyboard(0));
     return () => {
       shown.remove();
       hidden.remove();
     };
   }, []);
   const navigationBar = initialWindowMetrics ? initialWindowMetrics.insets.bottom : insets.bottom;
-  // Over the keyboard, leave the same 12 of air a button has elsewhere.
-  return keyboardOpen ? insets.bottom + ABOVE_KEYBOARD : Math.min(insets.bottom, navigationBar);
+  // Over the keyboard (whichever measure is bigger), with the same 12 of air a button has elsewhere.
+  return keyboard > 0
+    ? Math.max(insets.bottom, keyboard) + ABOVE_KEYBOARD
+    : Math.min(insets.bottom, navigationBar);
 }

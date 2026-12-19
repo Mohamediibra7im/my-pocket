@@ -281,7 +281,7 @@ export default function AddSpending() {
               onFocus={keyboard.onFocus}
               value={place}
               onChangeText={setPlace}
-              placeholder="e.g. Koshary, internet bill, gift for Mum"
+              placeholder="e.g. Koshary, internet bill"
               placeholderTextColor={theme.muted}
               style={[styles.placeInput, { color: theme.text }]}
               returnKeyType="done"

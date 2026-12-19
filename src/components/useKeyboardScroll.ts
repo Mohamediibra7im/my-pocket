@@ -11,6 +11,8 @@ import {
 
 const MARGIN = 24;
 
+type Measurable = { measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void };
+
 /**
  * Keeps the field you're typing in visible above the keyboard on a scrolling page.
  * Spread `scrollProps` on the ScrollView and pass `onFocus` to its TextInputs. Android draws the
@@ -20,11 +22,17 @@ export function useKeyboardScroll() {
   const ref = useRef<ComponentRef<typeof ScrollView>>(null);
   const offset = useRef(0);
   const keyboardHeight = useRef<number | null>(null);
+  // The field being typed in, from its own focus event (TextInput.State isn't on every RN version).
+  const focused = useRef<Measurable | null>(null);
 
   // Measured after the layout settles (the tab bar hides, the window shrinks), against the bottom of
   // the visible scroll area and the keyboard's top, whichever is higher on screen.
   const reveal = () => {
-    const input = TextInput.State.currentlyFocusedInput();
+    const input =
+      focused.current ??
+      (TextInput as unknown as { State?: { currentlyFocusedInput?: () => Measurable | null } }).State
+        ?.currentlyFocusedInput?.() ??
+      null;
     const scroll = ref.current;
     if (!input || !scroll || keyboardHeight.current === null) return;
     scroll.measureInWindow((_sx, scrollTop, _sw, scrollHeight) => {
@@ -60,6 +68,10 @@ export function useKeyboardScroll() {
       },
     },
     // Moving between fields while the keyboard stays open: wait for the layout, then check.
-    onFocus: () => setTimeout(reveal, 300),
+    onFocus: (e?: { currentTarget?: unknown; target?: unknown }) => {
+      const field = (e?.currentTarget ?? e?.target) as Measurable | undefined;
+      if (field && typeof field.measureInWindow === 'function') focused.current = field;
+      setTimeout(reveal, 300);
+    },
   };
 }

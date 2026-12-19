@@ -1,0 +1,8 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "محفظتي"
+  },
+  "android": {
+    "app_name": "محفظتي"
+  }
+}

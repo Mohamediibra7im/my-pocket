@@ -1,5 +1,8 @@
-/** 1 → "1st", 22 → "22nd", 13 → "13th". */
+import { isArabic } from '../i18n/lang';
+
+/** 1 → "1st", 22 → "22nd", 13 → "13th". In Arabic, just the number ("يوم 22" reads naturally). */
 export function ordinal(day: number): string {
+  if (isArabic) return String(day);
   const teen = day % 100 >= 11 && day % 100 <= 13;
   const suffix = teen ? 'th' : (({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[day % 10] ?? 'th');
   return `${day}${suffix}`;
@@ -20,12 +23,16 @@ export function joinTime({ hour, minute, pm }: ClockParts): number {
 /** Minutes since midnight → "9:00 AM". */
 export function formatTime(minutesOfDay: number): string {
   const { hour, minute, pm } = splitTime(minutesOfDay);
-  return `${hour}:${String(minute).padStart(2, '0')} ${pm ? 'PM' : 'AM'}`;
+  const half = isArabic ? (pm ? 'م' : 'ص') : pm ? 'PM' : 'AM';
+  return `${hour}:${String(minute).padStart(2, '0')} ${half}`;
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+// Egypt names months the Gregorian way: يناير … ديسمبر.
+const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+const EN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTHS = isArabic ? AR_MONTHS : EN_MONTHS;
 export const monthName = (month: number) =>
-  [
+  isArabic ? AR_MONTHS[month - 1] : [
     'January',
     'February',
     'March',

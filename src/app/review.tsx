@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { MessageSquareText } from 'lucide-react-native';
+import { ArrowDownLeft, ArrowLeftRight, CreditCard, MessageSquareText, Wallet, type LucideIcon } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { EmptyState } from '../components/EmptyState';
@@ -9,9 +9,9 @@ import { ServiceIcon } from '../components/ServiceIcon';
 import { PAGE_PADDING, SubHeader, SPACE, CARD_RADIUS } from '../components/ui';
 import type { AccountKey } from '../core/budget';
 import { formatEgp, toInputAmount } from '../core/money';
-import { matchService } from '../core/services';
+import { reviewLook, type ReviewKind } from '../core/reviewLook';
 import { useAccounts } from '../db/accounts';
-import { confirmSpendReview, getReviewItems, ignoreReview, type ReviewItem } from '../db/repo';
+import { confirmSpendReview, getReviewItems, getSources, ignoreReview, type ReviewItem } from '../db/repo';
 import { fonts, useTheme } from '../theme';
 
 const when = (ms: number) =>
@@ -26,7 +26,13 @@ export default function ReviewScreen() {
   // The account you picked for each spending, before adding it.
   const [picked, setPicked] = useState<Record<number, AccountKey>>({});
 
-  const load = useCallback(() => getReviewItems(db).then(setItems), [db]);
+  // Each message's card or wallet number, to tell a wallet transfer from a card payment.
+  const [identifiers, setIdentifiers] = useState<Record<number, string>>({});
+  const load = useCallback(async () => {
+    const [list, sources] = await Promise.all([getReviewItems(db), getSources(db)]);
+    setIdentifiers(Object.fromEntries(sources.map((src) => [src.id, src.identifier])));
+    setItems(list);
+  }, [db]);
   useFocusEffect(
     useCallback(() => {
       load();
@@ -50,7 +56,9 @@ export default function ReviewScreen() {
         {items.map((item, i) => {
           const suggested = item.account_key && spendKeys.includes(item.account_key) ? item.account_key : null;
           const account = picked[item.id] ?? suggested ?? 'daily';
-          const title = item.merchant ?? (item.kind === 'extra' ? 'Money in' : 'Card payment');
+          const look = reviewLook(item, item.source_id !== null ? (identifiers[item.source_id] ?? null) : null);
+          const title = look.title;
+          const KindIcon = kindIcons[look.kind];
           return (
             <Appear
               key={item.id}
@@ -58,7 +66,13 @@ export default function ReviewScreen() {
               style={[styles.card, { backgroundColor: theme.card, borderColor: theme.line }]}
             >
               <View style={styles.head}>
-                <ServiceIcon iconKey={matchService(title)} name={title} size={40} />
+                {look.iconKey ? (
+                  <ServiceIcon iconKey={look.iconKey} name={title} size={40} />
+                ) : (
+                  <View style={[styles.kindIcon, { backgroundColor: theme.raised }]}>
+                    <KindIcon color={look.kind === 'in' ? theme.success : theme.text} size={20} />
+                  </View>
+                )}
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={[styles.title, { color: theme.text }]} numberOfLines={1}>
                     {title}
@@ -158,7 +172,17 @@ export default function ReviewScreen() {
   );
 }
 
+// What the message is, when there's no brand to show: money in, a wallet, InstaPay, or a card.
+const kindIcons: Record<ReviewKind, LucideIcon> = {
+  in: ArrowDownLeft,
+  wallet: Wallet,
+  instapay: ArrowLeftRight,
+  card: CreditCard,
+};
+
 const styles = StyleSheet.create({
+  // Same box as a brand icon (ServiceIcon at 40).
+  kindIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   page: { paddingBottom: SPACE.bottom },
   body: { paddingHorizontal: PAGE_PADDING, gap: SPACE.form, paddingTop: SPACE.form },
   card: { borderWidth: 1, borderRadius: CARD_RADIUS, padding: SPACE.inner, gap: SPACE.form },

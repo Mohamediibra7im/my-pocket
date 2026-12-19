@@ -4,6 +4,7 @@ import {
   ArrowDownLeft,
   ArrowLeftRight,
   ArrowUpRight,
+  HandCoins,
   ChartColumn,
   ChevronRight,
   ReceiptText,
@@ -13,10 +14,11 @@ import {
 } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { incomeTitle } from '../../core/incomeTypes';
+import { incomeTitle, typeOf } from '../../core/incomeTypes';
+import { incomeIcons } from '../../components/incomeIcons';
 import type { AccountKey } from '../../core/budget';
 import { filterMovements, type MovementKind } from '../../core/filter';
-import { Card, PAGE_PADDING, ScreenTitle, Section } from '../../components/ui';
+import { Card, PAGE_PADDING, ScreenTitle, Section, SPACE } from '../../components/ui';
 import { formatEgp } from '../../core/money';
 import { getRecent, type RecentTransaction } from '../../db/repo';
 import { fonts, useTheme } from '../../theme';
@@ -35,6 +37,8 @@ function dayTitle(ms: number) {
 function title(t: RecentTransaction, accountNames: Record<string, string>) {
   if (t.kind === 'salary' || t.kind === 'extra') return incomeTitle(t.kind, t.income_type ?? null, t.merchant);
   if (t.merchant) return t.merchant;
+  // A spend with no description: say what it is; its account goes on the second line.
+  if (t.kind === 'spend') return 'Spending';
   if (t.kind === 'transfer') return t.merchant ?? 'Moved money';
   return t.account_key ? accountNames[t.account_key] : 'Spending';
 }
@@ -223,6 +227,23 @@ export default function Activity() {
               {day.items.map((t, i) => {
                 const out = t.direction === 'out';
                 const moved = t.kind === 'transfer';
+                // Icon says what it is: money in by its type, a debt payment, a move, or spending.
+                // Money in on a debt is always a payback, even on rows from before types existed.
+                const incomeType =
+                  t.kind === 'salary' || t.kind === 'extra'
+                    ? t.debt_id
+                      ? 'payback'
+                      : typeOf(t.kind, t.income_type ?? null)
+                    : null;
+                const RowIcon = incomeType
+                  ? incomeIcons[incomeType]
+                  : t.debt_id
+                    ? HandCoins
+                    : moved
+                      ? ArrowLeftRight
+                      : out
+                        ? ArrowUpRight
+                        : ArrowDownLeft;
                 const color = t.account_key ? accountColors[t.account_key] : theme.muted;
                 return (
                   <Appear index={d * 3 + i} key={t.id}>
@@ -233,13 +254,16 @@ export default function Activity() {
                       style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}
                     >
                       <View style={[styles.iconBox, { backgroundColor: theme.raised }]}>
-                        {moved ? (
-                          <ArrowLeftRight color={color} size={18} />
-                        ) : out ? (
-                          <ArrowUpRight color={color} size={18} />
-                        ) : (
-                          <ArrowDownLeft color={color} size={18} />
-                        )}
+                        <RowIcon
+                          size={18}
+                          color={
+                            t.kind === 'salary' || t.kind === 'extra'
+                              ? theme.success
+                              : t.debt_id
+                                ? theme.warning
+                                : color
+                          }
+                        />
                       </View>
                       <View style={{ flex: 1 }}>
                         <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
@@ -250,9 +274,11 @@ export default function Activity() {
                             ? `From ${accountNames[t.account_key]}`
                             : t.account_key
                               ? accountNames[t.account_key]
-                              : t.kind === 'salary'
-                                ? 'Split across accounts'
-                                : ''}
+                              : t.to_account
+                                ? `To ${accountNames[t.to_account]}`
+                                : t.debt_id
+                                  ? 'Paid back to you'
+                                  : 'Split across accounts'}
                           {t.status === 'review' ? ' · needs review' : ''}
                         </Text>
                       </View>
@@ -314,7 +340,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   totalText: { fontFamily: fonts.bold, fontSize: 12 },
-  page: { paddingBottom: 40 },
+  page: { paddingBottom: SPACE.bottom },
   body: { paddingHorizontal: PAGE_PADDING },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 8 },
   iconBox: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },

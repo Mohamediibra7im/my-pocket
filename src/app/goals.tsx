@@ -9,7 +9,7 @@ import { KeyboardRoom } from '../components/KeyboardRoom';
 import { FieldError } from '../components/FieldError';
 import { Appear } from '../components/motion';
 import { ProgressBar } from '../components/ProgressBar';
-import { Card, PAGE_PADDING, Section, SubHeader } from '../components/ui';
+import { Card, PAGE_PADDING, Section, SubHeader, SPACE } from '../components/ui';
 import { checkAddToGoal, freeSavings } from '../core/goals';
 import { formatEgp } from '../core/money';
 import { checkAmount, checkName } from '../core/validation';
@@ -266,7 +266,7 @@ export default function GoalsScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { paddingBottom: 40 },
+  page: { paddingBottom: SPACE.bottom },
   body: { paddingHorizontal: PAGE_PADDING },
   goal: { paddingVertical: 14, gap: 8 },
   goalHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -280,7 +280,7 @@ const styles = StyleSheet.create({
   confirm: { borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12 },
   iconBox: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60 },
-  form: { gap: 10, paddingVertical: 14 },
+  form: { gap: SPACE.form, paddingVertical: SPACE.inner },
   formHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   formTitle: { fontFamily: fonts.medium, fontSize: 14 },
   input: {

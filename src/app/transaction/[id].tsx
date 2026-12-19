@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKeyboardScroll } from '../../components/useKeyboardScroll';
 import { useBottomInset } from '../../components/useBottomInset';
 import { FieldError } from '../../components/FieldError';
-import { Card } from '../../components/ui';
+import { Card, SPACE } from '../../components/ui';
 import { fixedTotal, splitIncome, type AccountKey, type Plan } from '../../core/budget';
 import { formatEgp, toInputAmount } from '../../core/money';
 import { checkAmount, checkName } from '../../core/validation';
@@ -337,8 +337,8 @@ function AccountTag({ keyName }: { keyName: AccountKey }) {
 
 const styles = StyleSheet.create({
   sheet: { flex: 1 },
-  missing: { flex: 1, padding: 24, justifyContent: 'center', gap: 16 },
-  content: { padding: 24, gap: 24 },
+  missing: { flex: 1, padding: SPACE.page, justifyContent: 'center', gap: 16 },
+  content: { padding: SPACE.page, gap: SPACE.block },
   header: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
   title: { fontFamily: fonts.bold, fontSize: 20 },
   when: { fontFamily: fonts.regular, fontSize: 13, marginTop: 2 },
@@ -384,7 +384,7 @@ const styles = StyleSheet.create({
   splitName: { flex: 1, fontFamily: fonts.medium, fontSize: 15 },
   splitAmount: { fontFamily: fonts.bold, fontSize: 15 },
   note: { fontFamily: fonts.regular, fontSize: 13, textAlign: 'center', lineHeight: 19 },
-  footer: { flexDirection: 'row', gap: 10, paddingHorizontal: 24, paddingTop: 12, borderTopWidth: 1 },
+  footer: { flexDirection: 'row', gap: 10, paddingHorizontal: SPACE.page, paddingTop: 12, borderTopWidth: 1 },
   deleteButton: {
     flexDirection: 'row',
     alignItems: 'center',

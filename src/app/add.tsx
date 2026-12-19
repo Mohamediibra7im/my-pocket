@@ -4,6 +4,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { ClipboardPaste, PenLine, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SPACE } from '../components/ui';
 import { AmountCard } from '../components/AmountCard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKeyboardScroll } from '../components/useKeyboardScroll';
@@ -327,7 +328,7 @@ export default function AddSpending() {
 
 const styles = StyleSheet.create({
   sheet: { flex: 1 },
-  content: { padding: 24, gap: 24 },
+  content: { padding: SPACE.page, gap: SPACE.block },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   title: { fontFamily: fonts.bold, fontSize: 20 },
   close: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
@@ -382,7 +383,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   placeInput: { flex: 1, minWidth: 0, paddingVertical: 13, fontFamily: fonts.regular, fontSize: 15, borderWidth: 0 },
-  footer: { paddingHorizontal: 24, paddingTop: 12, borderTopWidth: 1 },
+  footer: { paddingHorizontal: SPACE.page, paddingTop: 12, borderTopWidth: 1 },
   button: { borderRadius: 16, paddingVertical: 16, alignItems: 'center' },
   buttonText: { fontFamily: fonts.bold, fontSize: 16 },
 });

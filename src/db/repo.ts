@@ -169,12 +169,16 @@ export type RecentTransaction = {
   status: 'confirmed' | 'review';
   /** Salary and extra money only: what kind of money came in (core/incomeTypes). */
   income_type?: string | null;
+  /** The debt this pays, if any. */
+  debt_id?: number | null;
+  /** Income that went whole to one account. */
+  to_account?: string | null;
 };
 
 /** Latest money movements, without the internal allocation rows. */
 export async function getRecent(db: SQLiteDatabase, limit = 10): Promise<RecentTransaction[]> {
   return db.getAllAsync<RecentTransaction>(
-    `SELECT id, created_at, kind, direction, amount, account_key, merchant, status, income_type
+    `SELECT id, created_at, kind, direction, amount, account_key, merchant, status, income_type, debt_id, to_account
        FROM transactions WHERE parent_id IS NULL AND kind != 'allocation' AND status = 'confirmed'
       ORDER BY created_at DESC, id DESC LIMIT ?`,
     limit,
@@ -864,11 +868,12 @@ export async function payDebt(
       );
     } else {
       const { lastInsertRowId } = await db.runAsync(
-        "INSERT INTO transactions (created_at, kind, direction, amount, merchant, debt_id, income_type) VALUES (?, 'extra', 'in', ?, ?, ?, 'payback')",
+        "INSERT INTO transactions (created_at, kind, direction, amount, merchant, debt_id, income_type, to_account) VALUES (?, 'extra', 'in', ?, ?, ?, 'payback', ?)",
         at,
         amount,
         `${debt.name} paid you back`,
         debt.id,
+        accountKey,
       );
       await allocate(db, lastInsertRowId, { [accountKey]: amount }, at);
     }

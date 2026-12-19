@@ -20,7 +20,7 @@ import { EmptyState } from '../components/EmptyState';
 import { FieldError } from '../components/FieldError';
 import { Appear } from '../components/motion';
 import { ProgressBar } from '../components/ProgressBar';
-import { Card, PAGE_PADDING, Section, SubHeader } from '../components/ui';
+import { Card, PAGE_PADDING, Section, SubHeader, SPACE } from '../components/ui';
 import { useKeyboardScroll } from '../components/useKeyboardScroll';
 import type { AccountKey } from '../core/budget';
 import { checkDebtPayment, debtLeft, debtTotals, type Debt, type DebtDirection } from '../core/debts';
@@ -565,7 +565,7 @@ export default function DebtsScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { paddingBottom: 40 },
+  page: { paddingBottom: SPACE.bottom },
   body: { paddingHorizontal: PAGE_PADDING },
   // One spacing scale, matching ui.tsx: 18 between blocks, 14 inside cards, 6 from a label to its field.
   summary: { flexDirection: 'row', gap: 10, marginTop: 18 },
@@ -617,7 +617,7 @@ const styles = StyleSheet.create({
   confirm: { flex: 1, height: CONTROL, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   iconBox: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60 },
-  form: { gap: 14, paddingVertical: 14 },
+  form: { gap: SPACE.form, paddingVertical: SPACE.inner },
   formHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   formTitle: { fontFamily: fonts.medium, fontSize: 14 },
   field: { gap: 6 },

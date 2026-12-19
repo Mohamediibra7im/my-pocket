@@ -9,7 +9,7 @@ import { KeyboardRoom } from '../components/KeyboardRoom';
 import { CalendarPicker } from '../components/CalendarPicker';
 import { FieldError } from '../components/FieldError';
 import { Appear } from '../components/motion';
-import { Card, PAGE_PADDING, Section, SubHeader } from '../components/ui';
+import { Card, PAGE_PADDING, Section, SubHeader, SPACE } from '../components/ui';
 import { dueLabel } from '../core/expected';
 import { formatEgp, toInputAmount } from '../core/money';
 import { formatDate } from '../core/reminders';
@@ -259,7 +259,7 @@ export default function ExpectedScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { paddingBottom: 40 },
+  page: { paddingBottom: SPACE.bottom },
   body: { paddingHorizontal: PAGE_PADDING },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 68 },
   avatar: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
@@ -270,7 +270,7 @@ const styles = StyleSheet.create({
   gotItText: { fontFamily: fonts.medium, fontSize: 13 },
   delete: { width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64 },
-  form: { gap: 10, paddingVertical: 14 },
+  form: { gap: SPACE.form, paddingVertical: SPACE.inner },
   formHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   formTitle: { fontFamily: fonts.medium, fontSize: 14 },
   input: {

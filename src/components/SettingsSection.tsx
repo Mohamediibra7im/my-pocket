@@ -16,7 +16,7 @@ import { DayTimePicker } from './DayTimePicker';
 import { formatTime, ordinal } from '../core/reminders';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { KeyboardRoom } from './KeyboardRoom';
-import { Card, FieldRow, PAGE_PADDING, Section, SubHeader } from './ui';
+import { Card, FieldRow, PAGE_PADDING, Section, SPACE, SubHeader } from './ui';
 import { type AccountKey, type ExtraKey, type Plan } from '../core/budget';
 import { formatEgp, parseAmount } from '../core/money';
 import { checkIdentifier, checkName, checkPercents } from '../core/validation';
@@ -847,7 +847,7 @@ const styles = StyleSheet.create({
   accountRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56 },
   swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   swatch: { width: 34, height: 34, borderRadius: 17, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  page: { paddingBottom: 40 },
+  page: { paddingBottom: SPACE.bottom },
   body: { paddingHorizontal: PAGE_PADDING },
   hint: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 19 },
   sourceRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60 },

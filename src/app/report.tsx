@@ -19,7 +19,7 @@ import { EmptyState } from '../components/EmptyState';
 import { FieldError } from '../components/FieldError';
 import { Appear, sheetIn } from '../components/motion';
 import { ServiceIcon } from '../components/ServiceIcon';
-import { Card, PAGE_PADDING, Section } from '../components/ui';
+import { Card, PAGE_PADDING, Section, SPACE, CARD_RADIUS } from '../components/ui';
 import { formatEgp } from '../core/money';
 import {
   change,
@@ -371,7 +371,7 @@ function Fact({ label, value, note }: { label: string; value: string; note: stri
 }
 
 const styles = StyleSheet.create({
-  page: { paddingHorizontal: PAGE_PADDING, paddingBottom: 40 },
+  page: { paddingHorizontal: PAGE_PADDING, paddingBottom: SPACE.bottom },
   topRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { flex: 1, fontFamily: fonts.bold, fontSize: 28, lineHeight: 34 },
   cardLabel: { fontFamily: fonts.medium, fontSize: 13, marginBottom: 12 },
@@ -404,7 +404,7 @@ const styles = StyleSheet.create({
   // Fixed columns so percentages and amounts line up from row to row.
   share: { width: 44, textAlign: 'right', fontFamily: fonts.regular, fontSize: 13 },
   amount: { minWidth: 84, textAlign: 'right', fontFamily: fonts.bold, fontSize: 15 },
-  card: { borderRadius: 20, borderWidth: 1, padding: 16 },
+  card: { borderRadius: CARD_RADIUS, borderWidth: 1, padding: SPACE.inner },
   stack: { flexDirection: 'row', height: 8, gap: 3, marginBottom: 8 },
   facts: { flexDirection: 'row', marginTop: 12 },
   fact: { flex: 1, gap: 3 },

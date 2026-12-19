@@ -18,7 +18,7 @@ import {
 import { useCallback, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Appear } from '../../components/motion';
-import { Card, PAGE_PADDING, ScreenTitle, Section } from '../../components/ui';
+import { Card, PAGE_PADDING, ScreenTitle, Section, SPACE } from '../../components/ui';
 import { fixedTotal } from '../../core/budget';
 import { formatEgp } from '../../core/money';
 import { formatTime, ordinal } from '../../core/reminders';
@@ -310,7 +310,7 @@ function UpdateRow() {
 }
 
 const styles = StyleSheet.create({
-  page: { paddingBottom: 40 },
+  page: { paddingBottom: SPACE.bottom },
   body: { paddingHorizontal: PAGE_PADDING },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64 },
   icon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },

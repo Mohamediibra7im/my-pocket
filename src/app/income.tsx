@@ -1,21 +1,12 @@
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import {
-  Award,
-  BriefcaseBusiness,
-  Gift,
-  HandCoins,
-  Laptop,
-  ReceiptText,
-  UserRoundCheck,
-  X,
-  type LucideIcon,
-} from 'lucide-react-native';
+import { X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { checkDebtPayment, debtLeft, type Debt } from '../core/debts';
 import { incomeTypeOrder, incomeTypes, type IncomeType } from '../core/incomeTypes';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { incomeIcons } from '../components/incomeIcons';
 import { AmountCard } from '../components/AmountCard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKeyboardScroll } from '../components/useKeyboardScroll';
@@ -23,7 +14,7 @@ import { useBottomInset } from '../components/useBottomInset';
 import { FieldError } from '../components/FieldError';
 import { ModeSwitch } from '../components/ModeSwitch';
 import { Appear } from '../components/motion';
-import { Card } from '../components/ui';
+import { Card, SPACE } from '../components/ui';
 import { fixedTotal, splitIncome, type AccountKey, type Plan } from '../core/budget';
 import { formatEgp } from '../core/money';
 import { checkAmount, checkName } from '../core/validation';
@@ -40,17 +31,7 @@ import {
 } from '../db/repo';
 import { fonts, useTheme } from '../theme';
 
-// Each icon shows what the money is: a job, side work on a laptop, a reward, a present, a receipt
-// paid back, money handed to you, and a person who has settled up.
-const icons: Record<IncomeType, LucideIcon> = {
-  salary: BriefcaseBusiness,
-  freelance: Laptop,
-  bonus: Award,
-  gift: Gift,
-  refund: ReceiptText,
-  borrowed: HandCoins,
-  payback: UserRoundCheck,
-};
+const icons = incomeIcons;
 
 /** "?type=" from other screens: an income type, or the old "extra" (expected money, a bank message). */
 const typeFromParam = (p?: string): IncomeType =>
@@ -356,7 +337,7 @@ export default function Income() {
 
 const styles = StyleSheet.create({
   sheet: { flex: 1 },
-  content: { padding: 24, gap: 22 },
+  content: { padding: SPACE.page, gap: SPACE.block },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   close: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   amountBlock: { alignItems: 'center', gap: 8, paddingVertical: 8 },
@@ -396,7 +377,7 @@ const styles = StyleSheet.create({
   partName: { flex: 1, fontFamily: fonts.medium, fontSize: 14 },
   partShare: { fontFamily: fonts.medium, fontSize: 12, width: 40, textAlign: 'right' },
   partValue: { fontFamily: fonts.bold, fontSize: 14, minWidth: 72, textAlign: 'right' },
-  footer: { paddingHorizontal: 24, paddingTop: 12, borderTopWidth: 1 },
+  footer: { paddingHorizontal: SPACE.page, paddingTop: 12, borderTopWidth: 1 },
   button: { borderRadius: 16, paddingVertical: 16, alignItems: 'center' },
   buttonText: { fontFamily: fonts.bold, fontSize: 16 },
 });

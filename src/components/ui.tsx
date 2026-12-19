@@ -5,6 +5,21 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fonts, useTheme } from '../theme';
 
 export const PAGE_PADDING = 20;
+/** One spacing scale for every page, so gaps match everywhere. */
+export const SPACE = {
+  /** Left and right edge of every page. */
+  page: PAGE_PADDING,
+  /** Between blocks and sections on a page. */
+  block: 18,
+  /** Inside a card. */
+  inner: 16,
+  /** Between fields in a form. */
+  form: 12,
+  /** Below the last block, so it clears the bar. */
+  bottom: 40,
+};
+/** Corner radius of every card. */
+export const CARD_RADIUS = 18;
 /** Fixed widths so inputs and units line up in one column across a page. */
 export const FIELD_WIDTH = 132;
 export const LEAD_WIDTH = 18;
@@ -161,14 +176,14 @@ const styles = StyleSheet.create({
   titleLine: { flex: 1, lineHeight: 34 },
   title: { fontFamily: fonts.bold, fontSize: 28 },
   subtitle: { fontFamily: fonts.regular, fontSize: 14 },
-  section: { gap: 8, marginTop: 18 },
+  section: { gap: 8, marginTop: SPACE.block },
   sectionHead: { gap: 2 },
   sectionTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   sectionTitle: { fontFamily: fonts.bold, fontSize: 17 },
   hint: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 19 },
-  card: { borderWidth: 1, borderRadius: 18, paddingHorizontal: 14 },
+  card: { borderWidth: 1, borderRadius: CARD_RADIUS, paddingHorizontal: SPACE.inner },
   divider: { height: 1 },
-  plain: { paddingVertical: 16, gap: 12 },
+  plain: { paddingVertical: SPACE.inner, gap: SPACE.form },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 54 },
   lead: { width: LEAD_WIDTH, alignItems: 'center' },
   label: { flex: 1, fontFamily: fonts.medium, fontSize: 15 },

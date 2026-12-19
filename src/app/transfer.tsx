@@ -3,12 +3,12 @@ import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { ArrowDown, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKeyboardScroll } from '../components/useKeyboardScroll';
 import { useBottomInset } from '../components/useBottomInset';
-import { amountStyle } from '../components/ui';
-import { FieldError } from '../components/FieldError';
+import { SPACE } from '../components/ui';
+import { AmountCard } from '../components/AmountCard';
 import type { AccountKey } from '../core/budget';
 import { formatEgp } from '../core/money';
 import { checkAmount } from '../core/validation';
@@ -104,22 +104,16 @@ export default function Transfer() {
           </Pressable>
         </View>
 
-        <Appear index={0} style={styles.amountBlock}>
-          <View style={styles.amountRow}>
-            <TextInput
-              onFocus={keyboard.onFocus}
-              value={amountText}
-              onChangeText={setAmountText}
-              placeholder="0"
-              placeholderTextColor={theme.muted}
-              keyboardType="decimal-pad"
-              autoFocus
-              style={[styles.amountInput, { color: theme.text, ...amountStyle(amountText, 52) }]}
-              accessibilityLabel="Amount to move in EGP"
-            />
-            <Text style={[styles.currency, { color: theme.muted }]}>EGP</Text>
-          </View>
-          <FieldError message={error} />
+        <Appear index={0}>
+          <AmountCard
+            label="Moving"
+            tone="out"
+            value={amountText}
+            onChangeText={setAmountText}
+            onFocus={keyboard.onFocus}
+            autoFocus
+            error={error}
+          />
         </Appear>
 
         <Appear index={1} style={{ gap: 10 }}>
@@ -160,7 +154,7 @@ export default function Transfer() {
 
 const styles = StyleSheet.create({
   sheet: { flex: 1 },
-  content: { padding: 24, gap: 20 },
+  content: { padding: SPACE.page, gap: SPACE.block },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   title: { fontFamily: fonts.bold, fontSize: 20 },
   close: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
@@ -189,7 +183,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  footer: { paddingHorizontal: 24, paddingTop: 12, borderTopWidth: 1 },
+  footer: { paddingHorizontal: SPACE.page, paddingTop: 12, borderTopWidth: 1 },
   button: { borderRadius: 16, paddingVertical: 16, alignItems: 'center' },
   buttonText: { fontFamily: fonts.bold, fontSize: 16 },
 });

@@ -8,7 +8,7 @@ import { KeyboardRoom } from '../../components/KeyboardRoom';
 import { CalendarPicker } from '../../components/CalendarPicker';
 import { FieldError } from '../../components/FieldError';
 import { ProgressBar } from '../../components/ProgressBar';
-import { Card, PAGE_PADDING, ScreenTitle, Section } from '../../components/ui';
+import { Card, PAGE_PADDING, ScreenTitle, Section, SPACE } from '../../components/ui';
 import { formatEgp, toInputAmount } from '../../core/money';
 import { formatDate } from '../../core/reminders';
 import { daysUntil, potStatus, potTarget, todayIso, type Cycle, type Subscription } from '../../core/subscriptions';
@@ -614,7 +614,7 @@ const styles = StyleSheet.create({
   paidLabel: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   undoText: { fontFamily: fonts.medium, fontSize: 13 },
   paidText: { fontFamily: fonts.medium, fontSize: 14 },
-  page: { paddingBottom: 40 },
+  page: { paddingBottom: SPACE.bottom },
   body: { paddingHorizontal: PAGE_PADDING },
   potTop: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
   big: { fontFamily: fonts.bold, fontSize: 32 },
@@ -637,7 +637,7 @@ const styles = StyleSheet.create({
   badge: { borderWidth: 1, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 1 },
   badgeText: { fontFamily: fonts.medium, fontSize: 11 },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60 },
-  form: { gap: 10, paddingVertical: 14 },
+  form: { gap: SPACE.form, paddingVertical: SPACE.inner },
   formHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   formTitle: { fontFamily: fonts.medium, fontSize: 14 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

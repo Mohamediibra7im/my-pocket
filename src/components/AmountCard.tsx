@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { fonts, useTheme } from '../theme';
 import { FieldError } from './FieldError';
+import { CARD_RADIUS, SPACE } from './ui';
 
 /**
  * The amount you're entering, as a card: a label and the currency on top, the big number below
@@ -61,7 +62,7 @@ export function AmountCard({
 }
 
 const styles = StyleSheet.create({
-  card: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 16, gap: 6 },
+  card: { borderWidth: 1, borderRadius: CARD_RADIUS, padding: SPACE.inner, gap: 6 },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   labelRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   dot: { width: 8, height: 8, borderRadius: 4 },

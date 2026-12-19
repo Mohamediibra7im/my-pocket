@@ -6,7 +6,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { EmptyState } from '../components/EmptyState';
 import { Appear } from '../components/motion';
 import { ServiceIcon } from '../components/ServiceIcon';
-import { PAGE_PADDING, SubHeader } from '../components/ui';
+import { PAGE_PADDING, SubHeader, SPACE, CARD_RADIUS } from '../components/ui';
 import type { AccountKey } from '../core/budget';
 import { formatEgp, toInputAmount } from '../core/money';
 import { matchService } from '../core/services';
@@ -159,9 +159,9 @@ export default function ReviewScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { paddingBottom: 40 },
-  body: { paddingHorizontal: PAGE_PADDING, gap: 12, paddingTop: 12 },
-  card: { borderWidth: 1, borderRadius: 20, padding: 14, gap: 12 },
+  page: { paddingBottom: SPACE.bottom },
+  body: { paddingHorizontal: PAGE_PADDING, gap: SPACE.form, paddingTop: SPACE.form },
+  card: { borderWidth: 1, borderRadius: CARD_RADIUS, padding: SPACE.inner, gap: SPACE.form },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   title: { fontFamily: fonts.bold, fontSize: 15 },
   meta: { fontFamily: fonts.regular, fontSize: 12.5 },

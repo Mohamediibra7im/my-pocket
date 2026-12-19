@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { FieldError } from '../../components/FieldError';
 import { Appear } from '../../components/motion';
-import { Card, PAGE_PADDING, Section, SubHeader } from '../../components/ui';
+import { Card, PAGE_PADDING, Section, SubHeader, SPACE } from '../../components/ui';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { backupFileName, checkBackup, type Backup } from '../../core/backup';
 import { useAccounts } from '../../db/accounts';
@@ -198,7 +198,7 @@ export default function BackupScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { paddingBottom: 40 },
+  page: { paddingBottom: SPACE.bottom },
   body: { paddingHorizontal: PAGE_PADDING },
   button: {
     flexDirection: 'row',

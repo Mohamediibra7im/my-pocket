@@ -19,7 +19,7 @@ import {
 import { lowAccounts } from '../../core/alerts';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Donut } from '../../components/Donut';
-import { PAGE_PADDING, ScreenTitle, Section } from '../../components/ui';
+import { PAGE_PADDING, ScreenTitle, Section, SPACE, CARD_RADIUS } from '../../components/ui';
 import { ProgressBar } from '../../components/ProgressBar';
 import { formatEgp } from '../../core/money';
 import { useBalances } from '../../db/useBalances';
@@ -378,12 +378,12 @@ const styles = StyleSheet.create({
     paddingVertical: 15,
   },
   moveText: { fontFamily: fonts.medium, fontSize: 15 },
-  scroll: { paddingBottom: 32 },
-  page: { paddingHorizontal: PAGE_PADDING, gap: 16, paddingTop: 8 },
+  scroll: { paddingBottom: SPACE.bottom },
+  page: { paddingHorizontal: PAGE_PADDING, gap: SPACE.block, paddingTop: 8 },
   label: { fontFamily: fonts.medium, fontSize: 13 },
   currency: { fontFamily: fonts.medium, fontSize: 15 },
   small: { fontFamily: fonts.regular, fontSize: 12 },
-  card: { borderRadius: 20, borderWidth: 1, padding: 16 },
+  card: { borderRadius: CARD_RADIUS, borderWidth: 1, padding: SPACE.inner },
   weekCard: { flexDirection: 'row', gap: 14, alignItems: 'stretch' },
   weekAccent: { width: 4, borderRadius: 2 },
   weekAmount: { fontFamily: fonts.bold, fontSize: 30 },

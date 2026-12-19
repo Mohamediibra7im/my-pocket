@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { Lock, MessageSquareText, PieChart } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { SPACE } from '../components/ui';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBottomInset } from '../components/useBottomInset';
 import { Logo } from '../components/Logo';
@@ -89,7 +90,7 @@ export default function Welcome() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, paddingHorizontal: 24, justifyContent: 'space-between', gap: 24 },
+  page: { flex: 1, paddingHorizontal: SPACE.page, justifyContent: 'space-between', gap: SPACE.block },
   hero: { alignItems: 'center', gap: 10 },
   name: { fontFamily: fonts.bold, fontSize: 36, marginTop: 8 },
   tagline: { fontFamily: fonts.regular, fontSize: 16 },

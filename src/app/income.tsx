@@ -273,13 +273,21 @@ export default function Income() {
         {type !== 'payback' && (
         <Appear index={3} style={{ gap: 10 }}>
           <Text style={[styles.label, { color: theme.muted }]}>
-            {type === 'borrowed' ? 'Who lent you' : 'From (optional)'}
+            {type === 'borrowed' ? 'Who lent you' : type === 'opening' ? 'Note (optional)' : 'From (optional)'}
           </Text>
           <TextInput
             onFocus={keyboard.onFocus}
             value={from}
             onChangeText={setFrom}
-            placeholder={type === 'salary' ? 'e.g. Company name' : type === 'borrowed' ? 'e.g. Ahmed' : 'e.g. Scori'}
+            placeholder={
+              type === 'salary'
+                ? 'e.g. Company name'
+                : type === 'borrowed'
+                  ? 'e.g. Ahmed'
+                  : type === 'opening'
+                    ? 'e.g. Cash at home'
+                    : 'e.g. Scori'
+            }
             placeholderTextColor={theme.muted}
             style={[styles.input, { color: theme.text, backgroundColor: theme.card, borderColor: theme.line }]}
             maxLength={60}

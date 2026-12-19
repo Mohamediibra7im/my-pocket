@@ -26,6 +26,82 @@ import { useBalances } from '../../db/useBalances';
 import { fonts, useTheme } from '../../theme';
 import { useAccounts } from '../../db/accounts';
 import { Appear } from '../../components/motion';
+import { common, plural, withCurrency } from '../../i18n/common';
+import { defineStrings, flipX, isArabic } from '../../i18n/lang';
+
+const days = (n: number) =>
+  plural(n, { one: 'day', many: 'days' }, { one: 'يوم واحد', two: 'يومين', few: 'أيام', many: 'يومًا' });
+
+const messages = (n: number) =>
+  plural(
+    n,
+    { one: 'bank message', many: 'bank messages' },
+    { one: 'رسالة بنك واحدة', two: 'رسالتا بنك', few: 'رسائل بنك', many: 'رسالة بنك' },
+  );
+
+const s = defineStrings({
+  en: {
+    youOwe: (amount: string) => `You owe ${withCurrency(amount)}`,
+    owedToYou: (amount: string) => `Owed to you ${withCurrency(amount)}`,
+    debts: 'Debts',
+    nothingOwed: 'Nothing owed either way',
+    noIncome: 'No income this month yet',
+    noIncomeBody: 'Add this month’s income to start. It’s split across your accounts.',
+    addIncome: 'Add income',
+    leftNow: 'Left now',
+    leftMonth: 'Left this month',
+    canSpendWeek: 'You can spend this week',
+    overWeek: 'Over this week by',
+    weekLine: (week: number, weeks: number, daysLeft: number) => `Week ${week} of ${weeks} · ${days(daysLeft)} left`,
+    sweepTitle: 'Month’s end: move leftovers',
+    sweepBody: (savings: string) => `What’s left goes to ${savings}.`,
+    sweepButton: (amount: string, savings: string) => `Move ${withCurrency(amount)} to ${savings}`,
+    toReview: (n: number) => `${messages(n)} to review`,
+    nothingCounts: 'Nothing counts until you add it',
+    overBy: (name: string, amount: string) => `${name} is over by ${withCurrency(amount)}`,
+    runningLow: (name: string) => `${name} is running low`,
+    leftOf: (left: string, of: string) => `${withCurrency(left)} left of ${of}`,
+    moveTo: (name: string) => `Move money to ${name}`,
+    topUp: 'Top up',
+    accounts: 'Accounts',
+    accountsHint: 'What’s left in each, this month.',
+    moveBetween: 'Move money between accounts',
+    fromName: (amount: string, name: string) => `${withCurrency(amount)} from ${name}`,
+    comingIn: 'Coming in',
+    more: (n: number) => `${n} more`,
+  },
+  ar: {
+    youOwe: (amount: string) => `عليك ${withCurrency(amount)}`,
+    owedToYou: (amount: string) => `لك ${withCurrency(amount)}`,
+    debts: 'الديون',
+    nothingOwed: 'لا ديون عليك ولا لك',
+    noIncome: 'لا دخل هذا الشهر بعد',
+    noIncomeBody: 'أضف دخل هذا الشهر لتبدأ، ويُقسَّم على حساباتك.',
+    addIncome: 'إضافة دخل',
+    leftNow: 'المتبقي الآن',
+    leftMonth: 'المتبقي هذا الشهر',
+    canSpendWeek: 'يمكنك صرف هذا الأسبوع',
+    overWeek: 'تجاوزت هذا الأسبوع بـ',
+    weekLine: (week: number, weeks: number, daysLeft: number) =>
+      `الأسبوع ${week} من ${weeks} · باقي ${days(daysLeft)}`,
+    sweepTitle: 'نهاية الشهر: انقل المتبقي',
+    sweepBody: (savings: string) => `ما تبقى يذهب إلى ${savings}.`,
+    sweepButton: (amount: string, savings: string) => `انقل ${withCurrency(amount)} إلى ${savings}`,
+    toReview: (n: number) => `${messages(n)} للمراجعة`,
+    nothingCounts: 'لا يُحتسب شيء حتى تضيفه',
+    overBy: (name: string, amount: string) => `${name} تجاوز الميزانية بـ ${withCurrency(amount)}`,
+    runningLow: (name: string) => `${name} قارب على النفاد`,
+    leftOf: (left: string, of: string) => `باقي ${withCurrency(left)} من ${of}`,
+    moveTo: (name: string) => `انقل أموالًا إلى ${name}`,
+    topUp: 'زوِّد',
+    accounts: 'الحسابات',
+    accountsHint: 'المتبقي في كل حساب هذا الشهر.',
+    moveBetween: 'تحويل الأموال بين الحسابات',
+    fromName: (amount: string, name: string) => `${withCurrency(amount)} من ${name}`,
+    comingIn: 'قادمة',
+    more: (n: number) => `${n} أخرى`,
+  },
+});
 
 export default function Home() {
   const theme = useTheme();
@@ -79,20 +155,20 @@ export default function Home() {
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={[styles.alertTitle, { color: theme.text }]}>
           {debts.owe > 0
-            ? `You owe ${formatEgp(debts.owe)} EGP`
+            ? s.youOwe(formatEgp(debts.owe))
             : debts.owed > 0
-              ? `Owed to you ${formatEgp(debts.owed)} EGP`
-              : 'Debts'}
+              ? s.owedToYou(formatEgp(debts.owed))
+              : s.debts}
         </Text>
         <Text style={[styles.small, { color: theme.muted }]}>
           {debts.owe > 0 && debts.owed > 0
-            ? `Owed to you ${formatEgp(debts.owed)} EGP`
+            ? s.owedToYou(formatEgp(debts.owed))
             : debts.owe > 0 || debts.owed > 0
-              ? 'Debts'
-              : 'Nothing owed either way'}
+              ? s.debts
+              : s.nothingOwed}
         </Text>
       </View>
-      <ChevronRight color={theme.muted} size={18} />
+      <ChevronRight color={theme.muted} size={18} style={flipX} />
     </Pressable>
   );
 
@@ -104,8 +180,8 @@ export default function Home() {
   return (
     <ScrollView contentContainerStyle={styles.scroll}>
       <ScreenTitle
-        title="My Pocket"
-        subtitle={new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
+        title={common.appName}
+        subtitle={new Date().toLocaleDateString(isArabic ? 'ar-EG-u-nu-latn' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
       />
       <View style={styles.page}>
         {cycleStart === null && (
@@ -118,9 +194,9 @@ export default function Home() {
                 <BriefcaseBusiness color={theme.success} size={18} />
               </View>
               <View style={{ flex: 1, gap: 2 }}>
-                <Text style={[styles.alertTitle, { color: theme.text }]}>No salary this month yet</Text>
+                <Text style={[styles.alertTitle, { color: theme.text }]}>{s.noIncome}</Text>
                 <Text style={[styles.small, { color: theme.muted }]}>
-                  Record it when it lands and it’s split across your accounts.
+                  {s.noIncomeBody}
                 </Text>
               </View>
             </View>
@@ -129,13 +205,13 @@ export default function Home() {
               accessibilityRole="button"
               style={({ pressed }) => [styles.sweepButton, { backgroundColor: theme.success, opacity: pressed ? 0.8 : 1 }]}
             >
-              <Text style={[styles.sweepButtonText, { color: theme.background }]}>Record salary</Text>
+              <Text style={[styles.sweepButtonText, { color: theme.background }]}>{s.addIncome}</Text>
             </Pressable>
           </Appear>
         )}
 
         <Donut
-          title={cycleStart === null ? 'Left now' : 'Left this month'}
+          title={cycleStart === null ? s.leftNow : s.leftMonth}
           parts={shown.map((b) => ({
             key: b.key,
             value: b.left,
@@ -152,7 +228,7 @@ export default function Home() {
             <View style={[styles.weekAccent, { backgroundColor: accountColors.personal }]} />
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={[styles.label, { color: theme.muted }]}>
-                {weekly.allowance >= 0 ? 'You can spend this week' : 'Over this week by'}
+                {weekly.allowance >= 0 ? s.canSpendWeek : s.overWeek}
               </Text>
               <Text
                 style={[
@@ -168,11 +244,10 @@ export default function Home() {
                 ]}
               >
                 {formatEgp(Math.abs(weekly.allowance))}
-                <Text style={[styles.currency, { color: theme.muted }]}> EGP</Text>
+                <Text style={[styles.currency, { color: theme.muted }]}> {common.currency}</Text>
               </Text>
               <Text style={[styles.small, { color: theme.muted }]}>
-                Week {weekly.week + 1} of {weekly.weeks} · {weekly.daysLeft} {weekly.daysLeft === 1 ? 'day' : 'days'}{' '}
-                left
+                {s.weekLine(weekly.week + 1, weekly.weeks, weekly.daysLeft)}
               </Text>
             </View>
           </Appear>
@@ -188,8 +263,8 @@ export default function Home() {
                 <PiggyBank color={accountColors.savings} size={18} />
               </View>
               <View style={{ flex: 1, gap: 2 }}>
-                <Text style={[styles.alertTitle, { color: theme.text }]}>Month’s end: move leftovers</Text>
-                <Text style={[styles.small, { color: theme.muted }]}>What’s left goes to {accountNames.savings}.</Text>
+                <Text style={[styles.alertTitle, { color: theme.text }]}>{s.sweepTitle}</Text>
+                <Text style={[styles.small, { color: theme.muted }]}>{s.sweepBody(accountNames.savings)}</Text>
               </View>
             </View>
             <View style={styles.sweepList}>
@@ -197,7 +272,7 @@ export default function Home() {
                 <View key={key} style={styles.sweepRow}>
                   <View style={[styles.sweepDot, { backgroundColor: accountColors[key] }]} />
                   <Text style={[styles.sweepName, { color: theme.text }]}>{accountNames[key]}</Text>
-                  <Text style={[styles.sweepValue, { color: theme.text }]}>{formatEgp(value)} EGP</Text>
+                  <Text style={[styles.sweepValue, { color: theme.text }]}>{withCurrency(formatEgp(value))}</Text>
                 </View>
               ))}
             </View>
@@ -211,7 +286,7 @@ export default function Home() {
               ]}
             >
               <Text style={[styles.sweepButtonText, { color: theme.background }]}>
-                Move {formatEgp(sweepTotal)} EGP to {accountNames.savings}
+                {s.sweepButton(formatEgp(sweepTotal), accountNames.savings)}
               </Text>
             </Pressable>
           </Appear>
@@ -231,11 +306,11 @@ export default function Home() {
             </View>
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={[styles.alertTitle, { color: theme.text }]}>
-                {toReview} {toReview === 1 ? 'bank message' : 'bank messages'} to review
+                {s.toReview(toReview)}
               </Text>
-              <Text style={[styles.small, { color: theme.muted }]}>Nothing counts until you add it</Text>
+              <Text style={[styles.small, { color: theme.muted }]}>{s.nothingCounts}</Text>
             </View>
-            <ChevronRight color={theme.muted} size={18} />
+            <ChevronRight color={theme.muted} size={18} style={flipX} />
           </Pressable>
         )}
 
@@ -254,23 +329,23 @@ export default function Home() {
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.alertTitle, { color }]}>
                       {a.level === 'danger'
-                        ? `${accountNames[a.key]} is over by ${formatEgp(-a.left)} EGP`
-                        : `${accountNames[a.key]} is running low`}
+                        ? s.overBy(accountNames[a.key], formatEgp(-a.left))
+                        : s.runningLow(accountNames[a.key])}
                     </Text>
                     <Text style={[styles.small, { color: theme.muted }]}>
-                      {formatEgp(Math.max(0, a.left))} EGP left of {formatEgp(a.allocated)}
+                      {s.leftOf(formatEgp(Math.max(0, a.left)), formatEgp(a.allocated))}
                     </Text>
                   </View>
                   <Pressable
                     onPress={() => router.push('/transfer')}
                     accessibilityRole="button"
-                    accessibilityLabel={`Move money to ${accountNames[a.key]}`}
+                    accessibilityLabel={s.moveTo(accountNames[a.key])}
                     style={({ pressed }) => [
                       styles.alertAction,
                       { borderColor: theme.line, opacity: pressed ? 0.6 : 1 },
                     ]}
                   >
-                    <Text style={[styles.alertActionText, { color: theme.text }]}>Top up</Text>
+                    <Text style={[styles.alertActionText, { color: theme.text }]}>{s.topUp}</Text>
                   </Pressable>
                 </View>
               );
@@ -278,7 +353,7 @@ export default function Home() {
           </Appear>
         )}
 
-        <Section title="Accounts" hint="What's left in each, this month.">
+        <Section title={s.accounts} hint={s.accountsHint}>
           <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.line }]}>
             {balances.map((b, i) => (
               <Appear
@@ -311,7 +386,7 @@ export default function Home() {
           ]}
         >
           <ArrowLeftRight color={theme.text} size={18} />
-          <Text style={[styles.moveText, { color: theme.text }]}>Move money between accounts</Text>
+          <Text style={[styles.moveText, { color: theme.text }]}>{s.moveBetween}</Text>
         </Pressable>
         {next && (
           <Pressable
@@ -327,16 +402,16 @@ export default function Home() {
             </View>
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={[styles.alertTitle, { color: theme.text }]} numberOfLines={1}>
-                {formatEgp(next.amount)} EGP from {next.name}
+                {s.fromName(formatEgp(next.amount), next.name)}
               </Text>
               <Text
                 style={[styles.small, { color: dueLabel(next.dueOn, todayIso()).late ? theme.warning : theme.muted }]}
               >
-                Coming in · {dueLabel(next.dueOn, todayIso()).text}
-                {expected.length > 1 ? ` · ${expected.length - 1} more` : ''}
+                {s.comingIn} · {dueLabel(next.dueOn, todayIso()).text}
+                {expected.length > 1 ? ` · ${s.more(expected.length - 1)}` : ''}
               </Text>
             </View>
-            <ChevronRight color={theme.muted} size={18} />
+            <ChevronRight color={theme.muted} size={18} style={flipX} />
           </Pressable>
         )}
       </View>

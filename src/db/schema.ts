@@ -1,29 +1,43 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { defaultPlan, sharesFromAmounts, type AccountKey, type BuiltInKey } from '../core/budget';
+import { defineStrings } from '../i18n/lang';
 
 export const SCHEMA_VERSION = 10;
 const LATEST = SCHEMA_VERSION;
 
 export type ScheduleKey = 'salary' | 'family' | 'savings' | 'buffer' | 'sweep';
 
-export const scheduleNames: Record<ScheduleKey, string> = {
-  salary: 'Salary arrives',
-  family: 'Send to family',
-  savings: 'Move to savings',
-  buffer: 'Move to buffer',
-  sweep: 'Move leftovers to savings',
-};
+export const scheduleNames: Record<ScheduleKey, string> = defineStrings({
+  en: {
+    salary: 'Salary arrives',
+    family: 'Send to family',
+    savings: 'Move to savings',
+    buffer: 'Move to buffer',
+    sweep: 'Move leftovers to savings',
+  },
+  ar: {
+    salary: 'وصول الراتب',
+    family: 'الإرسال للعائلة',
+    savings: 'النقل للادخار',
+    buffer: 'النقل للاحتياطي',
+    sweep: 'نقل المتبقي للادخار',
+  },
+});
 
 const defaultScheduleDays: Record<ScheduleKey, number> = { salary: 20, family: 1, savings: 20, buffer: 20, sweep: 19 };
 
-export const accountNames: Record<BuiltInKey, string> = {
-  family: 'Family',
-  daily: 'Daily',
-  personal: 'Personal',
-  growth: 'Growth',
-  savings: 'Savings',
-  buffer: 'Buffer',
-};
+// Built-in accounts keep a null name in the database, so they always show in the current language.
+export const accountNames: Record<BuiltInKey, string> = defineStrings({
+  en: { family: 'Family', daily: 'Daily', personal: 'Personal', growth: 'Growth', savings: 'Savings', buffer: 'Buffer' },
+  ar: {
+    family: 'العائلة',
+    daily: 'اليومي',
+    personal: 'الشخصي',
+    growth: 'التطوير',
+    savings: 'الادخار',
+    buffer: 'الاحتياطي',
+  },
+});
 
 /**
  * Money is stored in piasters. A balance is never stored: it is summed from transactions.

@@ -15,6 +15,67 @@ import { useAccounts } from '../../db/accounts';
 import { exportBackup, restoreBackup } from '../../db/backup';
 import { SCHEMA_VERSION } from '../../db/schema';
 import { fonts, useTheme } from '../../theme';
+import { formatDate, formatTime } from '../../core/reminders';
+import { plural } from '../../i18n/common';
+import { defineStrings } from '../../i18n/lang';
+
+const s = defineStrings({
+  en: {
+    shareTitle: 'Save your My Pocket backup',
+    saveFailed: 'Could not save the backup. Try again.',
+    notBackup: 'This file is not a My Pocket backup',
+    openFailed: 'Could not open that file.',
+    restoreFailed: 'Restoring failed. Nothing was changed.',
+    title: 'Backup',
+    subtitle: 'Your data lives only on this phone. Keep a copy somewhere safe.',
+    saveTitle: 'Save a backup',
+    saveHint: 'One file with everything: accounts, movements, subscriptions and settings.',
+    saveButton: 'Save backup file',
+    saved: (name: string) => `Saved ${name}`,
+    restoreTitle: 'Restore',
+    restoreHint: 'Replaces everything in the app with a backup file.',
+    restoreWarning: 'What’s in the app now will be replaced. Save a backup first if you need it.',
+    choose: 'Choose a backup file',
+    from: (when: string) => `Backup from ${when}`,
+    restoring: 'Restoring…',
+    restoreThis: 'Restore this backup',
+    confirmTitle: 'Replace everything?',
+    confirmBody:
+      'All movements, accounts, subscriptions and settings in the app now are replaced by this backup. Save a backup first if you might need them.',
+    replace: 'Replace',
+  },
+  ar: {
+    shareTitle: 'احفظ نسخة محفظتي الاحتياطية',
+    saveFailed: 'تعذّر حفظ النسخة الاحتياطية. حاول مرة أخرى.',
+    notBackup: 'هذا الملف ليس نسخة احتياطية من محفظتي',
+    openFailed: 'تعذّر فتح هذا الملف.',
+    restoreFailed: 'فشلت الاستعادة. لم يتغير شيء.',
+    title: 'النسخ الاحتياطي',
+    subtitle: 'بياناتك موجودة على هذا الهاتف فقط. احتفظ بنسخة في مكان آمن.',
+    saveTitle: 'حفظ نسخة احتياطية',
+    saveHint: 'ملف واحد فيه كل شيء: الحسابات والحركات والاشتراكات والإعدادات.',
+    saveButton: 'حفظ ملف النسخة الاحتياطية',
+    saved: (name: string) => `تم حفظ ${name}`,
+    restoreTitle: 'الاستعادة',
+    restoreHint: 'يستبدل كل ما في التطبيق بملف نسخة احتياطية.',
+    restoreWarning: 'سيُستبدل كل ما في التطبيق الآن. احفظ نسخة احتياطية أولًا إن كنت تحتاجه.',
+    choose: 'اختيار ملف نسخة احتياطية',
+    from: (when: string) => `نسخة احتياطية من ${when}`,
+    restoring: 'جارٍ الاستعادة…',
+    restoreThis: 'استعادة هذه النسخة',
+    confirmTitle: 'استبدال كل شيء؟',
+    confirmBody:
+      'كل الحركات والحسابات والاشتراكات والإعدادات الموجودة الآن في التطبيق ستُستبدل بهذه النسخة. احفظ نسخة احتياطية أولًا إن كنت قد تحتاجها.',
+    replace: 'استبدال',
+  },
+});
+
+/** "17 Dec 2026, 9:05 PM" in this phone's time, with Western digits in both languages. */
+function backupTime(iso: string) {
+  const d = new Date(iso);
+  const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return `${formatDate(day)}, ${formatTime(d.getHours() * 60 + d.getMinutes())}`;
+}
 
 /** Saves the file: a download in the browser, the share sheet on a phone (Drive, Files, …). */
 async function saveFile(name: string, text: string) {
@@ -31,7 +92,7 @@ async function saveFile(name: string, text: string) {
   if (file.exists) file.delete();
   file.create();
   file.write(text);
-  await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: 'Save your My Pocket backup' });
+  await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: s.shareTitle });
 }
 
 async function readPicked(): Promise<string | null> {
@@ -60,7 +121,7 @@ export default function BackupScreen() {
       await saveFile(name, JSON.stringify(await exportBackup(db), null, 2));
       setSaved(name);
     } catch {
-      setError('Could not save the backup. Try again.');
+      setError(s.saveFailed);
     } finally {
       setBusy(false);
     }
@@ -77,13 +138,13 @@ export default function BackupScreen() {
       try {
         data = JSON.parse(text);
       } catch {
-        return setError('This file is not a My Pocket backup');
+        return setError(s.notBackup);
       }
       const check = checkBackup(data, SCHEMA_VERSION);
       if (!check.ok) return setError(check.error);
       setPending(check.backup);
     } catch {
-      setError('Could not open that file.');
+      setError(s.openFailed);
     }
   }
 
@@ -96,7 +157,7 @@ export default function BackupScreen() {
       await reload();
       router.replace('/');
     } catch {
-      setError('Restoring failed. Nothing was changed.');
+      setError(s.restoreFailed);
       setBusy(false);
     }
   }
@@ -106,12 +167,9 @@ export default function BackupScreen() {
   return (
     <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={styles.page}>
-        <SubHeader title="Backup" subtitle="Your data lives only on this phone. Keep a copy somewhere safe." />
+        <SubHeader title={s.title} subtitle={s.subtitle} />
         <View style={styles.body}>
-          <Section
-            title="Save a backup"
-            hint="One file with everything: accounts, movements, subscriptions and settings."
-          >
+          <Section title={s.saveTitle} hint={s.saveHint}>
             <Card plain>
               <Pressable
                 onPress={save}
@@ -123,23 +181,23 @@ export default function BackupScreen() {
                 ]}
               >
                 <Download color={theme.background} size={18} />
-                <Text style={[styles.buttonText, { color: theme.background }]}>Save backup file</Text>
+                <Text style={[styles.buttonText, { color: theme.background }]}>{s.saveButton}</Text>
               </Pressable>
               {saved && (
                 <Appear style={styles.note}>
                   <ShieldCheck color={theme.success} size={16} />
-                  <Text style={[styles.noteText, { color: theme.success }]}>Saved {saved}</Text>
+                  <Text style={[styles.noteText, { color: theme.success }]}>{s.saved(saved)}</Text>
                 </Appear>
               )}
             </Card>
           </Section>
 
-          <Section title="Restore" hint="Replaces everything in the app with a backup file.">
+          <Section title={s.restoreTitle} hint={s.restoreHint}>
             <Card plain>
               <View style={styles.note}>
                 <TriangleAlert color={theme.warning} size={16} />
                 <Text style={[styles.noteText, { color: theme.warning }]}>
-                  What’s in the app now will be replaced. Save a backup first if you need it.
+                  {s.restoreWarning}
                 </Text>
               </View>
               <Pressable
@@ -149,18 +207,32 @@ export default function BackupScreen() {
                 style={({ pressed }) => [styles.outline, { borderColor: theme.line, opacity: pressed ? 0.7 : 1 }]}
               >
                 <FileUp color={theme.text} size={18} />
-                <Text style={[styles.buttonText, { color: theme.text }]}>Choose a backup file</Text>
+                <Text style={[styles.buttonText, { color: theme.text }]}>{s.choose}</Text>
               </Pressable>
               <FieldError message={error} />
               {pending && (
                 <Appear style={{ gap: 10 }}>
                   <Text style={[styles.summary, { color: theme.text }]}>
-                    Backup from{' '}
-                    {new Date(pending.exportedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}
+                    {s.from(backupTime(pending.exportedAt))}
                   </Text>
                   <Text style={[styles.summaryDetail, { color: theme.muted }]}>
-                    {count(pending)} movements · {pending.tables.subscriptions.length} subscriptions ·{' '}
-                    {pending.tables.sources.length} cards and wallets
+                    {[
+                      plural(
+                        count(pending),
+                        { one: 'movement', many: 'movements' },
+                        { one: 'حركة واحدة', two: 'حركتان', few: 'حركات', many: 'حركة' },
+                      ),
+                      plural(
+                        pending.tables.subscriptions.length,
+                        { one: 'subscription', many: 'subscriptions' },
+                        { one: 'اشتراك واحد', two: 'اشتراكان', few: 'اشتراكات', many: 'اشتراك' },
+                      ),
+                      plural(
+                        pending.tables.sources.length,
+                        { one: 'card or wallet', many: 'cards and wallets' },
+                        { one: 'بطاقة أو محفظة واحدة', two: 'بطاقتان أو محفظتان', few: 'بطاقات ومحافظ', many: 'بطاقة ومحفظة' },
+                      ),
+                    ].join(' · ')}
                   </Text>
                   <Pressable
                     onPress={() => setConfirming(true)}
@@ -175,7 +247,7 @@ export default function BackupScreen() {
                     ]}
                   >
                     <Text style={[styles.buttonText, { color: theme.danger }]}>
-                      {busy ? 'Restoring…' : 'Restore this backup'}
+                      {busy ? s.restoring : s.restoreThis}
                     </Text>
                   </Pressable>
                 </Appear>
@@ -187,9 +259,9 @@ export default function BackupScreen() {
       <ConfirmDialog
         visible={confirming}
         Icon={DatabaseBackup}
-        title="Replace everything?"
-        body="All movements, accounts, subscriptions and settings in the app now are replaced by this backup. Save a backup first if you might need them."
-        confirmLabel="Replace"
+        title={s.confirmTitle}
+        body={s.confirmBody}
+        confirmLabel={s.replace}
         onCancel={() => setConfirming(false)}
         onConfirm={restore}
       />

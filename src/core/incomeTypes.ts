@@ -1,4 +1,34 @@
 // What kind of money came in. Salary starts the month; the others are "extra" rows tagged with a type.
+import { defineStrings } from '../i18n/lang';
+
+const s = defineStrings({
+  en: {
+    salary: ['Salary', 'Starts a new month'],
+    freelance: ['Freelance', 'Side work, projects'],
+    bonus: ['Bonus', 'Raise, incentive'],
+    gift: ['Gift', 'Someone gave you'],
+    refund: ['Refund', 'Money back, cashback'],
+    borrowed: ['Borrowed', 'Adds a debt you owe'],
+    payback: ['Paid back', 'Someone repaid you'],
+    opening: ['Starting', 'Money you had before the app'],
+    moneyIn: 'Money in',
+    mainIncome: 'Main income',
+    extra: 'Extra money',
+  },
+  ar: {
+    salary: ['راتب', 'يبدأ شهرًا جديدًا'],
+    freelance: ['عمل حر', 'عمل جانبي، مشاريع'],
+    bonus: ['مكافأة', 'زيادة، حافز'],
+    gift: ['هدية', 'شخص أهداك مالًا'],
+    refund: ['استرداد', 'مال عاد إليك، كاش باك'],
+    borrowed: ['سلفة', 'يُضيف دَينًا عليك'],
+    payback: ['سداد لك', 'شخص ردّ لك مالك'],
+    opening: ['رصيد بداية', 'مال كان معك قبل التطبيق'],
+    moneyIn: 'دخل',
+    mainIncome: 'الدخل الأساسي',
+    extra: 'دخل إضافي',
+  },
+});
 
 export type IncomeType = 'salary' | 'freelance' | 'bonus' | 'gift' | 'refund' | 'borrowed' | 'payback' | 'opening';
 
@@ -14,15 +44,15 @@ export type IncomeTypeInfo = {
 };
 
 export const incomeTypes: Record<IncomeType, IncomeTypeInfo> = {
-  salary: { label: 'Salary', hint: 'Starts a new month', kind: 'salary', destination: 'split', isIncome: true },
-  freelance: { label: 'Freelance', hint: 'Side work, Scori', kind: 'extra', destination: 'split', isIncome: true },
-  bonus: { label: 'Bonus', hint: 'Raise, incentive', kind: 'extra', destination: 'split', isIncome: true },
-  gift: { label: 'Gift', hint: 'Someone gave you', kind: 'extra', destination: 'split', isIncome: true },
-  refund: { label: 'Refund', hint: 'Money back, cashback', kind: 'extra', destination: 'account', isIncome: false },
-  borrowed: { label: 'Borrowed', hint: 'Adds a debt you owe', kind: 'extra', destination: 'account', isIncome: false },
-  payback: { label: 'Paid back', hint: 'Someone repaid you', kind: 'extra', destination: 'account', isIncome: false },
+  salary: { label: s.salary[0], hint: s.salary[1], kind: 'salary', destination: 'split', isIncome: true },
+  freelance: { label: s.freelance[0], hint: s.freelance[1], kind: 'extra', destination: 'split', isIncome: true },
+  bonus: { label: s.bonus[0], hint: s.bonus[1], kind: 'extra', destination: 'split', isIncome: true },
+  gift: { label: s.gift[0], hint: s.gift[1], kind: 'extra', destination: 'split', isIncome: true },
+  refund: { label: s.refund[0], hint: s.refund[1], kind: 'extra', destination: 'account', isIncome: false },
+  borrowed: { label: s.borrowed[0], hint: s.borrowed[1], kind: 'extra', destination: 'account', isIncome: false },
+  payback: { label: s.payback[0], hint: s.payback[1], kind: 'extra', destination: 'account', isIncome: false },
   // Money you already had before using the app: it fills an account, it isn't new income.
-  opening: { label: 'Starting', hint: 'Money you had before the app', kind: 'extra', destination: 'account', isIncome: false },
+  opening: { label: s.opening[0], hint: s.opening[1], kind: 'extra', destination: 'account', isIncome: false },
 };
 
 export const incomeTypeOrder: IncomeType[] = ['salary', 'freelance', 'bonus', 'gift', 'refund', 'borrowed', 'payback', 'opening'];
@@ -36,12 +66,14 @@ export function typeOf(kind: string, stored: string | null): IncomeType | null {
 }
 
 /** Label for an income row in Activity: its own words, or the type's name. */
-export function incomeTitle(kind: string, stored: string | null, note: string | null): string {
+export function incomeTitle(kind: string, stored: string | null, note: string | null, incomeVaries = false): string {
   const type = typeOf(kind, stored);
   if (note) return note;
-  if (!type) return 'Money in';
+  // No fixed salary: the income that starts the month is the month's main income.
+  if (kind === 'salary' && incomeVaries) return s.mainIncome;
+  if (!type) return s.moneyIn;
   // Old untyped extra money keeps its old name.
-  return !stored && kind === 'extra' ? 'Extra money' : incomeTypes[type].label;
+  return !stored && kind === 'extra' ? s.extra : incomeTypes[type].label;
 }
 
 /** Whether an income row counts as income (reports, "came in this month"). */

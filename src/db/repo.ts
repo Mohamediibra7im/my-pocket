@@ -4,7 +4,22 @@ import { removeFromPlan, splitIncome, type AccountKey, type ExtraKey, type Plan 
 import type { Debt, DebtDirection } from '../core/debts';
 import type { IncomeType } from '../core/incomeTypes';
 import { nextRenewal, type Cycle, type Subscription } from '../core/subscriptions';
+import { defineStrings } from '../i18n/lang';
 import type { ScheduleKey } from './schema';
+
+/** Labels saved with a row (in the language in use when it was saved). */
+const labels = defineStrings({
+  en: {
+    sameAccount: 'Pick two different accounts',
+    youPaidBack: (name: string) => `Paid back ${name}`,
+    theyPaidBack: (name: string) => `${name} paid you back`,
+  },
+  ar: {
+    sameAccount: 'اختر حسابين مختلفين',
+    youPaidBack: (name: string) => `سداد لـ ${name}`,
+    theyPaidBack: (name: string) => `${name} سدّد لك`,
+  },
+});
 
 export type AccountRow = {
   key: AccountKey;
@@ -535,7 +550,7 @@ export async function transfer(
   move: { from: AccountKey; to: AccountKey; amount: number; note: string | null },
   at = Date.now(),
 ) {
-  if (move.from === move.to) throw new Error('Pick two different accounts');
+  if (move.from === move.to) throw new Error(labels.sameAccount);
   await db.withTransactionAsync(async () => {
     const { lastInsertRowId } = await db.runAsync(
       "INSERT INTO transactions (created_at, kind, direction, amount, account_key, merchant) VALUES (?, 'transfer', 'out', ?, ?, ?)",
@@ -654,6 +669,9 @@ export async function deleteGoal(db: SQLiteDatabase, id: number) {
 }
 
 export const SWEEP_NOTE = 'Month-end sweep';
+const sweepLabel = defineStrings({ en: 'Month-end sweep', ar: 'نقل المتبقي آخر الشهر' });
+/** A note as it should read: the sweep's stored English note in the app's language. */
+export const shownNote = (note: string | null) => (note === SWEEP_NOTE ? sweepLabel : note);
 
 /** Whether this month's leftovers already went to Savings. */
 export async function sweptThisCycle(db: SQLiteDatabase): Promise<boolean> {
@@ -892,7 +910,7 @@ export async function payDebt(
         at,
         amount,
         accountKey,
-        `Paid back ${debt.name}`,
+        labels.youPaidBack(debt.name),
         debt.id,
       );
     } else {
@@ -900,7 +918,7 @@ export async function payDebt(
         "INSERT INTO transactions (created_at, kind, direction, amount, merchant, debt_id, income_type, to_account) VALUES (?, 'extra', 'in', ?, ?, ?, 'payback', ?)",
         at,
         amount,
-        `${debt.name} paid you back`,
+        labels.theyPaidBack(debt.name),
         debt.id,
         accountKey,
       );

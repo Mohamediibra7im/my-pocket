@@ -4,13 +4,29 @@ import { useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useBottomInset } from './useBottomInset';
+import { common } from '../i18n/common';
+import { defineStrings, flipX } from '../i18n/lang';
 import { formatDate, monthGrid, monthName } from '../core/reminders';
 import { todayIso } from '../core/subscriptions';
 import { fonts, useTheme } from '../theme';
 import { sheetIn, swap } from './motion';
 
 const GAP = 6;
-const weekdays = ['Sa', 'Su', 'Mo', 'Tu', 'We', 'Th', 'Fr'];
+const s = defineStrings({
+  en: {
+    // The week starts on Saturday, as in Egypt.
+    weekdays: ['Sa', 'Su', 'Mo', 'Tu', 'We', 'Th', 'Fr'],
+    closeCalendar: 'Close calendar',
+    previousMonth: 'Previous month',
+    nextMonth: 'Next month',
+  },
+  ar: {
+    weekdays: ['سبت', 'أحد', 'إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة'],
+    closeCalendar: 'إغلاق التقويم',
+    previousMonth: 'الشهر السابق',
+    nextMonth: 'الشهر التالي',
+  },
+});
 const pad = (n: number) => String(n).padStart(2, '0');
 
 /** Bottom sheet calendar to pick one date ("YYYY-MM-DD"). Same look as the reminder picker. */
@@ -57,7 +73,7 @@ export function CalendarPicker({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close calendar" />
+      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel={s.closeCalendar} />
       <Animated.View
         entering={sheetIn}
         style={[
@@ -75,10 +91,10 @@ export function CalendarPicker({
           <Pressable
             onPress={() => move(-1)}
             accessibilityRole="button"
-            accessibilityLabel="Previous month"
+            accessibilityLabel={s.previousMonth}
             style={({ pressed }) => [styles.arrow, { backgroundColor: theme.raised, opacity: pressed ? 0.6 : 1 }]}
           >
-            <ChevronLeft color={theme.text} size={18} />
+            <ChevronLeft color={theme.text} size={18} style={flipX} />
           </Pressable>
           <Text style={[styles.month, { color: theme.text }]}>
             {monthName(view.m)} {view.y}
@@ -86,16 +102,21 @@ export function CalendarPicker({
           <Pressable
             onPress={() => move(1)}
             accessibilityRole="button"
-            accessibilityLabel="Next month"
+            accessibilityLabel={s.nextMonth}
             style={({ pressed }) => [styles.arrow, { backgroundColor: theme.raised, opacity: pressed ? 0.6 : 1 }]}
           >
-            <ChevronRight color={theme.text} size={18} />
+            <ChevronRight color={theme.text} size={18} style={flipX} />
           </Pressable>
         </View>
 
         <View style={styles.grid} onLayout={(e) => setGridWidth(e.nativeEvent.layout.width)}>
-          {weekdays.map((d) => (
-            <Text key={d} style={[styles.weekday, { width: boxW, color: theme.muted }]}>
+          {s.weekdays.map((d) => (
+            <Text
+              key={d}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              style={[styles.weekday, { width: boxW, color: theme.muted }]}
+            >
               {d}
             </Text>
           ))}
@@ -136,7 +157,7 @@ export function CalendarPicker({
             accessibilityRole="button"
             style={({ pressed }) => [styles.action, { borderColor: theme.line, opacity: pressed ? 0.7 : 1 }]}
           >
-            <Text style={[styles.actionText, { color: theme.text }]}>Cancel</Text>
+            <Text style={[styles.actionText, { color: theme.text }]}>{common.cancel}</Text>
           </Pressable>
           <Pressable
             onPress={() => onDone(selected)}
@@ -146,7 +167,7 @@ export function CalendarPicker({
               { backgroundColor: theme.text, borderColor: theme.text, transform: [{ scale: pressed ? 0.98 : 1 }] },
             ]}
           >
-            <Text style={[styles.actionText, { color: theme.background }]}>Done</Text>
+            <Text style={[styles.actionText, { color: theme.background }]}>{common.done}</Text>
           </Pressable>
         </View>
       </Animated.View>

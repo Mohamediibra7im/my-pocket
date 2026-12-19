@@ -33,6 +33,148 @@ import { IconPicker } from '../../components/IconPicker';
 import { ServiceIcon } from '../../components/ServiceIcon';
 import { matchService } from '../../core/services';
 import { useKeyboardScroll } from '../../components/useKeyboardScroll';
+import { common, plural, withCurrency } from '../../i18n/common';
+import { defineStrings, flipX } from '../../i18n/lang';
+
+const days = (n: number) =>
+  plural(n, { one: 'day', many: 'days' }, { one: 'يوم واحد', two: 'يومين', few: 'أيام', many: 'يومًا' });
+const subsCount = (n: number) =>
+  plural(
+    n,
+    { one: 'subscription', many: 'subscriptions' },
+    { one: 'اشتراك واحد', two: 'اشتراكان', few: 'اشتراكات', many: 'اشتراكًا' },
+  );
+
+const s = defineStrings({
+  en: {
+    renewsToday: 'Renews today',
+    renewsTomorrow: 'Renews tomorrow',
+    renewsIn: (n: number) => `Renews in ${days(n)}`,
+    overdueBy: (n: number) => `Overdue by ${days(n)}`,
+    nameLabel: 'Name',
+    pickDate: 'Pick the next renewal date',
+    dateTooOld: 'That date is more than a month ago',
+    dateTooFar: 'Pick a date within the next year',
+    priceRequired: 'Price is required',
+    title: 'Subscriptions',
+    subtitle: 'Save for renewals, a little at a time',
+    pot: 'Subscriptions pot',
+    potHint: (personal: string) => `Money you set aside inside ${personal}.`,
+    saved: `${common.currency} saved`,
+    ofTarget: (target: string) => `of ${withCurrency(target)}`,
+    setTarget: 'Add a subscription to set a target.',
+    saveMore: (amount: string) => `Save ${withCurrency(amount)} more this month.`,
+    covered: (amount: string) => `Covered. ${withCurrency(amount)} left in the pot.`,
+    amount: 'Amount',
+    amountLabel: 'Amount to add to the pot',
+    addToPot: 'Add to pot',
+    emptyTitle: 'No subscriptions yet',
+    emptyBody: (personal: string) =>
+      `Add Netflix, your phone plan or anything that renews. A pot inside ${personal} then saves for them, a little each month.`,
+    addSub: 'Add a subscription',
+    yours: 'Yours',
+    countHint: (n: number) => `${subsCount(n)}. Tap one to edit it.`,
+    nothingYet: 'Nothing yet. Add your first one.',
+    editName: (name: string) => `Edit ${name}`,
+    trial: 'Trial',
+    perMonth: `${common.currency} / month`,
+    perYear: `${common.currency} / year`,
+    paidThisMonth: 'Paid this month',
+    markUnpaidLabel: (name: string) => `Mark ${name} as unpaid`,
+    undo: 'Undo',
+    markPaidLabel: (name: string) => `Mark ${name} as paid`,
+    markPaid: 'Mark as paid',
+    newSub: 'New subscription',
+    editSub: 'Edit subscription',
+    cancelAdding: 'Cancel adding',
+    changeIcon: 'Change the icon',
+    namePlaceholder: 'Name, e.g. Netflix',
+    nameField: 'Subscription name',
+    pricePlaceholder: `Price in ${common.currency}`,
+    price: 'Price',
+    monthly: 'Monthly',
+    yearly: 'Yearly',
+    freeTrial: 'Free trial',
+    nextRenewalDate: 'Next renewal date',
+    renewsOn: (date: string) => `Renews ${date}`,
+    addSubButton: 'Add subscription',
+    iCancelled: 'I cancelled it',
+    unpaidTitle: (name: string | null) => `Mark ${name ?? 'it'} as unpaid?`,
+    unpaidBody: (amount: string, personal: string) =>
+      `The ${withCurrency(amount)} payment is removed: it goes back to ${personal} and the pot, and the renewal date goes back too.`,
+    markUnpaid: 'Mark unpaid',
+    deleteTitle: (name: string | null) => `Delete ${name ?? 'this subscription'}?`,
+    deleteBody: "It's removed for good. Payments you already made stay in Activity.",
+    cancelledTitle: (name: string | null) => `Cancelled ${name ?? 'it'}?`,
+    cancelledBody: 'It stops renewing here and no longer counts toward the pot. Its past payments stay.',
+    yesCancelled: 'Yes, cancelled',
+    nextRenewal: 'Next renewal',
+  },
+  ar: {
+    renewsToday: 'يتجدد اليوم',
+    renewsTomorrow: 'يتجدد غدًا',
+    renewsIn: (n: number) => `يتجدد بعد ${days(n)}`,
+    overdueBy: (n: number) => `متأخر ${days(n)}`,
+    nameLabel: 'الاسم',
+    pickDate: 'اختر موعد التجديد القادم',
+    dateTooOld: 'هذا التاريخ مضى عليه أكثر من شهر',
+    dateTooFar: 'اختر تاريخًا خلال السنة القادمة',
+    priceRequired: 'السعر مطلوب',
+    title: 'الاشتراكات',
+    subtitle: 'ادّخر للتجديدات، شيئًا فشيئًا',
+    pot: 'حصالة الاشتراكات',
+    potHint: (personal: string) => `مبلغ تجنّبه داخل حساب ${personal}.`,
+    saved: `${common.currency} مدّخرة`,
+    ofTarget: (target: string) => `من ${withCurrency(target)}`,
+    setTarget: 'أضف اشتراكًا لتحديد هدف.',
+    saveMore: (amount: string) => `ادّخر ${withCurrency(amount)} أخرى هذا الشهر.`,
+    covered: (amount: string) => `مغطّاة. باقي ${withCurrency(amount)} في الحصالة.`,
+    amount: 'المبلغ',
+    amountLabel: 'المبلغ المضاف إلى الحصالة',
+    addToPot: 'أضف للحصالة',
+    emptyTitle: 'لا اشتراكات بعد',
+    emptyBody: (personal: string) =>
+      `أضف Netflix أو باقة موبايلك أو أي شيء يتجدد. ثم تدّخر لها حصالة داخل حساب ${personal}، شيئًا كل شهر.`,
+    addSub: 'إضافة اشتراك',
+    yours: 'اشتراكاتك',
+    countHint: (n: number) => `${subsCount(n)}. اضغط على أي منها لتعديله.`,
+    nothingYet: 'لا شيء بعد. أضف أول اشتراك.',
+    editName: (name: string) => `تعديل ${name}`,
+    trial: 'تجربة',
+    perMonth: `${common.currency} / شهر`,
+    perYear: `${common.currency} / سنة`,
+    paidThisMonth: 'مدفوع هذا الشهر',
+    markUnpaidLabel: (name: string) => `اعتبار ${name} غير مدفوع`,
+    undo: 'تراجع',
+    markPaidLabel: (name: string) => `اعتبار ${name} مدفوعًا`,
+    markPaid: 'تم الدفع',
+    newSub: 'اشتراك جديد',
+    editSub: 'تعديل الاشتراك',
+    cancelAdding: 'إلغاء الإضافة',
+    changeIcon: 'تغيير الأيقونة',
+    namePlaceholder: 'الاسم، مثل Netflix',
+    nameField: 'اسم الاشتراك',
+    pricePlaceholder: 'السعر بالجنيه',
+    price: 'السعر',
+    monthly: 'شهري',
+    yearly: 'سنوي',
+    freeTrial: 'تجربة مجانية',
+    nextRenewalDate: 'موعد التجديد القادم',
+    renewsOn: (date: string) => `يتجدد ${date}`,
+    addSubButton: 'إضافة الاشتراك',
+    iCancelled: 'ألغيته',
+    unpaidTitle: (name: string | null) => `اعتبار ${name ?? 'الاشتراك'} غير مدفوع؟`,
+    unpaidBody: (amount: string, personal: string) =>
+      `ستُحذف دفعة ${withCurrency(amount)}: يعود المبلغ إلى ${personal} والحصالة، ويرجع موعد التجديد أيضًا.`,
+    markUnpaid: 'غير مدفوع',
+    deleteTitle: (name: string | null) => `حذف ${name ?? 'هذا الاشتراك'}؟`,
+    deleteBody: 'سيُحذف نهائيًا. الدفعات التي تمت تبقى في الحركة.',
+    cancelledTitle: (name: string | null) => `هل ألغيت ${name ?? 'الاشتراك'}؟`,
+    cancelledBody: 'لن يتجدد هنا ولن يُحسب في الحصالة بعد الآن. دفعاته السابقة تبقى.',
+    yesCancelled: 'نعم، ألغيته',
+    nextRenewal: 'التجديد القادم',
+  },
+});
 
 /** Overdue is red, today or tomorrow is yellow, later is plain. */
 function renewalTone(renewsOn: string): 'danger' | 'warning' | null {
@@ -42,16 +184,16 @@ function renewalTone(renewsOn: string): 'danger' | 'warning' | null {
 
 function renewalText(renewsOn: string) {
   const days = daysUntil(renewsOn, todayIso());
-  if (days === 0) return 'Renews today';
-  if (days === 1) return 'Renews tomorrow';
-  if (days > 1) return `Renews in ${days} days`;
-  return `Overdue by ${-days} day${days === -1 ? '' : 's'}`;
+  if (days === 0) return s.renewsToday;
+  if (days === 1) return s.renewsTomorrow;
+  if (days > 1) return s.renewsIn(days);
+  return s.overdueBy(-days);
 }
 
 export default function Subscriptions() {
   const theme = useTheme();
   const keyboard = useKeyboardScroll();
-  const { colors: accountColors } = useAccounts();
+  const { colors: accountColors, names: accountNames } = useAccounts();
   const potColor = accountColors.personal;
   const db = useSQLiteContext();
 
@@ -79,8 +221,8 @@ export default function Subscriptions() {
   const [tried, setTried] = useState(false);
 
   const load = useCallback(async () => {
-    const [s, p] = await Promise.all([getSubscriptions(db), getPot(db)]);
-    setSubs(s);
+    const [list, p] = await Promise.all([getSubscriptions(db), getPot(db)]);
+    setSubs(list);
     setPot(p);
   }, [db]);
 
@@ -97,19 +239,19 @@ export default function Subscriptions() {
   const potCheck = checkAmount(potInput);
   const potAmount = potCheck.ok ? potCheck.value : null;
 
-  const nameCheck = checkName(name, 'Name');
+  const nameCheck = checkName(name, s.nameLabel);
   const priceCheck = checkAmount(price);
   const dateError =
     renews === null
-      ? 'Pick the next renewal date'
+      ? s.pickDate
       : daysUntil(renews, todayIso()) < -31
-        ? 'That date is more than a month ago'
+        ? s.dateTooOld
         : daysUntil(renews, todayIso()) > 366
-          ? 'Pick a date within the next year'
+          ? s.dateTooFar
           : null;
   const errors = {
     name: !nameCheck.ok && (tried || name !== '') ? nameCheck.error : null,
-    price: !priceCheck.ok ? (priceCheck.error ?? (tried ? 'Price is required' : null)) : null,
+    price: !priceCheck.ok ? (priceCheck.error ?? (tried ? s.priceRequired : null)) : null,
     date: dateError && (tried || renews !== null) ? dateError : null,
   };
   const valid = nameCheck.ok && priceCheck.ok && dateError === null;
@@ -128,14 +270,14 @@ export default function Subscriptions() {
     setConfirming(null);
   }
 
-  function edit(s: Subscription) {
-    setEditingId(s.id);
-    setName(s.name);
-    setPickedIcon({ key: s.icon });
-    setPrice(toInputAmount(s.price));
-    setCycle(s.cycle);
-    setRenews(s.renewsOn);
-    setTrial(s.trial);
+  function edit(sub: Subscription) {
+    setEditingId(sub.id);
+    setName(sub.name);
+    setPickedIcon({ key: sub.icon });
+    setPrice(toInputAmount(sub.price));
+    setCycle(sub.cycle);
+    setRenews(sub.renewsOn);
+    setTrial(sub.trial);
     setTried(false);
     setConfirming(null);
     setAdding(true);
@@ -165,14 +307,14 @@ export default function Subscriptions() {
     await load();
   }
 
-  async function pay(s: Subscription) {
-    await markPaid(db, s);
+  async function pay(sub: Subscription) {
+    await markPaid(db, sub);
     if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     await load();
   }
 
-  async function cancel(s: Subscription) {
-    await cancelSubscription(db, s.id);
+  async function cancel(sub: Subscription) {
+    await cancelSubscription(db, sub.id);
     await load();
   }
 
@@ -186,17 +328,17 @@ export default function Subscriptions() {
 
   return (
     <ScrollView {...keyboard.scrollProps} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
-      <ScreenTitle title="Subscriptions" subtitle="Save for renewals, a little at a time" />
+      <ScreenTitle title={s.title} subtitle={s.subtitle} />
       <View style={styles.body}>
         {/* Pot */}
         {/* The pot only makes sense once there is something to save for. */}
         {subs.length > 0 && (
-          <Section title="Subscriptions pot" hint="Money you set aside inside Personal.">
+          <Section title={s.pot} hint={s.potHint(accountNames.personal)}>
             <Card plain>
               <View style={styles.potTop}>
                 <Text style={[styles.big, { color: theme.text }]}>{formatEgp(status.covered)}</Text>
                 <Text style={[styles.unit, { color: theme.muted }]}>
-                  {target === 0 ? 'EGP saved' : `of ${formatEgp(target)} EGP`}
+                  {target === 0 ? s.saved : s.ofTarget(formatEgp(target))}
                 </Text>
               </View>
               {target > 0 && (
@@ -214,21 +356,21 @@ export default function Subscriptions() {
                 ]}
               >
                 {target === 0
-                  ? 'Add a subscription to set a target.'
+                  ? s.setTarget
                   : status.missing > 0
-                    ? `Save ${formatEgp(status.missing)} EGP more this month.`
-                    : `Covered. ${formatEgp(status.balance)} EGP left in the pot.`}
+                    ? s.saveMore(formatEgp(status.missing))
+                    : s.covered(formatEgp(status.balance))}
               </Text>
               <View style={styles.inline}>
                 <TextInput
                   onFocus={keyboard.onFocus}
                   value={potInput}
                   onChangeText={setPotInput}
-                  placeholder="Amount"
+                  placeholder={s.amount}
                   placeholderTextColor={theme.muted}
                   keyboardType="decimal-pad"
                   style={[input, styles.potInput, potCheck.ok === false && potCheck.error && styles.invalid]}
-                  accessibilityLabel="Amount to add to the pot"
+                  accessibilityLabel={s.amountLabel}
                   onSubmitEditing={savePot}
                 />
                 <Pressable
@@ -243,7 +385,7 @@ export default function Subscriptions() {
                   <Text
                     style={[styles.smallButtonText, { color: potAmount === null ? theme.muted : theme.background }]}
                   >
-                    Add to pot
+                    {s.addToPot}
                   </Text>
                 </Pressable>
               </View>
@@ -257,52 +399,48 @@ export default function Subscriptions() {
           <EmptyState
             Icon={Repeat}
             color={accountColors.personal}
-            title="No subscriptions yet"
-            body="Add Netflix, your phone plan or anything that renews. A pot inside Personal then saves for them, a little each month."
-            action="Add a subscription"
+            title={s.emptyTitle}
+            body={s.emptyBody(accountNames.personal)}
+            action={s.addSub}
             onAction={() => setAdding(true)}
           />
         ) : (
           <Section
-            title="Yours"
-            hint={
-              subs.length
-                ? `${subs.length} ${subs.length === 1 ? 'subscription' : 'subscriptions'}. Tap one to edit it.`
-                : 'Nothing yet. Add your first one.'
-            }
+            title={s.yours}
+            hint={subs.length ? s.countHint(subs.length) : s.nothingYet}
           >
             <Card>
-              {subs.map((s) => {
-                const paid = pot.paidIds.has(s.id);
-                const tone = renewalTone(s.renewsOn);
+              {subs.map((sub) => {
+                const paid = pot.paidIds.has(sub.id);
+                const tone = renewalTone(sub.renewsOn);
                 return (
-                  <Appear index={0} key={s.id} exiting={exit} layout={reflow} style={styles.subItem}>
+                  <Appear index={0} key={sub.id} exiting={exit} layout={reflow} style={styles.subItem}>
                     <Pressable
-                      onPress={() => edit(s)}
+                      onPress={() => edit(sub)}
                       accessibilityRole="button"
-                      accessibilityLabel={`Edit ${s.name}`}
+                      accessibilityLabel={s.editName(sub.name)}
                       style={({ pressed }) => [styles.subRow, { opacity: pressed ? 0.6 : 1 }]}
                     >
-                      <ServiceIcon iconKey={s.icon} name={s.name} size={40} fallbackColor={potColor} />
+                      <ServiceIcon iconKey={sub.icon} name={sub.name} size={40} fallbackColor={potColor} />
                       <View style={{ flex: 1, gap: 3 }}>
                         <View style={styles.inline}>
                           <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
-                            {s.name}
+                            {sub.name}
                           </Text>
-                          {s.trial && (
+                          {sub.trial && (
                             <View style={[styles.badge, { borderColor: theme.warning }]}>
-                              <Text style={[styles.badgeText, { color: theme.warning }]}>Trial</Text>
+                              <Text style={[styles.badgeText, { color: theme.warning }]}>{s.trial}</Text>
                             </View>
                           )}
                         </View>
                         <Text style={[styles.meta, { color: tone ? theme[tone] : theme.muted }]} numberOfLines={1}>
-                          {renewalText(s.renewsOn)}
+                          {renewalText(sub.renewsOn)}
                         </Text>
                       </View>
                       <View style={styles.price}>
-                        <Text style={[styles.priceValue, { color: theme.text }]}>{formatEgp(s.price)}</Text>
+                        <Text style={[styles.priceValue, { color: theme.text }]}>{formatEgp(sub.price)}</Text>
                         <Text style={[styles.priceUnit, { color: theme.muted }]}>
-                          EGP / {s.cycle === 'monthly' ? 'month' : 'year'}
+                          {sub.cycle === 'monthly' ? s.perMonth : s.perYear}
                         </Text>
                       </View>
                     </Pressable>
@@ -310,31 +448,31 @@ export default function Subscriptions() {
                       <View style={[styles.paidBar, { backgroundColor: theme.raised }]}>
                         <View style={styles.paidLabel}>
                           <Check color={theme.success} size={16} strokeWidth={2.6} />
-                          <Text style={[styles.paidText, { color: theme.success }]}>Paid this month</Text>
+                          <Text style={[styles.paidText, { color: theme.success }]}>{s.paidThisMonth}</Text>
                         </View>
                         <Pressable
-                          onPress={() => setUnpaying(s)}
+                          onPress={() => setUnpaying(sub)}
                           hitSlop={10}
                           accessibilityRole="button"
-                          accessibilityLabel={`Mark ${s.name} as unpaid`}
+                          accessibilityLabel={s.markUnpaidLabel(sub.name)}
                           style={({ pressed }) => [styles.paidLabel, { opacity: pressed ? 0.5 : 1 }]}
                         >
                           <RotateCcw color={theme.muted} size={14} strokeWidth={2.2} />
-                          <Text style={[styles.undoText, { color: theme.muted }]}>Undo</Text>
+                          <Text style={[styles.undoText, { color: theme.muted }]}>{s.undo}</Text>
                         </Pressable>
                       </View>
                     ) : (
                       <Pressable
-                        onPress={() => pay(s)}
+                        onPress={() => pay(sub)}
                         accessibilityRole="button"
-                        accessibilityLabel={`Mark ${s.name} as paid`}
+                        accessibilityLabel={s.markPaidLabel(sub.name)}
                         style={({ pressed }) => [
                           styles.payButton,
                           { borderColor: theme.line, backgroundColor: theme.raised, opacity: pressed ? 0.7 : 1 },
                         ]}
                       >
                         <Check color={theme.text} size={16} strokeWidth={2.4} />
-                        <Text style={[styles.smallButtonText, { color: theme.text }]}>Mark as paid</Text>
+                        <Text style={[styles.smallButtonText, { color: theme.text }]}>{s.markPaid}</Text>
                       </Pressable>
                     )}
                   </Appear>
@@ -345,12 +483,12 @@ export default function Subscriptions() {
                 <View style={styles.form}>
                   <View style={styles.formHead}>
                     <Text style={[styles.formTitle, { color: theme.text }]}>
-                      {editingId === null ? 'New subscription' : 'Edit subscription'}
+                      {editingId === null ? s.newSub : s.editSub}
                     </Text>
                     <Pressable
                       onPress={resetForm}
                       accessibilityRole="button"
-                      accessibilityLabel="Cancel adding"
+                      accessibilityLabel={s.cancelAdding}
                       hitSlop={10}
                     >
                       <X color={theme.muted} size={18} />
@@ -363,7 +501,7 @@ export default function Subscriptions() {
                         setPickingIcon(true);
                       }}
                       accessibilityRole="button"
-                      accessibilityLabel="Change the icon"
+                      accessibilityLabel={s.changeIcon}
                       style={({ pressed }) => [{ opacity: pressed ? 0.7 : 1 }]}
                     >
                       <ServiceIcon iconKey={icon} name={name || '+'} size={46} fallbackColor={potColor} />
@@ -375,11 +513,11 @@ export default function Subscriptions() {
                       onFocus={keyboard.onFocus}
                       value={name}
                       onChangeText={setName}
-                      placeholder="Name, e.g. Netflix"
+                      placeholder={s.namePlaceholder}
                       placeholderTextColor={theme.muted}
                       style={[input, { flex: 1 }, errors.name && styles.invalid]}
                       maxLength={60}
-                      accessibilityLabel="Subscription name"
+                      accessibilityLabel={s.nameField}
                     />
                   </View>
                   <FieldError message={errors.name} />
@@ -387,11 +525,11 @@ export default function Subscriptions() {
                     onFocus={keyboard.onFocus}
                     value={price}
                     onChangeText={setPrice}
-                    placeholder="Price in EGP"
+                    placeholder={s.pricePlaceholder}
                     placeholderTextColor={theme.muted}
                     keyboardType="decimal-pad"
                     style={[input, errors.price && styles.invalid]}
-                    accessibilityLabel="Price"
+                    accessibilityLabel={s.price}
                   />
                   <FieldError message={errors.price} />
                   <View style={styles.chips}>
@@ -400,14 +538,14 @@ export default function Subscriptions() {
                       accessibilityRole="radio"
                       style={chip(cycle === 'monthly')}
                     >
-                      <Text style={chipText(cycle === 'monthly')}>Monthly</Text>
+                      <Text style={chipText(cycle === 'monthly')}>{s.monthly}</Text>
                     </Pressable>
                     <Pressable
                       onPress={() => setCycle('yearly')}
                       accessibilityRole="radio"
                       style={chip(cycle === 'yearly')}
                     >
-                      <Text style={chipText(cycle === 'yearly')}>Yearly</Text>
+                      <Text style={chipText(cycle === 'yearly')}>{s.yearly}</Text>
                     </Pressable>
                     <Pressable
                       onPress={() => setTrial(!trial)}
@@ -415,7 +553,7 @@ export default function Subscriptions() {
                       accessibilityState={{ checked: trial }}
                       style={chip(trial)}
                     >
-                      <Text style={chipText(trial)}>Free trial</Text>
+                      <Text style={chipText(trial)}>{s.freeTrial}</Text>
                     </Pressable>
                   </View>
                   <Pressable
@@ -424,7 +562,7 @@ export default function Subscriptions() {
                       setPickingDate(true);
                     }}
                     accessibilityRole="button"
-                    accessibilityLabel="Next renewal date"
+                    accessibilityLabel={s.nextRenewalDate}
                     style={({ pressed }) => [
                       styles.dateField,
                       {
@@ -436,9 +574,9 @@ export default function Subscriptions() {
                   >
                     <CalendarDays color={theme.muted} size={18} />
                     <Text style={[styles.dateText, { color: renews ? theme.text : theme.muted }]}>
-                      {renews ? `Renews ${formatDate(renews)}` : 'Next renewal date'}
+                      {renews ? s.renewsOn(formatDate(renews)) : s.nextRenewalDate}
                     </Text>
-                    <ChevronRight color={theme.muted} size={18} />
+                    <ChevronRight color={theme.muted} size={18} style={flipX} />
                   </Pressable>
                   <FieldError message={errors.date} />
                   {/* One row: save takes the room; "I cancelled it" and delete are icons that ask for a second tap. */}
@@ -453,7 +591,7 @@ export default function Subscriptions() {
                       ]}
                     >
                       <Text style={[styles.addButtonText, { color: theme.background }]}>
-                        {editingId === null ? 'Add subscription' : 'Save changes'}
+                        {editingId === null ? s.addSubButton : common.saveChanges}
                       </Text>
                     </Pressable>
                     {editingId !== null && (
@@ -461,7 +599,7 @@ export default function Subscriptions() {
                         <Pressable
                           onPress={() => setConfirming('cancel')}
                           accessibilityRole="button"
-                          accessibilityLabel="I cancelled it"
+                          accessibilityLabel={s.iCancelled}
                           style={({ pressed }) => [
                             styles.iconAction,
                             {
@@ -475,7 +613,7 @@ export default function Subscriptions() {
                         <Pressable
                           onPress={() => setConfirming('delete')}
                           accessibilityRole="button"
-                          accessibilityLabel="Delete"
+                          accessibilityLabel={common.delete}
                           style={({ pressed }) => [
                             styles.iconAction,
                             {
@@ -499,7 +637,7 @@ export default function Subscriptions() {
                   <View style={[styles.iconBox, { backgroundColor: theme.raised }]}>
                     <Plus color={theme.text} size={18} strokeWidth={2.2} />
                   </View>
-                  <Text style={[styles.rowTitle, { color: theme.text }]}>Add a subscription</Text>
+                  <Text style={[styles.rowTitle, { color: theme.text }]}>{s.addSub}</Text>
                 </Pressable>
               )}
             </Card>
@@ -511,9 +649,9 @@ export default function Subscriptions() {
         visible={unpaying !== null}
         tone="warning"
         Icon={RotateCcw}
-        title={`Mark ${unpaying?.name ?? 'it'} as unpaid?`}
-        body={`The ${formatEgp(unpaying?.price ?? 0)} EGP payment is removed: it goes back to Personal and the pot, and the renewal date goes back too.`}
-        confirmLabel="Mark unpaid"
+        title={s.unpaidTitle(unpaying?.name ?? null)}
+        body={s.unpaidBody(formatEgp(unpaying?.price ?? 0), accountNames.personal)}
+        confirmLabel={s.markUnpaid}
         onCancel={() => setUnpaying(null)}
         onConfirm={async () => {
           const sub = unpaying;
@@ -525,9 +663,9 @@ export default function Subscriptions() {
       <ConfirmDialog
         visible={confirming === 'delete'}
         Icon={Trash2}
-        title={`Delete ${name.trim() || 'this subscription'}?`}
-        body="It's removed for good. Payments you already made stay in Activity."
-        confirmLabel="Delete"
+        title={s.deleteTitle(name.trim() || null)}
+        body={s.deleteBody}
+        confirmLabel={common.delete}
         onCancel={() => setConfirming(null)}
         onConfirm={async () => {
           setConfirming(null);
@@ -538,9 +676,9 @@ export default function Subscriptions() {
         visible={confirming === 'cancel'}
         tone="warning"
         Icon={Ban}
-        title={`Cancelled ${name.trim() || 'it'}?`}
-        body="It stops renewing here and no longer counts toward the pot. Its past payments stay."
-        confirmLabel="Yes, cancelled"
+        title={s.cancelledTitle(name.trim() || null)}
+        body={s.cancelledBody}
+        confirmLabel={s.yesCancelled}
         onCancel={() => setConfirming(null)}
         onConfirm={async () => {
           setConfirming(null);
@@ -561,7 +699,7 @@ export default function Subscriptions() {
       />
       <CalendarPicker
         visible={pickingDate}
-        title="Next renewal"
+        title={s.nextRenewal}
         value={renews}
         onClose={() => setPickingDate(false)}
         onDone={(iso) => {
@@ -580,7 +718,7 @@ const styles = StyleSheet.create({
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   editBadge: {
     position: 'absolute',
-    right: -4,
+    end: -4,
     bottom: -4,
     width: 20,
     height: 20,

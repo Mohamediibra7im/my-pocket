@@ -2,8 +2,11 @@ import type { LucideIcon } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
+import { defineStrings } from '../i18n/lang';
 import { fonts, useTheme } from '../theme';
 import { swap } from './motion';
+
+const s = defineStrings({ en: { keep: 'Keep it' }, ar: { keep: 'تراجع' } });
 
 /**
  * Asks before something that can't be undone: an icon in the action's colour, what will happen,
@@ -35,7 +38,7 @@ export function ConfirmDialog({
   const color = tone === 'danger' ? theme.danger : theme.warning;
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel} statusBarTranslucent>
-      <Pressable style={styles.backdrop} onPress={onCancel} accessibilityLabel="Keep it" />
+      <Pressable style={styles.backdrop} onPress={onCancel} accessibilityLabel={s.keep} />
       <View style={styles.center} pointerEvents="box-none">
         <Animated.View
           entering={swap}
@@ -54,7 +57,7 @@ export function ConfirmDialog({
               accessibilityRole="button"
               style={({ pressed }) => [styles.button, { borderColor: theme.line, opacity: pressed ? 0.7 : 1 }]}
             >
-              <Text style={[styles.buttonText, { color: theme.text }]}>Keep it</Text>
+              <Text style={[styles.buttonText, { color: theme.text }]}>{s.keep}</Text>
             </Pressable>
             <Pressable
               onPress={onConfirm}

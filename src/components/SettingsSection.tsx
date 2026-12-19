@@ -46,19 +46,185 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { NotificationsCard } from './NotificationsCard';
 import { rescheduleNotifications } from '../db/notifications';
 import { rereadSms } from '../db/smsSync';
+import { getPayType, setPayType, type PayType } from '../db/flags';
+import { common, withCurrency } from '../i18n/common';
+import { defineStrings, flipX } from '../i18n/lang';
 
-const sourceKinds: { kind: Source['kind']; label: string }[] = [
-  { kind: 'main', label: 'Main' },
-  { kind: 'savings', label: 'Savings' },
-  { kind: 'buffer', label: 'Buffer' },
-];
+const s = defineStrings({
+  en: {
+    kinds: { main: 'Main', savings: 'Savings', buffer: 'Buffer', cash: 'Cash' } as Record<Source['kind'], string>,
+    kept: {
+      daily: 'Used for your daily spending',
+      personal: 'Used for your weekly allowance',
+      savings: 'Used for leftovers and goals',
+    } as Record<string, string>,
+    titles: {
+      sources: { title: 'Cards & wallets', subtitle: 'My Pocket finds these in your bank and wallet messages' },
+      accounts: { title: 'Accounts', subtitle: 'Add, rename, recolour or delete' },
+      reminders: { title: 'Reminders', subtitle: 'Day and time for each one' },
+      split: { title: 'Monthly split', subtitle: 'Fixed amounts, shares and extra money' },
+    },
+    percent: '%',
+    nameField: 'Name',
+    nameTaken: 'Another account already has this name',
+    toAccount: (name: string) => `To ${name}`,
+    numberAdded: 'This number is already added',
+    amountsError: 'Amounts are numbers like 2000 or 1500.50',
+    moveToShares: (name: string) => `Move ${name} to shares`,
+    moveToFixed: (name: string) => `Move ${name} to fixed`,
+    makeShare: 'Make it a share',
+    makeFixed: 'Make it fixed',
+    monthlyAmount: (name: string) => `${name} monthly amount`,
+    sharePercent: (name: string) => `${name} share in percent`,
+    noSources: 'No cards or wallets yet',
+    noSourcesBody: 'Add each card by its last 4 digits and each wallet by its number, so My Pocket can read their messages.',
+    addSourceAction: 'Add a card or wallet',
+    yourSources: 'Your cards and wallets',
+    yourSourcesHint: 'Add each card by its last 4 digits, or a wallet by its number.',
+    editName: (name: string) => `Edit ${name}`,
+    removeName: (name: string) => `Remove ${name}`,
+    editSource: 'Edit card or wallet',
+    newSource: 'New card or wallet',
+    sourceNamePlaceholder: 'Name, e.g. QNB card',
+    sourceNameLabel: 'Source name',
+    identifier: 'Last 4 digits or wallet number',
+    addSourceButton: 'Add card or wallet',
+    yourAccounts: 'Your accounts',
+    yourAccountsHint: 'Tap one to rename it or change its colour.',
+    newAccount: 'New account',
+    editAccount: 'Edit account',
+    cancelAdding: 'Cancel adding',
+    cancelEditing: 'Cancel editing',
+    accountNamePlaceholder: 'Name, e.g. Car',
+    accountName: 'Account name',
+    colour: (c: string) => `Colour ${c}`,
+    startsAtZero: `It starts at 0 ${common.currency}. Set its amount or share in Monthly split.`,
+    addAccount: 'Add account',
+    addAnAccount: 'Add an account',
+    deleteName: (name: string) => `Delete ${name}`,
+    income: 'How your income comes in',
+    pay: { salary: 'Monthly salary', varies: 'Income varies' } as Record<PayType, string>,
+    monthRuns: 'Your month runs from the 1st to the last day',
+    yourReminders: 'Your reminders',
+    yourRemindersHint: 'Tap one to choose its day and time.',
+    day: (day: number) => ordinal(day),
+    reminderLabel: (name: string, day: number, time: string) => `${name}: ${ordinal(day)} at ${time}`,
+    fixedTitle: 'Fixed every month',
+    tapToMove: 'Tap an account to move it.',
+    paidFirst: "Paid first from each month's income.",
+    fixedOrShare: 'Fixed or share',
+    nothingFixed: 'Nothing fixed: all income is shared.',
+    sharesTitle: 'Shares of the rest',
+    sharesHint: "What's left after the fixed amounts, by percent.",
+    noShares: (amount: string) => `No shares: anything above ${withCurrency(amount)} goes by the extra-money split.`,
+    addsTo100: (amount: string) => `Adds up to 100% of what's left after ${withCurrency(amount)}`,
+    addsTo: (n: number) => `Adds up to ${n}%, needs 100%`,
+    extraTitle: 'Extra money',
+    extraHint: 'How freelance money and bonuses are split.',
+    extraShare: (name: string) => `${name} share of extra money`,
+    saved: 'Saved',
+    fixFields: 'Fix the fields above',
+    removeTitle: (name: string) => `Remove ${name}?`,
+    thisCard: 'this card',
+    removeBody: "Its messages won't be read anymore. Movements you already have stay, with their amounts.",
+    remove: 'Remove',
+    deleteTitle: (name: string) => `Delete ${name}?`,
+    thisAccount: 'this account',
+    leftBody: (amount: string) =>
+      `${withCurrency(amount)} is left in it this month. It moves to the account you pick. Past movements keep its name.`,
+    leavesBody: 'It leaves your monthly split. Past movements keep its name.',
+    moveItTo: (name: string) => `Move it to ${name}`,
+  },
+  ar: {
+    kinds: { main: 'رئيسي', savings: 'ادخار', buffer: 'احتياطي', cash: 'كاش' },
+    kept: {
+      daily: 'يُستخدم لمصروفك اليومي',
+      personal: 'يُستخدم لمصروفك الأسبوعي',
+      savings: 'يُستخدم للمتبقي والأهداف',
+    },
+    titles: {
+      sources: { title: 'البطاقات والمحافظ', subtitle: 'محفظتي تتعرّف عليها من رسائل البنك والمحفظة' },
+      accounts: { title: 'الحسابات', subtitle: 'إضافة أو إعادة تسمية أو تغيير اللون أو الحذف' },
+      reminders: { title: 'التذكيرات', subtitle: 'اليوم والوقت لكل تذكير' },
+      split: { title: 'التقسيم الشهري', subtitle: 'مبالغ ثابتة ونِسَب والأموال الإضافية' },
+    },
+    percent: '٪',
+    nameField: 'الاسم',
+    nameTaken: 'يوجد حساب آخر بنفس الاسم',
+    toAccount: (name: string) => `إلى ${name}`,
+    numberAdded: 'هذا الرقم مضاف بالفعل',
+    amountsError: 'المبالغ أرقام مثل 2000 أو 1500.50',
+    moveToShares: (name: string) => `نقل ${name} إلى النِّسَب`,
+    moveToFixed: (name: string) => `نقل ${name} إلى الثابت`,
+    makeShare: 'اجعله نسبة',
+    makeFixed: 'اجعله ثابتًا',
+    monthlyAmount: (name: string) => `المبلغ الشهري لـ ${name}`,
+    sharePercent: (name: string) => `نسبة ${name} بالمئة`,
+    noSources: 'لا توجد بطاقات أو محافظ بعد',
+    noSourcesBody: 'أضف كل بطاقة بآخر 4 أرقام وكل محفظة برقمها، لتقرأ محفظتي رسائلها.',
+    addSourceAction: 'إضافة بطاقة أو محفظة',
+    yourSources: 'بطاقاتك ومحافظك',
+    yourSourcesHint: 'أضف البطاقة بآخر 4 أرقام، أو المحفظة برقمها.',
+    editName: (name: string) => `تعديل ${name}`,
+    removeName: (name: string) => `إزالة ${name}`,
+    editSource: 'تعديل البطاقة أو المحفظة',
+    newSource: 'بطاقة أو محفظة جديدة',
+    sourceNamePlaceholder: 'الاسم، مثل بطاقة QNB',
+    sourceNameLabel: 'اسم البطاقة أو المحفظة',
+    identifier: 'آخر 4 أرقام أو رقم المحفظة',
+    addSourceButton: 'إضافة البطاقة أو المحفظة',
+    yourAccounts: 'حساباتك',
+    yourAccountsHint: 'اضغط على حساب لتغيير اسمه أو لونه.',
+    newAccount: 'حساب جديد',
+    editAccount: 'تعديل الحساب',
+    cancelAdding: 'إلغاء الإضافة',
+    cancelEditing: 'إلغاء التعديل',
+    accountNamePlaceholder: 'الاسم، مثل السيارة',
+    accountName: 'اسم الحساب',
+    colour: (c: string) => `اللون ${c}`,
+    startsAtZero: `يبدأ من 0 ${common.currency}. حدّد مبلغه أو نسبته في التقسيم الشهري.`,
+    addAccount: 'إضافة الحساب',
+    addAnAccount: 'إضافة حساب',
+    deleteName: (name: string) => `حذف ${name}`,
+    income: 'كيف يصلك دخلك',
+    pay: { salary: 'راتب شهري', varies: 'دخل غير ثابت' },
+    monthRuns: 'شهرك يبدأ يوم 1 وينتهي آخر الشهر',
+    yourReminders: 'تذكيراتك',
+    yourRemindersHint: 'اضغط على تذكير لاختيار يومه ووقته.',
+    day: (day: number) => `يوم ${day}`,
+    reminderLabel: (name: string, day: number, time: string) => `${name}: يوم ${day} الساعة ${time}`,
+    fixedTitle: 'ثابت كل شهر',
+    tapToMove: 'اضغط على حساب لنقله.',
+    paidFirst: 'يُدفع أولًا من دخل كل شهر.',
+    fixedOrShare: 'ثابت أو نسبة',
+    nothingFixed: 'لا شيء ثابت: الدخل كله يُقسَّم بالنِّسَب.',
+    sharesTitle: 'نِسَب الباقي',
+    sharesHint: 'ما يتبقى بعد المبالغ الثابتة، بالنسبة المئوية.',
+    noShares: (amount: string) => `لا توجد نِسَب: ما يزيد على ${withCurrency(amount)} يُقسَّم حسب تقسيم الأموال الإضافية.`,
+    addsTo100: (amount: string) => `المجموع 100٪ مما يتبقى بعد ${withCurrency(amount)}`,
+    addsTo: (n: number) => `المجموع ${n}٪، والمطلوب 100٪`,
+    extraTitle: 'الأموال الإضافية',
+    extraHint: 'كيف تُقسَّم أموال العمل الحر والمكافآت.',
+    extraShare: (name: string) => `نسبة ${name} من الأموال الإضافية`,
+    saved: 'تم الحفظ',
+    fixFields: 'صحّح الحقول أعلاه',
+    removeTitle: (name: string) => `إزالة ${name}؟`,
+    thisCard: 'هذه البطاقة',
+    removeBody: 'لن تُقرأ رسائلها بعد الآن. الحركات المسجّلة تبقى بمبالغها.',
+    remove: 'إزالة',
+    deleteTitle: (name: string) => `حذف ${name}؟`,
+    thisAccount: 'هذا الحساب',
+    leftBody: (amount: string) =>
+      `متبقٍّ فيه ${withCurrency(amount)} هذا الشهر. سينتقل إلى الحساب الذي تختاره. الحركات السابقة تحتفظ باسمه.`,
+    leavesBody: 'سيُحذف من تقسيمك الشهري. الحركات السابقة تحتفظ باسمه.',
+    moveItTo: (name: string) => `انقله إلى ${name}`,
+  },
+});
+
+const sourceKinds = (['main', 'savings', 'buffer'] as const).map((kind) => ({ kind, label: s.kinds[kind] }));
 const allExtraKeys: ExtraKey[] = ['savings', 'growth', 'personal'];
 // These accounts do a job in the app, so they can't be deleted.
-const keptAccounts: Record<string, string> = {
-  daily: 'Used for your daily spending',
-  personal: 'Used for your weekly allowance',
-  savings: 'Used for leftovers and goals',
-};
+const keptAccounts = s.kept;
 // Reminders that belong to an account; they go when the account is deleted.
 const reminderAccount: Partial<Record<ScheduleKey, AccountKey>> = { family: 'family', buffer: 'buffer' };
 /** The account form's key while adding a new account. */
@@ -70,12 +236,7 @@ const toPiasters = (text: string) => (text.trim() === '' || Number(text) === 0 ?
 
 export type SettingsSectionKey = 'sources' | 'accounts' | 'reminders' | 'split';
 
-export const sectionTitles: Record<SettingsSectionKey, { title: string; subtitle: string }> = {
-  sources: { title: 'Cards & wallets', subtitle: 'My Pocket finds these in your bank and wallet messages' },
-  accounts: { title: 'Accounts', subtitle: 'Add, rename, recolour or delete' },
-  reminders: { title: 'Reminders', subtitle: 'Day and time for each one' },
-  split: { title: 'Monthly split', subtitle: 'Fixed amounts, shares and extra money' },
-};
+export const sectionTitles: Record<SettingsSectionKey, { title: string; subtitle: string }> = s.titles;
 
 /** One part of Settings, shown on its own page. All parts share the same loading and checks. */
 export function SettingsSection({ section }: { section: SettingsSectionKey }) {
@@ -122,15 +283,18 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
   const [deletingAccount, setDeletingAccount] = useState<AccountKey | null>(null);
   const [moveTo, setMoveTo] = useState<AccountKey>('savings');
   const [left, setLeft] = useState<Record<AccountKey, number>>({});
+  const [pay, setPay] = useState<PayType>('salary');
 
   const load = useCallback(async () => {
-    const [s, plan, sched, balances] = await Promise.all([
+    const [loadedSources, plan, sched, balances, payType] = await Promise.all([
       getSources(db),
       getPlan(db),
       getSchedules(db),
       getBalances(db),
+      getPayType(),
     ]);
-    setSources(s);
+    setSources(loadedSources);
+    setPay(payType);
     setLeft(Object.fromEntries(balances.map((b) => [b.key, b.left])));
     const keys = Object.keys(plan.amounts) as AccountKey[];
     const loadedModes = Object.fromEntries(keys.map((k) => [k, k in plan.shares ? 'share' : 'fixed']));
@@ -175,7 +339,7 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
   const changed = JSON.stringify([modes, values, percents]) !== loadedSplit;
   const canSave = valid && changed;
 
-  const accountNameCheck = checkName(accountName, 'Name', { max: 20 });
+  const accountNameCheck = checkName(accountName, s.nameField, { max: 20 });
   const accountNameTaken =
     accountNameCheck.ok &&
     activeKeys.some(
@@ -184,7 +348,7 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
   const accountError = !accountNameCheck.ok
     ? accountNameCheck.error
     : accountNameTaken
-      ? 'Another account already has this name'
+      ? s.nameTaken
       : null;
 
   function startEditingAccount(key: AccountKey) {
@@ -222,13 +386,13 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
     if (!key) return;
     const amount = Math.max(0, left[key] ?? 0);
     if (editingAccount === key) setEditingAccount(null);
-    await removeAccount(key, amount > 0 ? { to: moveTo, amount, note: `To ${accountNames[moveTo]}` } : null);
+    await removeAccount(key, amount > 0 ? { to: moveTo, amount, note: s.toAccount(accountNames[moveTo]) } : null);
     await load();
   }
 
-  const nameCheck = checkName(newName, 'Name', { max: 30 });
+  const nameCheck = checkName(newName, s.nameField, { max: 30 });
   const idCheck = checkIdentifier(newIdentifier);
-  const duplicate = idCheck.ok && sources.some((s) => s.identifier === idCheck.value && s.id !== editingSource?.id);
+  const duplicate = idCheck.ok && sources.some((x) => x.identifier === idCheck.value && x.id !== editingSource?.id);
   const sourceChanged =
     !editingSource ||
     newName.trim() !== editingSource.name ||
@@ -237,12 +401,12 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
   const sourceErrors = {
     name: !nameCheck.ok && (triedSource || newName !== '') ? nameCheck.error : null,
     identifier: duplicate
-      ? 'This number is already added'
+      ? s.numberAdded
       : !idCheck.ok && (triedSource || newIdentifier.replace(/\D/g, '').length >= 4)
         ? idCheck.error
         : null,
   };
-  const amountsError = amountsValid ? null : 'Amounts are numbers like 2000 or 1500.50';
+  const amountsError = amountsValid ? null : s.amountsError;
 
   const fixedKeys = accountKeys.filter((k) => modes[k] === 'fixed');
 
@@ -256,14 +420,14 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
           key={key}
           onPress={() => switchMode(key)}
           accessibilityRole="button"
-          accessibilityLabel={`Move ${accountNames[key]} to ${fixed ? 'shares' : 'fixed'}`}
+          accessibilityLabel={fixed ? s.moveToShares(accountNames[key]) : s.moveToFixed(accountNames[key])}
           style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}
         >
           <FieldRow
             lead={lead}
             label={accountNames[key]}
             field={
-              <Text style={[styles.moveText, { color: theme.text }]}>{fixed ? 'Make it a share' : 'Make it fixed'}</Text>
+              <Text style={[styles.moveText, { color: theme.text }]}>{fixed ? s.makeShare : s.makeFixed}</Text>
             }
           />
         </Pressable>
@@ -274,7 +438,7 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
         key={key}
         lead={lead}
         label={accountNames[key]}
-        unit={fixed ? 'EGP' : '%'}
+        unit={fixed ? common.currency : s.percent}
         invalid={fixed ? parsedAmounts[key] === null : !!shareError}
         field={
           <TextInput
@@ -284,7 +448,7 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
             keyboardType={fixed ? 'decimal-pad' : 'number-pad'}
             style={numberField(values[key])}
             maxLength={fixed ? 9 : 3}
-            accessibilityLabel={`${accountNames[key]} ${fixed ? 'monthly amount' : 'share in percent'}`}
+            accessibilityLabel={fixed ? s.monthlyAmount(accountNames[key]) : s.sharePercent(accountNames[key])}
           />
         }
       />
@@ -332,6 +496,13 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
     setSources(await getSources(db));
   }
 
+  async function changePay(next: PayType) {
+    setPay(next);
+    await setPayType(next);
+    // The salary-day reminder goes away (or comes back) right now.
+    rescheduleNotifications(db, accountNames);
+  }
+
   async function save() {
     if (!canSave || !schedules) return;
     const amounts = Object.fromEntries(accountKeys.map((k) => [k, parsedAmounts[k] ?? 0])) as Plan['amounts'];
@@ -355,30 +526,30 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
           <EmptyState
             Icon={CreditCard}
             color={theme.info}
-            title="No cards or wallets yet"
-            body="Add each card by its last 4 digits and each wallet by its number, so My Pocket can read their messages."
-            action="Add a card or wallet"
+            title={s.noSources}
+            body={s.noSourcesBody}
+            action={s.addSourceAction}
             onAction={() => setAdding(true)}
           />
         )}
         {section === 'sources' && (sources.length > 0 || adding) && (
-          <Section title="Your cards and wallets" hint="Add each card by its last 4 digits, or a wallet by its number.">
+          <Section title={s.yourSources} hint={s.yourSourcesHint}>
             <Card>
               {sources
-                .filter((s) => s.id !== editingSource?.id)
-                .map((s) => (
-                  <Appear index={0} key={s.id} exiting={exit} layout={reflow}>
+                .filter((src) => src.id !== editingSource?.id)
+                .map((src) => (
+                  <Appear index={0} key={src.id} exiting={exit} layout={reflow}>
                     <Pressable
-                      onPress={() => editSource(s)}
+                      onPress={() => editSource(src)}
                       accessibilityRole="button"
-                      accessibilityLabel={`Edit ${s.name}`}
+                      accessibilityLabel={s.editName(src.name)}
                       style={({ pressed }) => [styles.sourceRow, { opacity: pressed ? 0.7 : 1 }]}
                     >
-                      {sourceIconKey(s.name, s.identifier) ? (
-                        <ServiceIcon iconKey={sourceIconKey(s.name, s.identifier)} name={s.name} size={36} />
+                      {sourceIconKey(src.name, src.identifier) ? (
+                        <ServiceIcon iconKey={sourceIconKey(src.name, src.identifier)} name={src.name} size={36} />
                       ) : (
                         <View style={[styles.sourceIcon, { backgroundColor: theme.raised }]}>
-                          {s.identifier.length === 4 ? (
+                          {src.identifier.length === 4 ? (
                             <CreditCard color={theme.muted} size={18} />
                           ) : (
                             <Smartphone color={theme.muted} size={18} />
@@ -386,15 +557,15 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
                         </View>
                       )}
                       <View style={{ flex: 1 }}>
-                        <Text style={[styles.rowTitle, { color: theme.text }]}>{s.name}</Text>
+                        <Text style={[styles.rowTitle, { color: theme.text }]}>{src.name}</Text>
                         <Text style={[styles.hint, { color: theme.muted }]}>
-                          {s.identifier.length === 4 ? `•••• ${s.identifier}` : s.identifier} · {s.kind}
+                          {src.identifier.length === 4 ? `•••• ${src.identifier}` : src.identifier} · {s.kinds[src.kind]}
                         </Text>
                       </View>
                       <Pressable
-                        onPress={() => setDeletingSource(s)}
+                        onPress={() => setDeletingSource(src)}
                         accessibilityRole="button"
-                        accessibilityLabel={`Remove ${s.name}`}
+                        accessibilityLabel={s.removeName(src.name)}
                         hitSlop={10}
                         style={({ pressed }) => [
                           styles.iconButton,
@@ -410,12 +581,12 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
                 <View style={styles.form}>
                   <View style={styles.formHead}>
                     <Text style={[styles.formTitle, { color: theme.text }]}>
-                      {editingSource ? 'Edit card or wallet' : 'New card or wallet'}
+                      {editingSource ? s.editSource : s.newSource}
                     </Text>
                     <Pressable
                       onPress={closeSourceForm}
                       accessibilityRole="button"
-                      accessibilityLabel="Cancel"
+                      accessibilityLabel={common.cancel}
                       hitSlop={10}
                     >
                       <X color={theme.muted} size={18} />
@@ -425,23 +596,23 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
                     onFocus={keyboard.onFocus}
                     value={newName}
                     onChangeText={setNewName}
-                    placeholder="Name, e.g. QNB card"
+                    placeholder={s.sourceNamePlaceholder}
                     placeholderTextColor={theme.muted}
                     style={[input, sourceErrors.name && styles.invalid]}
                     maxLength={40}
-                    accessibilityLabel="Source name"
+                    accessibilityLabel={s.sourceNameLabel}
                   />
                   <FieldError message={sourceErrors.name} />
                   <TextInput
                     onFocus={keyboard.onFocus}
                     value={newIdentifier}
                     onChangeText={setNewIdentifier}
-                    placeholder="Last 4 digits or wallet number"
+                    placeholder={s.identifier}
                     placeholderTextColor={theme.muted}
                     keyboardType="phone-pad"
                     style={[input, sourceErrors.identifier && styles.invalid]}
                     maxLength={16}
-                    accessibilityLabel="Last 4 digits or wallet number"
+                    accessibilityLabel={s.identifier}
                   />
                   <FieldError message={sourceErrors.identifier} />
                   <View style={styles.chips}>
@@ -479,7 +650,7 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
                   >
                     {!editingSource && <Plus color={theme.background} size={16} strokeWidth={2.4} />}
                     <Text style={[styles.secondaryText, { color: sourceChanged ? theme.background : theme.muted }]}>
-                      {!editingSource ? 'Add card or wallet' : sourceChanged ? 'Save changes' : 'No changes'}
+                      {!editingSource ? s.addSourceButton : sourceChanged ? common.saveChanges : common.noChanges}
                     </Text>
                   </Pressable>
                 </View>
@@ -492,7 +663,7 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
                   <View style={[styles.sourceIcon, { backgroundColor: theme.raised }]}>
                     <Plus color={theme.text} size={18} strokeWidth={2.2} />
                   </View>
-                  <Text style={[styles.rowTitle, { color: theme.text }]}>Add a card or wallet</Text>
+                  <Text style={[styles.rowTitle, { color: theme.text }]}>{s.addSourceAction}</Text>
                 </Pressable>
               )}
             </Card>
@@ -501,19 +672,19 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
 
         {/* Accounts: add, rename, recolour, delete */}
         {section === 'accounts' && (
-          <Section title="Your accounts" hint="Tap one to rename it or change its colour.">
+          <Section title={s.yourAccounts} hint={s.yourAccountsHint}>
             <Card>
               {[...activeKeys, ...(addingAccount ? [NEW] : [])].map((key) =>
                 editingAccount === key ? (
                   <View key={key} style={styles.form}>
                     <View style={styles.formHead}>
                       <Text style={[styles.formTitle, { color: theme.text }]}>
-                        {addingAccount ? 'New account' : 'Edit account'}
+                        {addingAccount ? s.newAccount : s.editAccount}
                       </Text>
                       <Pressable
                         onPress={() => setEditingAccount(null)}
                         accessibilityRole="button"
-                        accessibilityLabel={addingAccount ? 'Cancel adding' : 'Cancel editing'}
+                        accessibilityLabel={addingAccount ? s.cancelAdding : s.cancelEditing}
                         hitSlop={10}
                       >
                         <X color={theme.muted} size={18} />
@@ -523,12 +694,12 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
                       onFocus={keyboard.onFocus}
                       value={accountName}
                       onChangeText={setAccountName}
-                      placeholder={addingAccount ? 'Name, e.g. Car' : 'Account name'}
+                      placeholder={addingAccount ? s.accountNamePlaceholder : s.accountName}
                       placeholderTextColor={theme.muted}
                       style={[input, shownAccountError && styles.invalid]}
                       maxLength={30}
                       autoFocus={addingAccount}
-                      accessibilityLabel="Account name"
+                      accessibilityLabel={s.accountName}
                     />
                     <FieldError message={shownAccountError} />
                     <View style={styles.swatches}>
@@ -538,19 +709,21 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
                           onPress={() => setAccountColor(c)}
                           accessibilityRole="radio"
                           accessibilityState={{ selected: c === accountColor }}
-                          accessibilityLabel={`Colour ${c}`}
+                          accessibilityLabel={s.colour(c)}
                           style={[
                             styles.swatch,
                             { backgroundColor: c, borderColor: c === accountColor ? theme.text : 'transparent' },
                           ]}
                         >
-                          {c === accountColor && <Check color={theme.background} size={16} strokeWidth={3} />}
+                          {c === accountColor && (
+                            <Check color={theme.dark ? theme.background : theme.text} size={16} strokeWidth={3} />
+                          )}
                         </Pressable>
                       ))}
                     </View>
                     {addingAccount && (
                       <Text style={[styles.hint, { color: theme.muted }]}>
-                        It starts at 0 EGP. Set its amount or share in Monthly split.
+                        {s.startsAtZero}
                       </Text>
                     )}
                     <Pressable
@@ -575,7 +748,7 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
                           { color: accountError || !accountChanged ? theme.muted : theme.background },
                         ]}
                       >
-                        {addingAccount ? 'Add account' : accountChanged ? 'Save' : 'No changes'}
+                        {addingAccount ? s.addAccount : accountChanged ? common.save : common.noChanges}
                       </Text>
                     </Pressable>
                   </View>
@@ -584,7 +757,7 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
                     key={key}
                     onPress={() => startEditingAccount(key)}
                     accessibilityRole="button"
-                    accessibilityLabel={`Edit ${accountNames[key]}`}
+                    accessibilityLabel={s.editName(accountNames[key])}
                     style={({ pressed }) => [styles.accountRow, { opacity: pressed ? 0.6 : 1 }]}
                   >
                     <View style={[styles.sourceIcon, { backgroundColor: accountColors[key] }]} />
@@ -595,12 +768,12 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
                       )}
                     </View>
                     {keptAccounts[key] ? (
-                      <ChevronRight color={theme.muted} size={18} />
+                      <ChevronRight color={theme.muted} size={18} style={flipX} />
                     ) : (
                       <Pressable
                         onPress={() => askDeleteAccount(key)}
                         accessibilityRole="button"
-                        accessibilityLabel={`Delete ${accountNames[key]}`}
+                        accessibilityLabel={s.deleteName(accountNames[key])}
                         hitSlop={10}
                         style={({ pressed }) => [
                           styles.iconButton,
@@ -622,7 +795,7 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
                   <View style={[styles.sourceIcon, { backgroundColor: theme.raised }]}>
                     <Plus color={theme.text} size={18} strokeWidth={2.2} />
                   </View>
-                  <Text style={[styles.rowTitle, { color: theme.text }]}>Add an account</Text>
+                  <Text style={[styles.rowTitle, { color: theme.text }]}>{s.addAnAccount}</Text>
                 </Pressable>
               )}
             </Card>
@@ -630,12 +803,25 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
         )}
 
         {/* Dates */}
+        {section === 'reminders' && (
+          <Section title={s.income}>
+            <Card plain>
+              <Choices
+                options={(['salary', 'varies'] as const).map((key) => ({ key, label: s.pay[key] }))}
+                value={pay}
+                onChange={changePay}
+              />
+              {pay === 'varies' && <Text style={[styles.hint, { color: theme.muted }]}>{s.monthRuns}</Text>}
+            </Card>
+          </Section>
+        )}
         {section === 'reminders' && <NotificationsCard />}
         {section === 'reminders' && (
-          <Section title="Your reminders" hint="Tap one to choose its day and time.">
+          <Section title={s.yourReminders} hint={s.yourRemindersHint}>
             <Card>
               {(Object.keys(schedules) as ScheduleKey[])
                 .filter((key) => {
+                  if (key === 'salary' && pay === 'varies') return false;
                   const account = reminderAccount[key];
                   return !account || activeKeys.includes(account);
                 })
@@ -644,7 +830,7 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
                   key={key}
                   onPress={() => setPicking(key)}
                   accessibilityRole="button"
-                  accessibilityLabel={`${scheduleNames[key]}: ${ordinal(schedules[key].day)} at ${formatTime(schedules[key].minute)}`}
+                  accessibilityLabel={s.reminderLabel(scheduleNames[key], schedules[key].day, formatTime(schedules[key].minute))}
                   style={({ pressed }) => [styles.reminderRow, { opacity: pressed ? 0.7 : 1 }]}
                 >
                   <View style={[styles.sourceIcon, { backgroundColor: theme.raised }]}>
@@ -654,10 +840,10 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
                     {scheduleNames[key]}
                   </Text>
                   <View style={[styles.pill, { backgroundColor: theme.raised, borderColor: theme.line }]}>
-                    <Text style={[styles.pillText, { color: theme.text }]}>{ordinal(schedules[key].day)}</Text>
+                    <Text style={[styles.pillText, { color: theme.text }]}>{s.day(schedules[key].day)}</Text>
                     <Text style={[styles.pillText, { color: theme.muted }]}>{formatTime(schedules[key].minute)}</Text>
                   </View>
-                  <ChevronRight color={theme.muted} size={18} />
+                  <ChevronRight color={theme.muted} size={18} style={flipX} />
                 </Pressable>
               ))}
             </Card>
@@ -685,8 +871,8 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
         {section === 'split' && (
           <>
             <Section
-              title="Fixed every month"
-              hint={arranging ? 'Tap an account to move it.' : 'Paid first from each salary.'}
+              title={s.fixedTitle}
+              hint={arranging ? s.tapToMove : s.paidFirst}
               right={
                 <Pressable
                   onPress={() => setArranging(!arranging)}
@@ -700,14 +886,14 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
                     <ArrowDownUp color={theme.text} size={14} strokeWidth={2.2} />
                   )}
                   <Text style={[styles.headerActionText, { color: theme.text }]}>
-                    {arranging ? 'Done' : 'Fixed or share'}
+                    {arranging ? common.done : s.fixedOrShare}
                   </Text>
                 </Pressable>
               }
             >
               <Card>
                 {fixedKeys.length === 0 ? (
-                  <Text style={[styles.emptyLine, { color: theme.muted }]}>Nothing fixed: every salary is shared.</Text>
+                  <Text style={[styles.emptyLine, { color: theme.muted }]}>{s.nothingFixed}</Text>
                 ) : (
                   fixedKeys.map((key) => splitRow(key))
                 )}
@@ -715,11 +901,11 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
               <FieldError message={amountsError} />
             </Section>
 
-            <Section title="Shares of the rest" hint="What's left after the fixed amounts, by percent.">
+            <Section title={s.sharesTitle} hint={s.sharesHint}>
               <Card>
                 {shareKeys.length === 0 ? (
                   <Text style={[styles.emptyLine, { color: theme.muted }]}>
-                    No shares: anything above {formatEgp(fixedSum)} EGP goes by the extra-money split.
+                    {s.noShares(formatEgp(fixedSum))}
                   </Text>
                 ) : (
                   [
@@ -729,9 +915,9 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
                         style={[styles.statusText, { color: shareError === null ? theme.success : theme.warning }]}
                       >
                         {shareError === null
-                          ? `Adds up to 100% of what's left after ${formatEgp(fixedSum)} EGP`
+                          ? s.addsTo100(formatEgp(fixedSum))
                           : Number.isInteger(sharesTotal) && sharesTotal !== 100
-                            ? `Adds up to ${sharesTotal}%, needs 100%`
+                            ? s.addsTo(sharesTotal)
                             : shareError}
                       </Text>
                     </View>,
@@ -740,14 +926,14 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
               </Card>
             </Section>
 
-            <Section title="Extra money" hint="How freelance money and bonuses are split.">
+            <Section title={s.extraTitle} hint={s.extraHint}>
               <Card>
                 {extraKeys.map((key) => (
                   <FieldRow
                     key={key}
                     lead={<View style={[styles.dot, { backgroundColor: accountColors[key] }]} />}
                     label={accountNames[key]}
-                    unit="%"
+                    unit={s.percent}
                     invalid={!!percentError}
                     field={
                       <TextInput
@@ -757,7 +943,7 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
                         keyboardType="number-pad"
                         style={numberField(percents[key])}
                         maxLength={3}
-                        accessibilityLabel={`${accountNames[key]} share of extra money`}
+                        accessibilityLabel={s.extraShare(accountNames[key])}
                       />
                     }
                   />
@@ -780,7 +966,7 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
             >
               {saved && <Check color={theme.background} size={18} strokeWidth={2.6} />}
               <Text style={[styles.buttonText, { color: canSave ? theme.background : theme.muted }]}>
-                {saved ? 'Saved' : !changed ? 'No changes' : valid ? 'Save changes' : 'Fix the fields above'}
+                {saved ? s.saved : !changed ? common.noChanges : valid ? common.saveChanges : s.fixFields}
               </Text>
             </Pressable>
           </>
@@ -789,9 +975,9 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
       <ConfirmDialog
         visible={deletingSource !== null}
         Icon={Trash2}
-        title={`Remove ${deletingSource?.name ?? 'this card'}?`}
-        body="Its messages won't be read anymore. Movements you already have stay, with their amounts."
-        confirmLabel="Remove"
+        title={s.removeTitle(deletingSource?.name ?? s.thisCard)}
+        body={s.removeBody}
+        confirmLabel={s.remove}
         onCancel={() => setDeletingSource(null)}
         onConfirm={async () => {
           const id = deletingSource?.id;
@@ -802,13 +988,13 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
       <ConfirmDialog
         visible={deletingAccount !== null}
         Icon={Trash2}
-        title={`Delete ${deletingAccount ? accountNames[deletingAccount] : 'this account'}?`}
+        title={s.deleteTitle(deletingAccount ? accountNames[deletingAccount] : s.thisAccount)}
         body={
           deletingAccount && (left[deletingAccount] ?? 0) > 0
-            ? `${formatEgp(left[deletingAccount])} EGP is left in it this month. It moves to the account you pick. Past movements keep its name.`
-            : 'It leaves your monthly split. Past movements keep its name.'
+            ? s.leftBody(formatEgp(left[deletingAccount]))
+            : s.leavesBody
         }
-        confirmLabel="Delete"
+        confirmLabel={common.delete}
         onCancel={() => setDeletingAccount(null)}
         onConfirm={deleteAccount}
       >
@@ -824,7 +1010,7 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
                     onPress={() => setMoveTo(k)}
                     accessibilityRole="radio"
                     accessibilityState={{ selected }}
-                    accessibilityLabel={`Move it to ${accountNames[k]}`}
+                    accessibilityLabel={s.moveItTo(accountNames[k])}
                     style={[
                       styles.chip,
                       styles.moveChip,
@@ -835,7 +1021,7 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
                     ]}
                   >
                     {!selected && <View style={[styles.dot, { backgroundColor: accountColors[k] }]} />}
-                    <Text style={[styles.chipText, { color: selected ? theme.background : theme.text }]}>
+                    <Text style={[styles.chipText, { color: selected && theme.dark ? theme.background : theme.text }]}>
                       {accountNames[k]}
                     </Text>
                   </Pressable>
@@ -846,6 +1032,37 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
       </ConfirmDialog>
       <KeyboardRoom />
     </ScrollView>
+  );
+}
+
+/** A small segmented choice, like the ones in Settings. */
+function Choices<T extends string>({
+  options,
+  value,
+  onChange,
+}: {
+  options: { key: T; label: string }[];
+  value: T;
+  onChange: (key: T) => void;
+}) {
+  const theme = useTheme();
+  return (
+    <View style={[styles.choices, { backgroundColor: theme.raised, borderColor: theme.line }]}>
+      {options.map((o) => {
+        const selected = o.key === value;
+        return (
+          <Pressable
+            key={o.key}
+            onPress={() => !selected && onChange(o.key)}
+            accessibilityRole="radio"
+            accessibilityState={{ selected }}
+            style={[styles.choice, selected && { backgroundColor: theme.text }]}
+          >
+            <Text style={[styles.choiceText, { color: selected ? theme.background : theme.muted }]}>{o.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
@@ -877,7 +1094,7 @@ const styles = StyleSheet.create({
   status: { paddingVertical: 12, gap: 10 },
   statusText: { fontFamily: fonts.medium, fontSize: 13 },
   // Same as FieldRow's unit text.
-  headerAction: { flexDirection: 'row', alignItems: 'center', gap: 5, marginLeft: 'auto' },
+  headerAction: { flexDirection: 'row', alignItems: 'center', gap: 5, marginStart: 'auto' },
   headerActionText: { fontFamily: fonts.medium, fontSize: 13 },
   // Same height as a number field, so rows don't jump when you start moving accounts.
   moveText: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 20, paddingVertical: 10 },
@@ -928,4 +1145,7 @@ const styles = StyleSheet.create({
     marginTop: 20,
   },
   buttonText: { fontFamily: fonts.bold, fontSize: 16 },
+  choices: { flexDirection: 'row', borderWidth: 1, borderRadius: 12, padding: 3, gap: 3 },
+  choice: { flex: 1, alignItems: 'center', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 9 },
+  choiceText: { fontFamily: fonts.medium, fontSize: 12.5 },
 });

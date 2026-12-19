@@ -3,6 +3,8 @@ import { useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useBottomInset } from './useBottomInset';
+import { common } from '../i18n/common';
+import { defineStrings } from '../i18n/lang';
 import { formatTime, joinTime, ordinal, splitTime } from '../core/reminders';
 import { fonts, useTheme } from '../theme';
 import { sheetIn, swap } from './motion';
@@ -11,6 +13,35 @@ const days = Array.from({ length: 31 }, (_, i) => i + 1);
 const hours = Array.from({ length: 12 }, (_, i) => i + 1);
 const minutes = [0, 15, 30, 45];
 const GAP = 6;
+
+const s = defineStrings({
+  en: {
+    on: (day: number) => ordinal(day),
+    closePicker: 'Close picker',
+    everyMonth: 'Every month',
+    dayOfMonth: 'Day of the month',
+    day: (d: number) => `Day ${d}`,
+    shortMonths: 'In shorter months this falls on the last day.',
+    time: 'Time',
+    hour: (h: number) => `${h} o'clock`,
+    minutes: (m: number) => `${m} minutes`,
+    am: 'AM',
+    pm: 'PM',
+  },
+  ar: {
+    on: (day: number) => `يوم ${day}`,
+    closePicker: 'إغلاق',
+    everyMonth: 'كل شهر',
+    dayOfMonth: 'يوم في الشهر',
+    day: (d: number) => `يوم ${d}`,
+    shortMonths: 'في الشهور الأقصر يكون في آخر يوم من الشهر.',
+    time: 'الوقت',
+    hour: (h: number) => `الساعة ${h}`,
+    minutes: (m: number) => `${m} دقيقة`,
+    am: 'ص',
+    pm: 'م',
+  },
+});
 
 const tick = () => {
   if (Platform.OS !== 'web') Haptics.selectionAsync();
@@ -59,7 +90,7 @@ export function DayTimePicker({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close picker" />
+      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel={s.closePicker} />
       <Animated.View
         entering={sheetIn}
         style={[
@@ -74,11 +105,11 @@ export function DayTimePicker({
           entering={swap}
           style={[styles.preview, { color: theme.text }]}
         >
-          {ordinal(day)} · {formatTime(joinTime(clock))}
+          {s.on(day)} · {formatTime(joinTime(clock))}
         </Animated.Text>
-        <Text style={[styles.sub, { color: theme.muted }]}>Every month</Text>
+        <Text style={[styles.sub, { color: theme.muted }]}>{s.everyMonth}</Text>
 
-        <Text style={[styles.label, { color: theme.muted }]}>Day of the month</Text>
+        <Text style={[styles.label, { color: theme.muted }]}>{s.dayOfMonth}</Text>
         <View style={styles.grid} onLayout={(e) => setGridWidth(e.nativeEvent.layout.width)}>
           {days.map((d) => (
             <Pressable
@@ -89,7 +120,7 @@ export function DayTimePicker({
               }}
               accessibilityRole="radio"
               accessibilityState={{ selected: d === day }}
-              accessibilityLabel={`Day ${d}`}
+              accessibilityLabel={s.day(d)}
               style={({ pressed }) => [cell(d === day), { width: boxW, transform: [{ scale: pressed ? 0.9 : 1 }] }]}
             >
               <Text style={cellText(d === day)}>{d}</Text>
@@ -97,10 +128,10 @@ export function DayTimePicker({
           ))}
         </View>
         {day > 28 && (
-          <Text style={[styles.note, { color: theme.muted }]}>In shorter months this falls on the last day.</Text>
+          <Text style={[styles.note, { color: theme.muted }]}>{s.shortMonths}</Text>
         )}
 
-        <Text style={[styles.label, { color: theme.muted }]}>Time</Text>
+        <Text style={[styles.label, { color: theme.muted }]}>{s.time}</Text>
         <View style={styles.grid}>
           {hours.map((h) => (
             <Pressable
@@ -111,7 +142,7 @@ export function DayTimePicker({
               }}
               accessibilityRole="radio"
               accessibilityState={{ selected: h === clock.hour }}
-              accessibilityLabel={`${h} o'clock`}
+              accessibilityLabel={s.hour(h)}
               style={({ pressed }) => [
                 cell(h === clock.hour),
                 styles.hourCell,
@@ -135,7 +166,7 @@ export function DayTimePicker({
                 }}
                 accessibilityRole="radio"
                 accessibilityState={{ selected }}
-                accessibilityLabel={`${m} minutes`}
+                accessibilityLabel={s.minutes(m)}
                 style={({ pressed }) => [
                   cell(selected),
                   styles.hourCell,
@@ -163,7 +194,7 @@ export function DayTimePicker({
                   { width: boxW, transform: [{ scale: pressed ? 0.9 : 1 }] },
                 ]}
               >
-                <Text style={cellText(selected)}>{pm ? 'PM' : 'AM'}</Text>
+                <Text style={cellText(selected)}>{pm ? s.pm : s.am}</Text>
               </Pressable>
             );
           })}
@@ -175,7 +206,7 @@ export function DayTimePicker({
             accessibilityRole="button"
             style={({ pressed }) => [styles.action, { borderColor: theme.line, opacity: pressed ? 0.7 : 1 }]}
           >
-            <Text style={[styles.actionText, { color: theme.text }]}>Cancel</Text>
+            <Text style={[styles.actionText, { color: theme.text }]}>{common.cancel}</Text>
           </Pressable>
           <Pressable
             onPress={() => onDone({ day, minute: joinTime(clock) })}
@@ -185,7 +216,7 @@ export function DayTimePicker({
               { backgroundColor: theme.text, borderColor: theme.text, transform: [{ scale: pressed ? 0.98 : 1 }] },
             ]}
           >
-            <Text style={[styles.actionText, { color: theme.background }]}>Done</Text>
+            <Text style={[styles.actionText, { color: theme.background }]}>{common.done}</Text>
           </Pressable>
         </View>
       </Animated.View>

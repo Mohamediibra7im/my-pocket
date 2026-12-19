@@ -6,19 +6,45 @@ import type { AccountKey } from '../core/budget';
 import { planNotifications, type ReminderChannel } from '../core/notify';
 import { debtLeft } from '../core/debts';
 import { getBalances, getCycleStart, getDebts, getExpected, getPlan, getSchedules, getSubscriptions } from './repo';
+import { getPayType } from './flags';
+import { formatEgp } from '../core/money';
+import { withCurrency } from '../i18n/common';
+import { defineStrings } from '../i18n/lang';
+
+const s = defineStrings({
+  en: {
+    channels: {
+      reminders: {
+        name: 'Your money days',
+        description: 'Salary day, sending to family, moving to savings and month end.',
+      },
+      renewals: { name: 'Subscription renewals', description: 'The day before a subscription renews or a trial ends.' },
+      'money-in': { name: 'Money coming in', description: 'When an expected payment is due.' },
+    } as Record<ReminderChannel, { name: string; description: string }>,
+    testTitle: (name: string) => `Move ${withCurrency(formatEgp(200000))} to ${name}`,
+    testBody: 'This is how My Pocket reminds you. Tap to open the app.',
+    test: 'Test',
+  },
+  ar: {
+    channels: {
+      reminders: {
+        name: 'أيام أموالك',
+        description: 'يوم الراتب، والإرسال للعائلة، والنقل للادخار، ونهاية الشهر.',
+      },
+      renewals: { name: 'تجديد الاشتراكات', description: 'قبل تجديد الاشتراك أو انتهاء التجربة بيوم.' },
+      'money-in': { name: 'أموال قادمة', description: 'عندما يحين موعد مبلغ متوقع.' },
+    },
+    testTitle: (name: string) => `انقل ${withCurrency(formatEgp(200000))} إلى ${name}`,
+    testBody: 'هكذا تذكّرك محفظتي. اضغط لفتح التطبيق.',
+    test: 'تجربة',
+  },
+});
 
 // The app's warm accent: tints the small icon and the app name in each notification.
 const ACCENT = '#E8825A';
 const OFF = 'notifications-off';
 
-const channels: Record<ReminderChannel, { name: string; description: string }> = {
-  reminders: {
-    name: 'Your money days',
-    description: 'Salary day, sending to family, moving to savings and month end.',
-  },
-  renewals: { name: 'Subscription renewals', description: 'The day before a subscription renews or a trial ends.' },
-  'money-in': { name: 'Money coming in', description: 'When an expected payment is due.' },
-};
+const channels = s.channels;
 
 /** Banners show while the app is open too. */
 export function configureNotifications() {
@@ -77,7 +103,7 @@ export async function turnOffNotifications() {
 export async function rescheduleNotifications(db: SQLiteDatabase, names: Record<AccountKey, string>) {
   if ((await notificationState()) !== 'on') return;
   await createChannels();
-  const [schedules, plan, balances, cycleStart, subscriptions, expected, debts] = await Promise.all([
+  const [schedules, plan, balances, cycleStart, subscriptions, expected, debts, pay] = await Promise.all([
     getSchedules(db),
     getPlan(db),
     getBalances(db),
@@ -85,6 +111,7 @@ export async function rescheduleNotifications(db: SQLiteDatabase, names: Record<
     getSubscriptions(db),
     getExpected(db),
     getDebts(db),
+    getPayType(),
   ]);
   // Shares change with each salary: remind with what this month's salary gave each account.
   const amounts =
@@ -97,6 +124,7 @@ export async function rescheduleNotifications(db: SQLiteDatabase, names: Record<
     names: Object.fromEntries(balances.map((b) => [b.key, names[b.key]])),
     subscriptions,
     expected,
+    incomeVaries: pay === 'varies',
     debts: debts
       .filter((d) => debtLeft(d) > 0 && d.dueOn)
       .map((d) => ({ id: d.id, name: d.name, direction: d.direction, left: debtLeft(d), dueOn: d.dueOn! })),
@@ -125,9 +153,9 @@ export async function sendTestNotification(names: Record<AccountKey, string>) {
   await createChannels();
   await Notifications.scheduleNotificationAsync({
     content: {
-      title: `Move 2,000 EGP to ${names.savings}`,
-      body: 'This is how My Pocket reminds you. Tap to open the app.',
-      subtitle: 'Test',
+      title: s.testTitle(names.savings),
+      body: s.testBody,
+      subtitle: s.test,
       color: ACCENT,
       data: { url: '/' },
     },

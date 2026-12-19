@@ -16,6 +16,31 @@ import { getBalances, transfer } from '../db/repo';
 import { fonts, useTheme } from '../theme';
 import { useAccounts } from '../db/accounts';
 import { Appear } from '../components/motion';
+import { defineStrings } from '../i18n/lang';
+import { common, withCurrency } from '../i18n/common';
+
+const s = defineStrings({
+  en: {
+    onlyHas: (account: string, amount: string) => `${account} only has ${amount}`,
+    note: (account: string) => `To ${account}`,
+    title: 'Move money',
+    moving: 'Moving',
+    from: (amount: string, account: string) => `From · ${amount} in ${account}`,
+    to: 'To',
+    move: (amount: string, account: string) => `Move ${amount} to ${account}`,
+    enterAmount: 'Enter an amount',
+  },
+  ar: {
+    onlyHas: (account: string, amount: string) => `في ${account} ${amount} فقط`,
+    note: (account: string) => `إلى ${account}`,
+    title: 'نقل الأموال',
+    moving: 'المبلغ المنقول',
+    from: (amount: string, account: string) => `من · ${amount} في ${account}`,
+    to: 'إلى',
+    move: (amount: string, account: string) => `نقل ${amount} إلى ${account}`,
+    enterAmount: 'أدخل المبلغ',
+  },
+});
 
 /** Move money from one account to another, e.g. Buffer → Daily when the week runs short. */
 export default function Transfer() {
@@ -41,7 +66,7 @@ export default function Transfer() {
   const error = !amountCheck.ok
     ? amountCheck.error
     : amount !== null && amount > available
-      ? `${accountNames[from]} only has ${formatEgp(available)} EGP`
+      ? s.onlyHas(accountNames[from], withCurrency(formatEgp(available)))
       : null;
   const canSave = amount !== null && error === null && from !== to;
 
@@ -52,7 +77,7 @@ export default function Transfer() {
 
   async function save() {
     if (!canSave || amount === null) return;
-    await transfer(db, { from, to, amount, note: `To ${accountNames[to]}` });
+    await transfer(db, { from, to, amount, note: s.note(accountNames[to]) });
     if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     close();
   }
@@ -92,11 +117,11 @@ export default function Transfer() {
     <View style={[styles.sheet, { backgroundColor: theme.background, paddingTop: insets.top }]}>
       <ScrollView {...keyboard.scrollProps} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
-          <Text style={[styles.title, { color: theme.text }]}>Move money</Text>
+          <Text style={[styles.title, { color: theme.text }]}>{s.title}</Text>
           <Pressable
             onPress={close}
             accessibilityRole="button"
-            accessibilityLabel="Close"
+            accessibilityLabel={common.close}
             hitSlop={10}
             style={({ pressed }) => [styles.close, { backgroundColor: theme.raised, opacity: pressed ? 0.7 : 1 }]}
           >
@@ -106,7 +131,7 @@ export default function Transfer() {
 
         <Appear index={0}>
           <AmountCard
-            label="Moving"
+            label={s.moving}
             tone="out"
             value={amountText}
             onChangeText={setAmountText}
@@ -118,7 +143,7 @@ export default function Transfer() {
 
         <Appear index={1} style={{ gap: 10 }}>
           <Text style={[styles.label, { color: theme.muted }]}>
-            From · {formatEgp(available)} EGP in {accountNames[from]}
+            {s.from(withCurrency(formatEgp(available)), accountNames[from])}
           </Text>
           {picker(from, setFrom, to)}
         </Appear>
@@ -128,7 +153,7 @@ export default function Transfer() {
         </View>
 
         <Appear index={2} style={{ gap: 10 }}>
-          <Text style={[styles.label, { color: theme.muted }]}>To</Text>
+          <Text style={[styles.label, { color: theme.muted }]}>{s.to}</Text>
           {picker(to, setTo, from)}
         </Appear>
       </ScrollView>
@@ -144,7 +169,7 @@ export default function Transfer() {
           ]}
         >
           <Text style={[styles.buttonText, { color: canSave ? theme.background : theme.muted }]}>
-            {canSave && amount !== null ? `Move ${formatEgp(amount)} EGP to ${accountNames[to]}` : 'Enter an amount'}
+            {canSave && amount !== null ? s.move(withCurrency(formatEgp(amount)), accountNames[to]) : s.enterAmount}
           </Text>
         </Pressable>
       </View>

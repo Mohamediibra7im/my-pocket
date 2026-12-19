@@ -3,6 +3,13 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { fonts, useTheme } from '../theme';
 import { FieldError } from './FieldError';
 import { CARD_RADIUS, SPACE } from './ui';
+import { common } from '../i18n/common';
+import { defineStrings } from '../i18n/lang';
+
+const s = defineStrings({
+  en: { amountIn: (label: string) => `${label}, amount in ${common.currency}` },
+  ar: { amountIn: (label: string) => `${label}، المبلغ بالجنيه` },
+});
 
 /**
  * The amount you're entering, as a card: a label and the currency on top, the big number below
@@ -40,7 +47,7 @@ export function AmountCard({
           <Text style={[styles.label, { color: theme.muted }]}>{label}</Text>
         </View>
         <View style={[styles.currency, { backgroundColor: theme.raised }]}>
-          <Text style={[styles.currencyText, { color: theme.muted }]}>EGP</Text>
+          <Text style={[styles.currencyText, { color: theme.muted }]}>{common.currency}</Text>
         </View>
       </View>
       <TextInput
@@ -53,7 +60,7 @@ export function AmountCard({
         keyboardType="decimal-pad"
         maxLength={12}
         style={[styles.input, { color: value ? accent : theme.text, fontSize: size, lineHeight: size * 1.2 }]}
-        accessibilityLabel={`${label}, amount in EGP`}
+        accessibilityLabel={s.amountIn(label)}
       />
       <FieldError message={error ?? null} />
       {note}

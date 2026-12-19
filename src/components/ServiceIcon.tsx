@@ -25,7 +25,8 @@ import { serviceByKey } from '../core/services';
 import { fonts, useTheme } from '../theme';
 import { brandIcons } from './brandIcons';
 
-const generalIcons: Record<string, { Icon: LucideIcon; color: string }> = {
+// A null colour is the theme's muted grey, so it reads on light and dark tiles.
+const generalIcons: Record<string, { Icon: LucideIcon; color: string | null }> = {
   ai: { Icon: Bot, color: '#5DB5AE' },
   tv: { Icon: Tv, color: '#E5735C' },
   music: { Icon: Music, color: '#C795BF' },
@@ -34,15 +35,15 @@ const generalIcons: Record<string, { Icon: LucideIcon; color: string }> = {
   phone: { Icon: Smartphone, color: '#EBB84A' },
   cloud: { Icon: Cloud, color: '#7B9BD1' },
   design: { Icon: Palette, color: '#C795BF' },
-  work: { Icon: Briefcase, color: '#9A8F82' },
+  work: { Icon: Briefcase, color: null },
   learning: { Icon: GraduationCap, color: '#EBB84A' },
   gym: { Icon: Dumbbell, color: '#E8825A' },
-  news: { Icon: Newspaper, color: '#9A8F82' },
+  news: { Icon: Newspaper, color: null },
   home: { Icon: House, color: '#E8825A' },
   power: { Icon: Zap, color: '#EBB84A' },
   health: { Icon: HeartPulse, color: '#E5735C' },
   car: { Icon: Car, color: '#7B9BD1' },
-  other: { Icon: Repeat, color: '#9A8F82' },
+  other: { Icon: Repeat, color: null },
 };
 
 /** How bright a #rrggbb colour is, 0 (black) to 1 (white). */
@@ -73,9 +74,10 @@ export function ServiceIcon({
 
   if (logo) {
     const light = brightness(logo.hex);
-    // Near-black brands (Apple, X, GitHub…) would vanish on the dark app: they sit on a raised tile.
-    const tile = light < 0.12 ? theme.raised : logo.hex;
-    const ink = light > 0.62 ? '#151311' : '#FFFFFF';
+    // Near-black brands (Apple, X, GitHub…) would vanish on the dark app: they sit on a raised tile, in the text colour.
+    const onRaised = light < 0.12;
+    const tile = onRaised ? theme.raised : logo.hex;
+    const ink = onRaised ? theme.text : light > 0.62 ? '#151311' : '#FFFFFF';
     const inner = size * 0.52;
     return (
       <View style={[styles.box, box, { backgroundColor: tile }]}>
@@ -108,7 +110,7 @@ export function ServiceIcon({
   if (general) {
     return (
       <View style={[styles.box, box, { backgroundColor: theme.raised }]}>
-        <general.Icon color={general.color} size={size * 0.5} strokeWidth={2} />
+        <general.Icon color={general.color ?? theme.muted} size={size * 0.5} strokeWidth={2} />
       </View>
     );
   }

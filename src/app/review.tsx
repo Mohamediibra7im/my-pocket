@@ -13,9 +13,40 @@ import { reviewLook, type ReviewKind } from '../core/reviewLook';
 import { useAccounts } from '../db/accounts';
 import { confirmSpendReview, getReviewItems, getSources, ignoreReview, type ReviewItem } from '../db/repo';
 import { fonts, useTheme } from '../theme';
+import { defineStrings, isArabic } from '../i18n/lang';
+import { plural } from '../i18n/common';
+
+const s = defineStrings({
+  en: {
+    title: 'From your messages',
+    allCaughtUp: 'All caught up',
+    emptyTitle: 'Nothing to review',
+    emptyBody: 'When a bank or wallet message mentions one of your cards, it shows up here for you to add.',
+    ignore: 'Ignore',
+    noAmount: 'No amount found',
+    recordIncome: 'Record as income',
+    addTo: (account: string) => `Add to ${account}`,
+  },
+  ar: {
+    title: 'من رسائلك',
+    allCaughtUp: 'لا شيء متبقٍ',
+    emptyTitle: 'لا شيء للمراجعة',
+    emptyBody: 'عندما تذكر رسالة من البنك أو المحفظة إحدى بطاقاتك، تظهر هنا لتضيفها.',
+    ignore: 'تجاهل',
+    noAmount: 'لم نجد المبلغ',
+    recordIncome: 'سجّلها كدخل',
+    addTo: (account: string) => `أضف إلى ${account}`,
+  },
+});
+const toReview = (n: number) =>
+  plural(
+    n,
+    { one: 'to review', many: 'to review' },
+    { one: 'رسالة للمراجعة', two: 'رسالتان للمراجعة', few: 'رسائل للمراجعة', many: 'رسالة للمراجعة' },
+  );
 
 const when = (ms: number) =>
-  new Date(ms).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  new Date(ms).toLocaleString(isArabic ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
 /** Bank messages turned into spending or money in: confirm each one, or ignore it. Nothing counts until then. */
 export default function ReviewScreen() {
@@ -43,14 +74,14 @@ export default function ReviewScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.page}>
-      <SubHeader title="From your messages" subtitle={items.length ? `${items.length} to review` : 'All caught up'} />
+      <SubHeader title={s.title} subtitle={items.length ? toReview(items.length) : s.allCaughtUp} />
       <View style={styles.body}>
         {items.length === 0 && (
           <EmptyState
             Icon={MessageSquareText}
             color={theme.success}
-            title="Nothing to review"
-            body="When a bank or wallet message mentions one of your cards, it shows up here for you to add."
+            title={s.emptyTitle}
+            body={s.emptyBody}
           />
         )}
         {items.map((item, i) => {
@@ -126,7 +157,7 @@ export default function ReviewScreen() {
                   accessibilityRole="button"
                   style={({ pressed }) => [styles.button, { borderColor: theme.line, opacity: pressed ? 0.7 : 1 }]}
                 >
-                  <Text style={[styles.buttonText, { color: theme.muted }]}>Ignore</Text>
+                  <Text style={[styles.buttonText, { color: theme.muted }]}>{s.ignore}</Text>
                 </Pressable>
                 <Pressable
                   disabled={item.amount === null}
@@ -158,10 +189,10 @@ export default function ReviewScreen() {
                 >
                   <Text style={[styles.buttonText, { color: item.amount === null ? theme.muted : theme.background }]}>
                     {item.amount === null
-                      ? 'No amount found'
+                      ? s.noAmount
                       : item.kind === 'extra'
-                        ? 'Record as income'
-                        : `Add to ${names[account]}`}
+                        ? s.recordIncome
+                        : s.addTo(names[account])}
                   </Text>
                 </Pressable>
               </View>

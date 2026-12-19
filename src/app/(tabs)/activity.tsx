@@ -15,32 +15,90 @@ import {
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { incomeTitle, typeOf } from '../../core/incomeTypes';
+import { payTypeSync } from '../../db/flags';
 import { incomeIcons } from '../../components/incomeIcons';
 import type { AccountKey } from '../../core/budget';
 import { filterMovements, type MovementKind } from '../../core/filter';
 import { Card, PAGE_PADDING, ScreenTitle, Section, SPACE } from '../../components/ui';
 import { formatEgp } from '../../core/money';
-import { getRecent, type RecentTransaction } from '../../db/repo';
+import { getRecent, shownNote, type RecentTransaction } from '../../db/repo';
 import { fonts, useTheme } from '../../theme';
 import { useAccounts } from '../../db/accounts';
 import { Appear } from '../../components/motion';
 import { EmptyState } from '../../components/EmptyState';
+import { common, withCurrency } from '../../i18n/common';
+import { defineStrings, flipX, isArabic } from '../../i18n/lang';
+
+const s = defineStrings({
+  en: {
+    spending: 'Spending',
+    moved: 'Moved money',
+    title: 'Activity',
+    subtitle: 'Every pound in and out',
+    report: 'Monthly report',
+    reportBody: 'Where your money went, and a PDF to keep',
+    search: 'Search places and names',
+    searchLabel: 'Search movements',
+    clearSearch: 'Clear search',
+    all: 'All',
+    income: 'Income',
+    movedChip: 'Moved',
+    spendingChip: 'Spending',
+    emptyTitle: 'No activity yet',
+    emptyBody: 'Your income, spending and moves between accounts will show up here, day by day.',
+    addSpending: 'Add spending',
+    noMatchTitle: 'Nothing matches',
+    noMatchBody: 'Try another word, or clear the filters to see everything.',
+    clearFilters: 'Clear filters',
+    from: (name: string) => `From ${name}`,
+    to: (name: string) => `To ${name}`,
+    paidBack: 'Paid back to you',
+    split: 'Split across accounts',
+    needsReview: 'needs review',
+  },
+  ar: {
+    spending: 'مصروف',
+    moved: 'تحويل',
+    title: 'الحركة',
+    subtitle: 'كل جنيه دخل أو خرج',
+    report: 'التقرير الشهري',
+    reportBody: 'أين ذهبت أموالك، وملف PDF تحتفظ به',
+    search: 'ابحث بالأماكن والأسماء',
+    searchLabel: 'البحث في الحركات',
+    clearSearch: 'مسح البحث',
+    all: 'الكل',
+    income: 'دخل',
+    movedChip: 'تحويلات',
+    spendingChip: 'مصروفات',
+    emptyTitle: 'لا حركة بعد',
+    emptyBody: 'دخلك ومصروفاتك والتحويلات بين حساباتك ستظهر هنا، يومًا بيوم.',
+    addSpending: 'إضافة مصروف',
+    noMatchTitle: 'لا نتائج',
+    noMatchBody: 'جرّب كلمة أخرى، أو امسح الفلاتر لترى كل شيء.',
+    clearFilters: 'مسح الفلاتر',
+    from: (name: string) => `من ${name}`,
+    to: (name: string) => `إلى ${name}`,
+    paidBack: 'رُدّ إليك',
+    split: 'مقسَّم على الحسابات',
+    needsReview: 'يحتاج مراجعة',
+  },
+});
 
 function dayTitle(ms: number) {
   const day = new Date(ms).toDateString();
   const today = new Date();
-  if (day === today.toDateString()) return 'Today';
-  if (day === new Date(today.getTime() - 86_400_000).toDateString()) return 'Yesterday';
-  return new Date(ms).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' });
+  if (day === today.toDateString()) return common.today;
+  if (day === new Date(today.getTime() - 86_400_000).toDateString()) return common.yesterday;
+  return new Date(ms).toLocaleDateString(isArabic ? 'ar-EG-u-nu-latn' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'short' });
 }
 
 function title(t: RecentTransaction, accountNames: Record<string, string>) {
-  if (t.kind === 'salary' || t.kind === 'extra') return incomeTitle(t.kind, t.income_type ?? null, t.merchant);
-  if (t.merchant) return t.merchant;
+  if (t.kind === 'salary' || t.kind === 'extra') return incomeTitle(t.kind, t.income_type ?? null, t.merchant, payTypeSync() === 'varies');
+  if (t.merchant) return shownNote(t.merchant) ?? t.merchant;
   // A spend with no description: say what it is; its account goes on the second line.
-  if (t.kind === 'spend') return 'Spending';
-  if (t.kind === 'transfer') return t.merchant ?? 'Moved money';
-  return t.account_key ? accountNames[t.account_key] : 'Spending';
+  if (t.kind === 'spend') return s.spending;
+  if (t.kind === 'transfer') return shownNote(t.merchant) ?? s.moved;
+  return t.account_key ? accountNames[t.account_key] : s.spending;
 }
 
 export default function Activity() {
@@ -77,7 +135,7 @@ export default function Activity() {
 
   return (
     <ScrollView contentContainerStyle={styles.page}>
-      <ScreenTitle title="Activity" subtitle="Every pound in and out" />
+      <ScreenTitle title={s.title} subtitle={s.subtitle} />
       <View style={styles.body}>
         {items.length > 0 && (
           <Pressable
@@ -92,10 +150,10 @@ export default function Activity() {
               <ChartColumn color={theme.text} size={18} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={[styles.rowTitle, { color: theme.text }]}>Monthly report</Text>
-              <Text style={[styles.meta, { color: theme.muted }]}>Where your money went, and a PDF to keep</Text>
+              <Text style={[styles.rowTitle, { color: theme.text }]}>{s.report}</Text>
+              <Text style={[styles.meta, { color: theme.muted }]}>{s.reportBody}</Text>
             </View>
-            <ChevronRight color={theme.muted} size={18} />
+            <ChevronRight color={theme.muted} size={18} style={flipX} />
           </Pressable>
         )}
         {items.length > 0 && (
@@ -105,17 +163,17 @@ export default function Activity() {
               <TextInput
                 value={query}
                 onChangeText={setQuery}
-                placeholder="Search places and names"
+                placeholder={s.search}
                 placeholderTextColor={theme.muted}
                 style={[styles.searchInput, { color: theme.text }]}
-                accessibilityLabel="Search movements"
+                accessibilityLabel={s.searchLabel}
                 returnKeyType="search"
               />
               {query !== '' && (
                 <Pressable
                   onPress={() => setQuery('')}
                   accessibilityRole="button"
-                  accessibilityLabel="Clear search"
+                  accessibilityLabel={s.clearSearch}
                   hitSlop={10}
                 >
                   <X color={theme.muted} size={16} />
@@ -125,10 +183,10 @@ export default function Activity() {
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
               {(
                 [
-                  ['all', 'All'],
-                  ['spending', 'Spending'],
-                  ['income', 'Income'],
-                  ['moved', 'Moved'],
+                  ['all', s.all],
+                  ['spending', s.spendingChip],
+                  ['income', s.income],
+                  ['moved', s.movedChip],
                 ] as [MovementKind, string][]
               ).map(([k, label]) => {
                 const selected = k === kind;
@@ -168,7 +226,8 @@ export default function Activity() {
                     ]}
                   >
                     {!selected && <View style={[styles.dot, { backgroundColor: accountColors[k] }]} />}
-                    <Text style={[styles.chipText, { color: selected ? theme.background : theme.text }]}>
+                    {/* Account colours are pastels: dark ink on them in both themes. */}
+                    <Text style={[styles.chipText, { color: selected && theme.dark ? theme.background : theme.text }]}>
                       {accountNames[k]}
                     </Text>
                   </Pressable>
@@ -181,9 +240,9 @@ export default function Activity() {
           <EmptyState
             Icon={ReceiptText}
             color={theme.info}
-            title="No activity yet"
-            body="Your salary, spending and moves between accounts will show up here, day by day."
-            action="Add spending"
+            title={s.emptyTitle}
+            body={s.emptyBody}
+            action={s.addSpending}
             onAction={() => router.push('/add')}
           />
         )}
@@ -191,9 +250,9 @@ export default function Activity() {
           <EmptyState
             Icon={SearchX}
             color={theme.muted}
-            title="Nothing matches"
-            body="Try another word, or clear the filters to see everything."
-            action="Clear filters"
+            title={s.noMatchTitle}
+            body={s.noMatchBody}
+            action={s.clearFilters}
             secondary
             onAction={() => {
               setQuery('');
@@ -250,7 +309,7 @@ export default function Activity() {
                     <Pressable
                       onPress={() => router.push(`/transaction/${t.id}`)}
                       accessibilityRole="button"
-                      accessibilityLabel={`${title(t, accountNames)}, ${t.amount === null ? '' : formatEgp(t.amount)} EGP`}
+                      accessibilityLabel={`${title(t, accountNames)}, ${t.amount === null ? '' : withCurrency(formatEgp(t.amount))}`}
                       style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}
                     >
                       <View style={[styles.iconBox, { backgroundColor: theme.raised }]}>
@@ -271,19 +330,19 @@ export default function Activity() {
                         </Text>
                         <Text style={[styles.meta, { color: theme.muted }]}>
                           {moved && t.account_key
-                            ? `From ${accountNames[t.account_key]}`
+                            ? s.from(accountNames[t.account_key])
                             : t.account_key
                               ? accountNames[t.account_key]
                               : t.to_account
-                                ? `To ${accountNames[t.to_account]}`
+                                ? s.to(accountNames[t.to_account])
                                 : t.debt_id
-                                  ? 'Paid back to you'
-                                  : 'Split across accounts'}
-                          {t.status === 'review' ? ' · needs review' : ''}
+                                  ? s.paidBack
+                                  : s.split}
+                          {t.status === 'review' ? ` · ${s.needsReview}` : ''}
                         </Text>
                       </View>
                       <Text style={[styles.amount, { color: moved ? theme.muted : out ? theme.text : theme.success }]}>
-                        {t.amount === null ? '—' : `${moved ? '' : out ? '−' : '+'}${formatEgp(t.amount)}`}
+                        {t.amount === null ? '—' : `${isArabic ? '\u200E' : ''}${moved ? '' : out ? '−' : '+'}${formatEgp(t.amount)}`}
                       </Text>
                     </Pressable>
                   </Appear>
@@ -317,7 +376,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   searchInput: { flex: 1, minWidth: 0, paddingVertical: 12, fontFamily: fonts.regular, fontSize: 15, borderWidth: 0 },
-  chips: { gap: 8, alignItems: 'center', paddingRight: 8 },
+  chips: { gap: 8, alignItems: 'center', paddingEnd: 8 },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',

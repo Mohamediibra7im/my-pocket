@@ -17,6 +17,69 @@ import { useAccounts } from '../db/accounts';
 import { addGoal, addToGoal, deleteGoal, getGoals, getSavingsTotal, type Goal } from '../db/repo';
 import { fonts, statusColors, useTheme } from '../theme';
 import { useKeyboardScroll } from '../components/useKeyboardScroll';
+import { common, withCurrency } from '../i18n/common';
+import { defineStrings, isArabic } from '../i18n/lang';
+
+const s = defineStrings({
+  en: {
+    name: 'Name',
+    targetRequired: 'Target is required',
+    enterAmount: 'Enter an amount',
+    title: 'Savings goals',
+    freeIn: (amount: string, account: string) => `${amount} free in ${account}`,
+    emptyTitle: 'Save for something',
+    emptyBody: (account: string) =>
+      `Make a goal, like a new laptop, then set aside part of ${account} for it and watch it fill up.`,
+    addAGoal: 'Add a goal',
+    goals: 'Goals',
+    hint: (account: string) => `Set aside part of ${account} for each goal. No money moves.`,
+    reached: 'Reached',
+    deleteA11y: (name: string) => `Delete ${name}`,
+    savedOf: (saved: string, target: string) => `${saved} of ${target} ${common.currency}`,
+    setAsideA11y: (name: string) => `Set aside money for ${name}`,
+    setAside: 'Set aside',
+    upTo: (amount: string) => `Amount, up to ${amount}`,
+    amountA11y: (name: string) => `Amount to set aside for ${name}`,
+    newGoal: 'New goal',
+    namePlaceholder: 'Name, e.g. New laptop',
+    nameA11y: 'Goal name',
+    targetPlaceholder: `Target in ${common.currency}`,
+    targetA11y: 'Target amount',
+    addGoal: 'Add goal',
+    deleteName: (name: string) => `Delete ${name}?`,
+    thisGoal: 'this goal',
+    deleteBody: 'The money set aside for it goes back to free savings. Nothing moves out of Savings.',
+  },
+  ar: {
+    name: 'الاسم',
+    targetRequired: 'المبلغ المستهدف مطلوب',
+    enterAmount: 'أدخل مبلغًا',
+    title: 'أهداف الادخار',
+    freeIn: (amount: string, account: string) => `${amount} متاحة في ${account}`,
+    emptyTitle: 'ادّخر لشيء تريده',
+    emptyBody: (account: string) =>
+      `أنشئ هدفًا، مثل لابتوب جديد، ثم خصّص له جزءًا من ${account} وتابعه وهو يكتمل.`,
+    addAGoal: 'إضافة هدف',
+    goals: 'الأهداف',
+    hint: (account: string) => `خصّص جزءًا من ${account} لكل هدف. لا تتحرك أي أموال.`,
+    reached: 'اكتمل',
+    deleteA11y: (name: string) => `حذف ${name}`,
+    savedOf: (saved: string, target: string) => `${saved} من ${target} ${common.currency}`,
+    setAsideA11y: (name: string) => `خصّص مبلغًا لـ${name}`,
+    setAside: 'خصّص مبلغًا',
+    upTo: (amount: string) => `المبلغ، حتى ${amount}`,
+    amountA11y: (name: string) => `المبلغ المخصص لـ${name}`,
+    newGoal: 'هدف جديد',
+    namePlaceholder: 'الاسم، مثلًا: لابتوب جديد',
+    nameA11y: 'اسم الهدف',
+    targetPlaceholder: `المبلغ المستهدف (${common.currency})`,
+    targetA11y: 'المبلغ المستهدف',
+    addGoal: 'إضافة الهدف',
+    deleteName: (name: string) => `حذف ${name}؟`,
+    thisGoal: 'هذا الهدف',
+    deleteBody: 'المبلغ المخصص له يعود إلى الادخار المتاح. لا يخرج شيء من الادخار.',
+  },
+});
 
 /** Goals set aside part of what's already in Savings, so you see what each one still needs. */
 export default function GoalsScreen() {
@@ -45,11 +108,11 @@ export default function GoalsScreen() {
   );
 
   const free = freeSavings(savings, goals);
-  const nameCheck = checkName(name, 'Name');
+  const nameCheck = checkName(name, s.name);
   const targetCheck = checkAmount(target);
   const errors = {
     name: !nameCheck.ok && (tried || name !== '') ? nameCheck.error : null,
-    target: !targetCheck.ok ? (targetCheck.error ?? (tried ? 'Target is required' : null)) : null,
+    target: !targetCheck.ok ? (targetCheck.error ?? (tried ? s.targetRequired : null)) : null,
   };
 
   async function create() {
@@ -66,7 +129,7 @@ export default function GoalsScreen() {
   async function confirmTopUp(goal: Goal) {
     if (!topUp) return;
     const check = checkAmount(topUp.text);
-    if (!check.ok) return setTopUp({ ...topUp, error: check.error ?? 'Enter an amount' });
+    if (!check.ok) return setTopUp({ ...topUp, error: check.error ?? s.enterAmount });
     const error = checkAddToGoal(check.value, goal, free);
     if (error) return setTopUp({ ...topUp, error });
     await addToGoal(db, goal.id, check.value);
@@ -86,19 +149,19 @@ export default function GoalsScreen() {
   return (
     <View style={{ flex: 1 }}>
       <ScrollView {...keyboard.scrollProps} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
-        <SubHeader title="Savings goals" subtitle={`${formatEgp(free)} EGP free in ${names.savings}`} />
+        <SubHeader title={s.title} subtitle={s.freeIn(withCurrency(formatEgp(free)), names.savings)} />
         <View style={styles.body}>
           {goals.length === 0 && !adding ? (
             <EmptyState
               Icon={Target}
               color={colors.savings}
-              title="Save for something"
-              body={`Make a goal, like a new laptop, then set aside part of ${names.savings} for it and watch it fill up.`}
-              action="Add a goal"
+              title={s.emptyTitle}
+              body={s.emptyBody(names.savings)}
+              action={s.addAGoal}
               onAction={() => setAdding(true)}
             />
           ) : (
-            <Section title="Goals" hint={`Set aside part of ${names.savings} for each goal. No money moves.`}>
+            <Section title={s.goals} hint={s.hint(names.savings)}>
               <Card>
                 {goals.map((g, i) => {
                   const done = g.saved >= g.target;
@@ -110,12 +173,12 @@ export default function GoalsScreen() {
                           {g.name}
                         </Text>
                         <Text style={[styles.meta, { color: done ? theme.success : theme.muted }]}>
-                          {done ? 'Reached' : `${Math.floor((g.saved / g.target) * 100)}%`}
+                          {done ? s.reached : `${Math.floor((g.saved / g.target) * 100)}${isArabic ? '٪' : '%'}`}
                         </Text>
                         <Pressable
                           onPress={() => setDeleting(g.id)}
                           accessibilityRole="button"
-                          accessibilityLabel={`Delete ${g.name}`}
+                          accessibilityLabel={s.deleteA11y(g.name)}
                           hitSlop={8}
                           style={styles.delete}
                         >
@@ -129,19 +192,19 @@ export default function GoalsScreen() {
                       />
                       <View style={styles.goalFoot}>
                         <Text style={[styles.meta, { color: theme.muted }]}>
-                          {`${formatEgp(g.saved)} of ${formatEgp(g.target)} EGP`}
+                          {s.savedOf(formatEgp(g.saved), formatEgp(g.target))}
                         </Text>
                         {!done && !open && (
                           <Pressable
                             onPress={() => setTopUp({ id: g.id, text: '', error: null })}
                             accessibilityRole="button"
-                            accessibilityLabel={`Set aside money for ${g.name}`}
+                            accessibilityLabel={s.setAsideA11y(g.name)}
                             style={({ pressed }) => [
                               styles.small,
                               { borderColor: theme.line, opacity: pressed ? 0.7 : 1 },
                             ]}
                           >
-                            <Text style={[styles.smallText, { color: theme.text }]}>Set aside</Text>
+                            <Text style={[styles.smallText, { color: theme.text }]}>{s.setAside}</Text>
                           </Pressable>
                         )}
                       </View>
@@ -152,12 +215,12 @@ export default function GoalsScreen() {
                               onFocus={keyboard.onFocus}
                               value={topUp.text}
                               onChangeText={(text) => setTopUp({ ...topUp, text, error: null })}
-                              placeholder={`Amount, up to ${formatEgp(Math.min(free, g.target - g.saved))}`}
+                              placeholder={s.upTo(formatEgp(Math.min(free, g.target - g.saved)))}
                               placeholderTextColor={theme.muted}
                               keyboardType="decimal-pad"
                               autoFocus
                               style={[input, { flex: 1 }, topUp.error && styles.invalid]}
-                              accessibilityLabel={`Amount to set aside for ${g.name}`}
+                              accessibilityLabel={s.amountA11y(g.name)}
                             />
                             <Pressable
                               onPress={() => confirmTopUp(g)}
@@ -167,12 +230,12 @@ export default function GoalsScreen() {
                                 { backgroundColor: theme.text, opacity: pressed ? 0.85 : 1 },
                               ]}
                             >
-                              <Text style={[styles.smallText, { color: theme.background }]}>Add</Text>
+                              <Text style={[styles.smallText, { color: theme.background }]}>{common.add}</Text>
                             </Pressable>
                             <Pressable
                               onPress={() => setTopUp(null)}
                               accessibilityRole="button"
-                              accessibilityLabel="Cancel"
+                              accessibilityLabel={common.cancel}
                               hitSlop={8}
                             >
                               <X color={theme.muted} size={18} />
@@ -188,14 +251,14 @@ export default function GoalsScreen() {
                 {adding ? (
                   <View style={styles.form}>
                     <View style={styles.formHead}>
-                      <Text style={[styles.formTitle, { color: theme.text }]}>New goal</Text>
+                      <Text style={[styles.formTitle, { color: theme.text }]}>{s.newGoal}</Text>
                       <Pressable
                         onPress={() => {
                           setAdding(false);
                           setTried(false);
                         }}
                         accessibilityRole="button"
-                        accessibilityLabel="Cancel"
+                        accessibilityLabel={common.cancel}
                         hitSlop={10}
                       >
                         <X color={theme.muted} size={18} />
@@ -205,22 +268,22 @@ export default function GoalsScreen() {
                       onFocus={keyboard.onFocus}
                       value={name}
                       onChangeText={setName}
-                      placeholder="Name, e.g. New laptop"
+                      placeholder={s.namePlaceholder}
                       placeholderTextColor={theme.muted}
                       style={[input, errors.name && styles.invalid]}
                       maxLength={60}
-                      accessibilityLabel="Goal name"
+                      accessibilityLabel={s.nameA11y}
                     />
                     <FieldError message={errors.name} />
                     <TextInput
                       onFocus={keyboard.onFocus}
                       value={target}
                       onChangeText={setTarget}
-                      placeholder="Target in EGP"
+                      placeholder={s.targetPlaceholder}
                       placeholderTextColor={theme.muted}
                       keyboardType="decimal-pad"
                       style={[input, errors.target && styles.invalid]}
-                      accessibilityLabel="Target amount"
+                      accessibilityLabel={s.targetA11y}
                     />
                     <FieldError message={errors.target} />
                     <Pressable
@@ -231,7 +294,7 @@ export default function GoalsScreen() {
                         { backgroundColor: theme.text, opacity: pressed ? 0.85 : 1 },
                       ]}
                     >
-                      <Text style={[styles.addButtonText, { color: theme.background }]}>Add goal</Text>
+                      <Text style={[styles.addButtonText, { color: theme.background }]}>{s.addGoal}</Text>
                     </Pressable>
                   </View>
                 ) : (
@@ -243,7 +306,7 @@ export default function GoalsScreen() {
                     <View style={[styles.iconBox, { backgroundColor: theme.raised }]}>
                       <Plus color={theme.text} size={18} strokeWidth={2.2} />
                     </View>
-                    <Text style={[styles.goalName, { color: theme.text }]}>Add a goal</Text>
+                    <Text style={[styles.goalName, { color: theme.text }]}>{s.addAGoal}</Text>
                   </Pressable>
                 )}
               </Card>
@@ -255,9 +318,9 @@ export default function GoalsScreen() {
       <ConfirmDialog
         visible={deleting !== null}
         Icon={Trash2}
-        title={`Delete ${goals.find((x) => x.id === deleting)?.name ?? 'this goal'}?`}
-        body="The money set aside for it goes back to free savings. Nothing moves out of Savings."
-        confirmLabel="Delete"
+        title={s.deleteName(goals.find((x) => x.id === deleting)?.name ?? s.thisGoal)}
+        body={s.deleteBody}
+        confirmLabel={common.delete}
         onCancel={() => setDeleting(null)}
         onConfirm={() => deleting !== null && remove(deleting)}
       />

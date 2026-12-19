@@ -36,15 +36,97 @@ import { useAccounts } from '../db/accounts';
 import { getMovementsBetween, getSalaryStarts } from '../db/repo';
 import { savePdf } from '../db/savePdf';
 import { fonts, useTheme } from '../theme';
+import { common, plural, withCurrency } from '../i18n/common';
+import { defineStrings, isArabic } from '../i18n/lang';
+import { formatDate, monthName } from '../core/reminders';
+import { todayIso } from '../core/subscriptions';
 
-const short = (ms: number) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+const s = defineStrings({
+  en: {
+    thisMonth: 'This month',
+    lastMonth: 'Last month',
+    pickDates: 'Pick dates',
+    pdfError: 'Could not make the PDF. Try again.',
+    than: { today: 'yesterday', custom: 'the days before', month: 'last month' },
+    same: (than: string) => `Same as ${than}`,
+    diff: (p: string, more: boolean, than: string) => `${p} ${more ? 'more' : 'less'} than ${than}`,
+    title: 'Report',
+    periodA11y: (label: string) => `Period: ${label}. Change`,
+    downloadPdf: 'Download PDF',
+    openPdf: 'Open PDF',
+    noLastMonth: 'No last month yet',
+    noReport: 'No report yet',
+    noLastMonthBody: 'Last month appears after your second salary. Pick dates to see any days you like.',
+    noReportBody: 'Your report starts with your first salary. Add it, and every month gets its own report.',
+    gotSalary: 'I got my salary',
+    kicker: (range: string) => `${range.toUpperCase()} · YOU SPENT`,
+    ofThe: (p: string) => `${p} of the `,
+    cameIn: ' that came in',
+    left: (amount: string) => ` · ${amount} left`,
+    whereItWent: 'Where it went',
+    perDay: 'Per day',
+    aDay: `${common.currency} a day`,
+    payments: 'Payments',
+    thisPeriod: 'this period',
+    biggestDay: 'Biggest day',
+    oneDayOnly: 'one day only',
+    paidMost: 'Who you paid most',
+    showFor: 'Show the report for',
+    to: 'To (pick the same day for one day)',
+    from: 'From',
+  },
+  ar: {
+    thisMonth: 'هذا الشهر',
+    lastMonth: 'الشهر الماضي',
+    pickDates: 'اختر التواريخ',
+    pdfError: 'تعذّر إنشاء ملف PDF. حاول مرة أخرى.',
+    than: { today: 'أمس', custom: 'الأيام السابقة', month: 'الشهر الماضي' },
+    same: (than: string) => `مثل ${than}`,
+    diff: (p: string, more: boolean, than: string) => `${more ? 'أكثر' : 'أقل'} من ${than} بنسبة ${p}`,
+    title: 'التقرير',
+    periodA11y: (label: string) => `الفترة: ${label}. تغيير`,
+    downloadPdf: 'تنزيل PDF',
+    openPdf: 'فتح PDF',
+    noLastMonth: 'لا يوجد شهر ماضٍ بعد',
+    noReport: 'لا يوجد تقرير بعد',
+    noLastMonthBody: 'يظهر الشهر الماضي بعد راتبك الثاني. اختر التواريخ لترى أي أيام تريدها.',
+    noReportBody: 'يبدأ تقريرك مع أول راتب. أضفه، وسيكون لكل شهر تقريره الخاص.',
+    gotSalary: 'استلمت راتبي',
+    kicker: (range: string) => `${range} · صرفت`,
+    ofThe: (p: string) => `${p} من `,
+    cameIn: ' التي دخلت',
+    left: (amount: string) => ` · المتبقي ${amount}`,
+    whereItWent: 'أين ذهبت أموالك',
+    perDay: 'في اليوم',
+    aDay: `${common.currency} يوميًا`,
+    payments: 'الدفعات',
+    thisPeriod: 'في هذه الفترة',
+    biggestDay: 'أكبر يوم',
+    oneDayOnly: 'يوم واحد فقط',
+    paidMost: 'لمن دفعت أكثر',
+    showFor: 'اعرض التقرير عن',
+    to: 'إلى (اختر نفس اليوم ليوم واحد)',
+    from: 'من',
+  },
+});
+
+const pct = (n: number) => `${n}${isArabic ? '٪' : '%'}`;
+const paymentCount = (n: number) =>
+  plural(n, { one: 'payment', many: 'payments' }, { one: 'دفعة واحدة', two: 'دفعتان', few: 'دفعات', many: 'دفعة' });
+
+/** "5 Jan" / "5 يناير" (Arabic months aren't shortened). */
+function short(ms: number) {
+  const d = new Date(ms);
+  const month = monthName(d.getMonth() + 1);
+  return `${d.getDate()} ${isArabic ? month : month.slice(0, 3)}`;
+}
 const range = (from: number, to: number) => (short(from) === short(to) ? short(from) : `${short(from)} – ${short(to)}`);
 
 const periods: { kind: PeriodChoice['kind']; label: string; Icon: LucideIcon }[] = [
-  { kind: 'this-month', label: 'This month', Icon: CalendarDays },
-  { kind: 'last-month', label: 'Last month', Icon: CalendarDays },
-  { kind: 'today', label: 'Today', Icon: CalendarDays },
-  { kind: 'custom', label: 'Pick dates', Icon: CalendarRange },
+  { kind: 'this-month', label: s.thisMonth, Icon: CalendarDays },
+  { kind: 'last-month', label: s.lastMonth, Icon: CalendarDays },
+  { kind: 'today', label: common.today, Icon: CalendarDays },
+  { kind: 'custom', label: s.pickDates, Icon: CalendarRange },
 ];
 
 /**
@@ -99,7 +181,7 @@ export default function ReportScreen() {
     try {
       const html = reportHtml({
         period: range(period.from, period.to - 1),
-        generatedOn: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
+        generatedOn: formatDate(todayIso()),
         report: data.now,
         changePercent: data.before ? change(data.now.spent, data.before.spent) : null,
         names,
@@ -107,7 +189,7 @@ export default function ReportScreen() {
       });
       await savePdf(html, `my-pocket-report-${new Date(period.from).toISOString().slice(0, 10)}.pdf`);
     } catch {
-      setPdfError('Could not make the PDF. Try again.');
+      setPdfError(s.pdfError);
     } finally {
       setMaking(false);
     }
@@ -115,7 +197,7 @@ export default function ReportScreen() {
 
   const report = data?.now;
   const diff = data?.before && report ? change(report.spent, data.before.spent) : null;
-  const than = choice.kind === 'today' ? 'yesterday' : choice.kind === 'custom' ? 'the days before' : 'last month';
+  const than = choice.kind === 'today' ? s.than.today : choice.kind === 'custom' ? s.than.custom : s.than.month;
   const facts = data && period ? insights(data.rows, period.from, period.to, now) : null;
   const usedShare = report && report.income > 0 ? Math.min(1, report.spent / report.income) : 0;
   const currentLabel =
@@ -130,12 +212,12 @@ export default function ReportScreen() {
         {/* The title, with the period and the PDF on its line (Android's back gesture goes back) */}
         <View style={styles.topRow}>
           <Text style={[styles.title, { color: theme.text }]} accessibilityRole="header">
-            Report
+            {s.title}
           </Text>
           <Pressable
             onPress={() => setChoosing(true)}
             accessibilityRole="button"
-            accessibilityLabel={`Period: ${currentLabel}. Change`}
+            accessibilityLabel={s.periodA11y(currentLabel)}
             style={({ pressed }) => [
               styles.periodButton,
               { backgroundColor: theme.raised, borderColor: theme.line, opacity: pressed ? 0.7 : 1 },
@@ -151,7 +233,7 @@ export default function ReportScreen() {
               onPress={openPdf}
               disabled={making}
               accessibilityRole="button"
-              accessibilityLabel={Platform.OS === 'web' ? 'Download PDF' : 'Open PDF'}
+              accessibilityLabel={Platform.OS === 'web' ? s.downloadPdf : s.openPdf}
               style={({ pressed }) => [
                 styles.square,
                 { backgroundColor: theme.text, opacity: pressed || making ? 0.8 : 1 },
@@ -171,13 +253,13 @@ export default function ReportScreen() {
           <EmptyState
             Icon={ChartColumn}
             color={theme.info}
-            title={choice.kind === 'last-month' ? 'No last month yet' : 'No report yet'}
+            title={choice.kind === 'last-month' ? s.noLastMonth : s.noReport}
             body={
               choice.kind === 'last-month'
-                ? 'Last month appears after your second salary. Pick dates to see any days you like.'
-                : 'Your report starts with your first salary. Add it, and every month gets its own report.'
+                ? s.noLastMonthBody
+                : s.noReportBody
             }
-            action="I got my salary"
+            action={s.gotSalary}
             onAction={() => router.push('/income?type=salary')}
           />
         )}
@@ -187,11 +269,11 @@ export default function ReportScreen() {
             {/* The headline: big, no card, like the opening of a story */}
             <Appear index={0} style={styles.hero}>
               <Text style={[styles.kicker, { color: theme.muted }]}>
-                {range(period.from, period.to - 1).toUpperCase()} · YOU SPENT
+                {s.kicker(range(period.from, period.to - 1))}
               </Text>
               <Text style={[styles.heroNumber, { color: theme.text }]}>
                 {formatEgp(report.spent)}
-                <Text style={[styles.heroUnit, { color: theme.muted }]}> EGP</Text>
+                <Text style={[styles.heroUnit, { color: theme.muted }]}> {common.currency}</Text>
               </Text>
               {report.income > 0 && (
                 <>
@@ -207,9 +289,10 @@ export default function ReportScreen() {
                     />
                   </View>
                   <Text style={[styles.heroLine, { color: theme.muted }]}>
-                    {Math.round(usedShare * 100)}% of the{' '}
-                    <Text style={{ color: theme.success }}>{formatEgp(report.income)} EGP</Text> that came in
-                    {report.income >= report.spent ? ` · ${formatEgp(report.income - report.spent)} EGP left` : ''}
+                    {s.ofThe(pct(Math.round(usedShare * 100)))}
+                    <Text style={{ color: theme.success }}>{withCurrency(formatEgp(report.income))}</Text>
+                    {s.cameIn}
+                    {report.income >= report.spent ? s.left(withCurrency(formatEgp(report.income - report.spent))) : ''}
                   </Text>
                 </>
               )}
@@ -218,7 +301,7 @@ export default function ReportScreen() {
                   style={[styles.badge, { backgroundColor: diff > 0 ? `${theme.warning}1F` : `${theme.success}1F` }]}
                 >
                   <Text style={[styles.badgeText, { color: diff > 0 ? theme.warning : theme.success }]}>
-                    {diff === 0 ? `Same as ${than}` : `${Math.abs(diff)}% ${diff > 0 ? 'more' : 'less'} than ${than}`}
+                    {diff === 0 ? s.same(than) : s.diff(pct(Math.abs(diff)), diff > 0, than)}
                   </Text>
                 </View>
               )}
@@ -230,7 +313,7 @@ export default function ReportScreen() {
                 index={1}
                 style={[styles.card, styles.gapTop, { backgroundColor: theme.card, borderColor: theme.line }]}
               >
-                <Text style={[styles.cardLabel, { color: theme.muted }]}>Where it went</Text>
+                <Text style={[styles.cardLabel, { color: theme.muted }]}>{s.whereItWent}</Text>
                 <View style={styles.stack}>
                   {report.byAccount.map((a) => (
                     <View key={a.key} style={{ flex: a.spent, backgroundColor: colors[a.key], borderRadius: 4 }} />
@@ -243,9 +326,9 @@ export default function ReportScreen() {
                       {names[a.key]}
                     </Text>
                     <Text style={[styles.share, { color: theme.muted }]}>
-                      {Math.round((a.spent / Math.max(1, report.spent)) * 100)}%
+                      {pct(Math.round((a.spent / Math.max(1, report.spent)) * 100))}
                     </Text>
-                    <Text style={[styles.amount, { color: theme.text }]}>{formatEgp(a.spent)} EGP</Text>
+                    <Text style={[styles.amount, { color: theme.text }]}>{withCurrency(formatEgp(a.spent))}</Text>
                   </View>
                 ))}
               </Appear>
@@ -256,19 +339,19 @@ export default function ReportScreen() {
               index={2}
               style={[styles.card, styles.facts, { backgroundColor: theme.card, borderColor: theme.line }]}
             >
-              <Fact label="Per day" value={formatEgp(facts.perDay)} note="EGP a day" />
+              <Fact label={s.perDay} value={formatEgp(facts.perDay)} note={s.aDay} />
               <View style={[styles.factLine, { backgroundColor: theme.line }]} />
-              <Fact label="Payments" value={String(facts.payments)} note="this period" />
+              <Fact label={s.payments} value={String(facts.payments)} note={s.thisPeriod} />
               <View style={[styles.factLine, { backgroundColor: theme.line }]} />
               <Fact
-                label="Biggest day"
+                label={s.biggestDay}
                 value={facts.biggestDay ? short(facts.biggestDay.day) : '—'}
-                note={facts.biggestDay ? `${formatEgp(facts.biggestDay.spent)} EGP` : 'one day only'}
+                note={facts.biggestDay ? withCurrency(formatEgp(facts.biggestDay.spent)) : s.oneDayOnly}
               />
             </Appear>
 
             {report.topPlaces.length > 0 && (
-              <Section title="Who you paid most">
+              <Section title={s.paidMost}>
                 <Card>
                   {report.topPlaces.slice(0, 3).map((p, i) => (
                     <Appear key={p.name} index={i + 3} style={styles.placeRow}>
@@ -278,10 +361,10 @@ export default function ReportScreen() {
                           {p.name}
                         </Text>
                         <Text style={[styles.small, { color: theme.muted }]}>
-                          {p.count} {p.count === 1 ? 'payment' : 'payments'}
+                          {paymentCount(p.count)}
                         </Text>
                       </View>
-                      <Text style={[styles.amount, { color: theme.text }]}>{formatEgp(p.spent)} EGP</Text>
+                      <Text style={[styles.amount, { color: theme.text }]}>{withCurrency(formatEgp(p.spent))}</Text>
                     </Appear>
                   ))}
                 </Card>
@@ -299,7 +382,7 @@ export default function ReportScreen() {
         onRequestClose={() => setChoosing(false)}
         statusBarTranslucent
       >
-        <Pressable style={styles.backdrop} onPress={() => setChoosing(false)} accessibilityLabel="Close" />
+        <Pressable style={styles.backdrop} onPress={() => setChoosing(false)} accessibilityLabel={common.close} />
         <Animated.View
           entering={sheetIn}
           style={[
@@ -308,7 +391,7 @@ export default function ReportScreen() {
           ]}
         >
           <View style={[styles.grabber, { backgroundColor: theme.line }]} />
-          <Text style={[styles.sheetTitle, { color: theme.text }]}>Show the report for</Text>
+          <Text style={[styles.sheetTitle, { color: theme.text }]}>{s.showFor}</Text>
           {periods.map((p) => {
             const selected = choice.kind === p.kind;
             return (
@@ -339,7 +422,7 @@ export default function ReportScreen() {
 
       <CalendarPicker
         visible={picking !== null}
-        title={picking?.step === 'to' ? 'To (pick the same day for one day)' : 'From'}
+        title={picking?.step === 'to' ? s.to : s.from}
         value={picking?.step === 'to' ? picking.from : null}
         onClose={() => setPicking(null)}
         onDone={(iso) => {
@@ -390,7 +473,8 @@ const styles = StyleSheet.create({
   },
   periodText: { fontFamily: fonts.medium, fontSize: 14, flexShrink: 1 },
   hero: { paddingTop: 18, gap: 8 },
-  kicker: { fontFamily: fonts.medium, fontSize: 12, letterSpacing: 1.2 },
+  // Spaced letters break Arabic's joined writing.
+  kicker: { fontFamily: fonts.medium, fontSize: 12, letterSpacing: isArabic ? 0 : 1.2 },
   heroNumber: { fontFamily: fonts.bold, fontSize: 44, lineHeight: 50 },
   heroUnit: { fontFamily: fonts.medium, fontSize: 20 },
   track: { height: 8, borderRadius: 4, overflow: 'hidden' },

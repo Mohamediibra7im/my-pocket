@@ -1,4 +1,10 @@
+import { defineStrings } from '../i18n/lang';
 import type { AccountKey } from './budget';
+
+const s = defineStrings({
+  en: { week: (n: number, of: number) => `Week ${n} of ${of}` },
+  ar: { week: (n: number, of: number) => `الأسبوع ${n} من ${of}` },
+});
 
 /** What the home screen widgets show; saved by the app, read by the widget. */
 export type WidgetSummary = {
@@ -28,7 +34,7 @@ export function widgetSummary(
     left: counted.reduce((sum, b) => sum + b.left, 0),
     allocated: counted.reduce((sum, b) => sum + b.allocated, 0),
     week: home.weekly
-      ? { allowance: home.weekly.allowance, label: `Week ${home.weekly.week + 1} of ${home.weekly.weeks}` }
+      ? { allowance: home.weekly.allowance, label: s.week(home.weekly.week + 1, home.weekly.weeks) }
       : null,
     accounts: [...counted]
       .sort((a, b) => b.allocated - a.allocated)

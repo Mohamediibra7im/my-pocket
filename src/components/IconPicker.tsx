@@ -3,6 +3,8 @@ import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useBottomInset } from './useBottomInset';
+import { common } from '../i18n/common';
+import { defineStrings } from '../i18n/lang';
 import { services, type Service } from '../core/services';
 import { fonts, useTheme } from '../theme';
 import { sheetIn } from './motion';
@@ -10,6 +12,27 @@ import { ServiceIcon } from './ServiceIcon';
 
 const COLUMNS = 4;
 const GAP = 10;
+
+const s = defineStrings({
+  en: {
+    title: 'Pick an icon',
+    search: 'Search Netflix, Spotify, gym…',
+    searchLabel: 'Search icons',
+    letter: 'Letter',
+    brands: 'Apps & services',
+    general: 'General',
+    nothing: (q: string) => `Nothing called “${q}”. Try “Other”.`,
+  },
+  ar: {
+    title: 'اختر أيقونة',
+    search: 'ابحث: Netflix، Spotify، جيم…',
+    searchLabel: 'البحث في الأيقونات',
+    letter: 'حرف',
+    brands: 'تطبيقات وخدمات',
+    general: 'عام',
+    nothing: (q: string) => `لا يوجد «${q}». جرّب «أخرى».`,
+  },
+});
 
 /** A sheet to pick a subscription's logo or icon; "Letter" keeps the name's first letter. */
 export function IconPicker({
@@ -34,11 +57,11 @@ export function IconPicker({
 
   const q = query.trim().toLowerCase();
   const shown = q
-    ? services.filter((s) => s.label.toLowerCase().includes(q) || s.aliases.some((a) => a.includes(q)))
+    ? services.filter((sv) => sv.label.toLowerCase().includes(q) || sv.aliases.some((a) => a.includes(q)))
     : services;
   const groups: [string, Service[]][] = [
-    ['Apps & services', shown.filter((s) => s.kind === 'brand')],
-    ['General', shown.filter((s) => s.kind === 'general')],
+    [s.brands, shown.filter((sv) => sv.kind === 'brand')],
+    [s.general, shown.filter((sv) => sv.kind === 'general')],
   ];
 
   const cell = (key: string | null, label: string) => {
@@ -73,7 +96,7 @@ export function IconPicker({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />
+      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel={common.close} />
       <Animated.View
         entering={sheetIn}
         style={[
@@ -88,8 +111,8 @@ export function IconPicker({
       >
         <View style={[styles.grabber, { backgroundColor: theme.line }]} />
         <View style={styles.head}>
-          <Text style={[styles.title, { color: theme.text }]}>Pick an icon</Text>
-          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={10}>
+          <Text style={[styles.title, { color: theme.text }]}>{s.title}</Text>
+          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={common.close} hitSlop={10}>
             <X color={theme.muted} size={20} />
           </Pressable>
         </View>
@@ -98,10 +121,10 @@ export function IconPicker({
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder="Search Netflix, Spotify, gym…"
+            placeholder={s.search}
             placeholderTextColor={theme.muted}
             style={[styles.searchInput, { color: theme.text }]}
-            accessibilityLabel="Search icons"
+            accessibilityLabel={s.searchLabel}
           />
         </View>
         <ScrollView
@@ -109,18 +132,18 @@ export function IconPicker({
           contentContainerStyle={{ paddingBottom: 8 }}
           onLayout={(e) => setGridWidth(e.nativeEvent.layout.width)}
         >
-          {!q && <View style={styles.grid}>{cell(null, 'Letter')}</View>}
+          {!q && <View style={styles.grid}>{cell(null, s.letter)}</View>}
           {groups.map(
             ([title, items]) =>
               items.length > 0 && (
                 <View key={title}>
                   <Text style={[styles.group, { color: theme.muted }]}>{title}</Text>
-                  <View style={styles.grid}>{items.map((s) => cell(s.key, s.label))}</View>
+                  <View style={styles.grid}>{items.map((sv) => cell(sv.key, sv.label))}</View>
                 </View>
               ),
           )}
           {groups.every(([, items]) => items.length === 0) && (
-            <Text style={[styles.none, { color: theme.muted }]}>Nothing called “{query.trim()}”. Try “Other”.</Text>
+            <Text style={[styles.none, { color: theme.muted }]}>{s.nothing(query.trim())}</Text>
           )}
         </ScrollView>
       </Animated.View>

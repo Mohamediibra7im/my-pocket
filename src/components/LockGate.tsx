@@ -4,6 +4,12 @@ import { AppState, Modal, Pressable, StyleSheet, Text, View } from 'react-native
 import { isLockOn, unlock } from '../db/lock';
 import { fonts, useTheme } from '../theme';
 import { Logo } from './Logo';
+import { defineStrings } from '../i18n/lang';
+
+const s = defineStrings({
+  en: { title: 'My Pocket is locked', body: 'Use your fingerprint to open it.', unlock: 'Unlock' },
+  ar: { title: 'محفظتي مقفلة', body: 'استخدم بصمتك لفتحه.', unlock: 'فتح القفل' },
+});
 
 // Coming back within this long (answering a message, say) doesn't lock again.
 const GRACE_MS = 30_000;
@@ -49,15 +55,15 @@ export function LockGate() {
     <Modal visible={locked} animationType="fade" onShow={tryUnlock} onRequestClose={() => {}} statusBarTranslucent>
       <View style={[styles.cover, { backgroundColor: theme.background }]}>
         <Logo size={96} />
-        <Text style={[styles.title, { color: theme.text }]}>My Pocket is locked</Text>
-        <Text style={[styles.body, { color: theme.muted }]}>Use your fingerprint to open it.</Text>
+        <Text style={[styles.title, { color: theme.text }]}>{s.title}</Text>
+        <Text style={[styles.body, { color: theme.muted }]}>{s.body}</Text>
         <Pressable
           onPress={tryUnlock}
           accessibilityRole="button"
           style={({ pressed }) => [styles.button, { backgroundColor: theme.text, opacity: pressed ? 0.85 : 1 }]}
         >
           <Fingerprint color={theme.background} size={20} />
-          <Text style={[styles.buttonText, { color: theme.background }]}>Unlock</Text>
+          <Text style={[styles.buttonText, { color: theme.background }]}>{s.unlock}</Text>
         </Pressable>
       </View>
     </Modal>

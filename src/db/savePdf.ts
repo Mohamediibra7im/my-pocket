@@ -4,6 +4,7 @@ import * as IntentLauncher from 'expo-intent-launcher';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
+import { isArabic } from '../i18n/lang';
 
 const FLAG_GRANT_READ_URI_PERMISSION = 1;
 
@@ -28,7 +29,7 @@ export async function savePdf(html: string, name: string): Promise<boolean> {
         flags: FLAG_GRANT_READ_URI_PERMISSION,
       });
     } catch {
-      await Sharing.shareAsync(file.uri, { mimeType: 'application/pdf', dialogTitle: 'Your monthly report' });
+      await Sharing.shareAsync(file.uri, { mimeType: 'application/pdf', dialogTitle: isArabic ? 'تقريرك الشهري' : 'Your monthly report' });
     }
     return true;
   }

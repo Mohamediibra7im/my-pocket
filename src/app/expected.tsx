@@ -18,6 +18,73 @@ import { checkAmount, checkName } from '../core/validation';
 import { addExpected, deleteExpected, getExpected, updateExpected, type Expected } from '../db/repo';
 import { fonts, statusColors, useTheme } from '../theme';
 import { useKeyboardScroll } from '../components/useKeyboardScroll';
+import { common, withCurrency } from '../i18n/common';
+import { defineStrings, flipX } from '../i18n/lang';
+
+const s = defineStrings({
+  en: {
+    name: 'Name',
+    amountRequired: 'Amount is required',
+    pickDate: 'Pick when you expect it',
+    editTitle: 'Edit expected payment',
+    newTitle: 'New expected payment',
+    fromPlaceholder: 'From, e.g. Scori',
+    fromA11y: "Who it's from",
+    amountPlaceholder: `Amount in ${common.currency}`,
+    amount: 'Amount',
+    dateA11y: 'Expected date',
+    expectedOn: (date: string) => `Expected ${date}`,
+    whenQuestion: 'When do you expect it?',
+    addPayment: 'Add expected payment',
+    title: 'Expected money',
+    onTheWay: (amount: string) => `${amount} on the way`,
+    subtitle: 'Payments you know are coming',
+    emptyTitle: 'Nothing on the way',
+    emptyBody: 'Add money you know is coming, like a freelance payment, and plan with it before it lands.',
+    addMoney: 'Add expected money',
+    comingIn: 'Coming in',
+    hint: 'Tap one to edit it. Tap “Got it” when the money arrives.',
+    editName: (name: string) => `Edit ${name}`,
+    gotA11y: (name: string) => `Got the money from ${name}`,
+    gotIt: 'Got it',
+    deleteA11y: (name: string) => `Delete ${name}`,
+    deleteName: (name: string) => `Delete ${name}?`,
+    thisPayment: 'this expected payment',
+    deleteBody: "It's removed from what's coming in. Money you already recorded stays.",
+    expectedOnTitle: 'Expected on',
+  },
+  ar: {
+    name: 'الاسم',
+    amountRequired: 'المبلغ مطلوب',
+    pickDate: 'اختر متى تتوقعه',
+    editTitle: 'تعديل الدفعة المتوقعة',
+    newTitle: 'دفعة متوقعة جديدة',
+    fromPlaceholder: 'من، مثلًا: Scori',
+    fromA11y: 'من أين ستصلك',
+    amountPlaceholder: `المبلغ (${common.currency})`,
+    amount: 'المبلغ',
+    dateA11y: 'التاريخ المتوقع',
+    expectedOn: (date: string) => `متوقعة يوم ${date}`,
+    whenQuestion: 'متى تتوقعها؟',
+    addPayment: 'إضافة الدفعة المتوقعة',
+    title: 'أموال متوقعة',
+    onTheWay: (amount: string) => `${amount} في الطريق`,
+    subtitle: 'دفعات تعرف أنها قادمة',
+    emptyTitle: 'لا شيء في الطريق',
+    emptyBody: 'أضف أموالًا تعرف أنها قادمة، مثل دفعة عمل حر، وخطّط بها قبل وصولها.',
+    addMoney: 'إضافة أموال متوقعة',
+    comingIn: 'قادمة',
+    hint: 'اضغط على أي دفعة لتعديلها. اضغط «وصلت» عندما تصلك الأموال.',
+    editName: (name: string) => `تعديل ${name}`,
+    gotA11y: (name: string) => `وصلت الأموال من ${name}`,
+    gotIt: 'وصلت',
+    deleteA11y: (name: string) => `حذف ${name}`,
+    deleteName: (name: string) => `حذف ${name}؟`,
+    thisPayment: 'هذه الدفعة المتوقعة',
+    deleteBody: 'ستُحذف من الأموال القادمة. الأموال التي سجّلتها بالفعل تبقى.',
+    expectedOnTitle: 'متوقعة يوم',
+  },
+});
 
 /** Money you know is coming: add it ahead, then tap "Got it" when it lands. */
 export default function ExpectedScreen() {
@@ -43,12 +110,12 @@ export default function ExpectedScreen() {
   );
 
   const today = todayIso();
-  const nameCheck = checkName(name, 'Name');
+  const nameCheck = checkName(name, s.name);
   const amountCheck = checkAmount(amount);
   const errors = {
     name: !nameCheck.ok && (tried || name !== '') ? nameCheck.error : null,
-    amount: !amountCheck.ok ? (amountCheck.error ?? (tried ? 'Amount is required' : null)) : null,
-    date: tried && dueOn === null ? 'Pick when you expect it' : null,
+    amount: !amountCheck.ok ? (amountCheck.error ?? (tried ? s.amountRequired : null)) : null,
+    date: tried && dueOn === null ? s.pickDate : null,
   };
   const valid = nameCheck.ok && amountCheck.ok && dueOn !== null;
   const changed =
@@ -109,11 +176,11 @@ export default function ExpectedScreen() {
   const form = (
     <View style={styles.form}>
                     <View style={styles.formHead}>
-                      <Text style={[styles.formTitle, { color: theme.text }]}>{editing ? 'Edit expected payment' : 'New expected payment'}</Text>
+                      <Text style={[styles.formTitle, { color: theme.text }]}>{editing ? s.editTitle : s.newTitle}</Text>
                       <Pressable
                         onPress={resetForm}
                         accessibilityRole="button"
-                        accessibilityLabel="Cancel"
+                        accessibilityLabel={common.cancel}
                         hitSlop={10}
                       >
                         <X color={theme.muted} size={18} />
@@ -123,22 +190,22 @@ export default function ExpectedScreen() {
                       onFocus={keyboard.onFocus}
                       value={name}
                       onChangeText={setName}
-                      placeholder="From, e.g. Scori"
+                      placeholder={s.fromPlaceholder}
                       placeholderTextColor={theme.muted}
                       style={[input, errors.name && styles.invalid]}
                       maxLength={60}
-                      accessibilityLabel="Who it's from"
+                      accessibilityLabel={s.fromA11y}
                     />
                     <FieldError message={errors.name} />
                     <TextInput
                       onFocus={keyboard.onFocus}
                       value={amount}
                       onChangeText={setAmount}
-                      placeholder="Amount in EGP"
+                      placeholder={s.amountPlaceholder}
                       placeholderTextColor={theme.muted}
                       keyboardType="decimal-pad"
                       style={[input, errors.amount && styles.invalid]}
-                      accessibilityLabel="Amount"
+                      accessibilityLabel={s.amount}
                     />
                     <FieldError message={errors.amount} />
                     <Pressable
@@ -147,7 +214,7 @@ export default function ExpectedScreen() {
                         setPickingDate(true);
                       }}
                       accessibilityRole="button"
-                      accessibilityLabel="Expected date"
+                      accessibilityLabel={s.dateA11y}
                       style={({ pressed }) => [
                         styles.dateField,
                         {
@@ -159,9 +226,9 @@ export default function ExpectedScreen() {
                     >
                       <CalendarDays color={theme.muted} size={18} />
                       <Text style={[styles.dateText, { color: dueOn ? theme.text : theme.muted }]}>
-                        {dueOn ? `Expected ${formatDate(dueOn)}` : 'When do you expect it?'}
+                        {dueOn ? s.expectedOn(formatDate(dueOn)) : s.whenQuestion}
                       </Text>
-                      <ChevronRight color={theme.muted} size={18} />
+                      <ChevronRight color={theme.muted} size={18} style={flipX} />
                     </Pressable>
                     <FieldError message={errors.date} />
                     <Pressable
@@ -173,7 +240,7 @@ export default function ExpectedScreen() {
                       ]}
                     >
                       <Text style={[styles.addButtonText, { color: theme.background }]}>
-                        {!editing ? 'Add expected payment' : changed ? 'Save changes' : 'No changes'}
+                        {!editing ? s.addPayment : changed ? common.saveChanges : common.noChanges}
                       </Text>
                     </Pressable>
                   </View>
@@ -183,21 +250,21 @@ export default function ExpectedScreen() {
     <View style={{ flex: 1 }}>
       <ScrollView {...keyboard.scrollProps} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
         <SubHeader
-          title="Expected money"
-          subtitle={items.length ? `${formatEgp(total)} EGP on the way` : 'Payments you know are coming'}
+          title={s.title}
+          subtitle={items.length ? s.onTheWay(withCurrency(formatEgp(total))) : s.subtitle}
         />
         <View style={styles.body}>
           {items.length === 0 && !adding ? (
             <EmptyState
               Icon={BanknoteArrowDown}
               color={theme.success}
-              title="Nothing on the way"
-              body="Add money you know is coming, like a freelance payment, and plan with it before it lands."
-              action="Add expected money"
+              title={s.emptyTitle}
+              body={s.emptyBody}
+              action={s.addMoney}
               onAction={() => setAdding(true)}
             />
           ) : (
-            <Section title="Coming in" hint="Tap one to edit it. Tap “Got it” when the money arrives.">
+            <Section title={s.comingIn} hint={s.hint}>
               <Card>
                 {items.map((e, i) => {
                   const due = dueLabel(e.dueOn, today);
@@ -212,31 +279,31 @@ export default function ExpectedScreen() {
                       <Pressable
                         onPress={() => edit(e)}
                         accessibilityRole="button"
-                        accessibilityLabel={`Edit ${e.name}`}
+                        accessibilityLabel={s.editName(e.name)}
                         style={({ pressed }) => ({ flex: 1, gap: 2, opacity: pressed ? 0.6 : 1 })}
                       >
                         <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
                           {e.name}
                         </Text>
                         <Text style={[styles.meta, { color: due.late ? theme.warning : theme.muted }]}>
-                          {`${formatEgp(e.amount)} EGP · ${due.text}`}
+                          {`${withCurrency(formatEgp(e.amount))} · ${due.text}`}
                         </Text>
                       </Pressable>
                       <Pressable
                         onPress={() => gotIt(e)}
                         accessibilityRole="button"
-                        accessibilityLabel={`Got the money from ${e.name}`}
+                        accessibilityLabel={s.gotA11y(e.name)}
                         style={({ pressed }) => [
                           styles.gotIt,
                           { borderColor: theme.success, opacity: pressed ? 0.7 : 1 },
                         ]}
                       >
-                        <Text style={[styles.gotItText, { color: theme.success }]}>Got it</Text>
+                        <Text style={[styles.gotItText, { color: theme.success }]}>{s.gotIt}</Text>
                       </Pressable>
                       <Pressable
                         onPress={() => setDeleting(e.id)}
                         accessibilityRole="button"
-                        accessibilityLabel={`Delete ${e.name}`}
+                        accessibilityLabel={s.deleteA11y(e.name)}
                         hitSlop={8}
                         style={styles.delete}
                       >
@@ -255,7 +322,7 @@ export default function ExpectedScreen() {
                     <View style={[styles.avatar, { backgroundColor: theme.raised }]}>
                       <Plus color={theme.text} size={18} strokeWidth={2.2} />
                     </View>
-                    <Text style={[styles.rowTitle, { color: theme.text }]}>Add expected money</Text>
+                    <Text style={[styles.rowTitle, { color: theme.text }]}>{s.addMoney}</Text>
                   </Pressable>
                 )}
               </Card>
@@ -268,15 +335,15 @@ export default function ExpectedScreen() {
       <ConfirmDialog
         visible={deleting !== null}
         Icon={Trash2}
-        title={`Delete ${items.find((x) => x.id === deleting)?.name ?? 'this expected payment'}?`}
-        body="It's removed from what's coming in. Money you already recorded stays."
-        confirmLabel="Delete"
+        title={s.deleteName(items.find((x) => x.id === deleting)?.name ?? s.thisPayment)}
+        body={s.deleteBody}
+        confirmLabel={common.delete}
         onCancel={() => setDeleting(null)}
         onConfirm={() => deleting !== null && remove(deleting)}
       />
       <CalendarPicker
         visible={pickingDate}
-        title="Expected on"
+        title={s.expectedOnTitle}
         value={dueOn}
         onClose={() => setPickingDate(false)}
         onDone={(iso) => {

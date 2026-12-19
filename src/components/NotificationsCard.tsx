@@ -14,6 +14,42 @@ import {
 import { fonts, useTheme } from '../theme';
 import { Logo } from './Logo';
 import { Card, Section } from './ui';
+import { formatEgp } from '../core/money';
+import { common, withCurrency } from '../i18n/common';
+import { defineStrings } from '../i18n/lang';
+
+const s = defineStrings({
+  en: {
+    title: 'Notifications',
+    hint: 'On your days, a day before renewals, and when money is due.',
+    now: 'now',
+    previewTitle: (name: string) => `Move ${withCurrency(formatEgp(200000))} to ${name}`,
+    previewBody: 'Pay yourself first: move it before it gets spent.',
+    reminders: 'Reminders',
+    failed: 'Could not change that. Try again.',
+    on: 'On',
+    blocked: 'Blocked in Android settings',
+    off: 'Off',
+    openSettings: 'Open settings',
+    sent: 'Sent. Check your notifications',
+    sendTest: 'Send a test',
+  },
+  ar: {
+    title: 'الإشعارات',
+    hint: 'في أيامك، وقبل التجديد بيوم، وعندما يحين موعد مبلغ.',
+    now: 'الآن',
+    previewTitle: (name: string) => `انقل ${withCurrency(formatEgp(200000))} إلى ${name}`,
+    previewBody: 'ادفع لنفسك أولًا: انقله قبل أن يُصرف.',
+    reminders: 'التذكيرات',
+    failed: 'تعذّر التغيير. حاول مرة أخرى.',
+    on: 'مفعّلة',
+    blocked: 'محظورة في إعدادات Android',
+    off: 'متوقفة',
+    openSettings: 'فتح الإعدادات',
+    sent: 'تم الإرسال. راجع إشعاراتك',
+    sendTest: 'إرسال تجربة',
+  },
+});
 
 /** Turn reminders on or off, try one, and see how they look on the lock screen. */
 export function NotificationsCard() {
@@ -48,7 +84,7 @@ export function NotificationsCard() {
   }
 
   return (
-    <Section title="Notifications" hint="On your days, a day before renewals, and when money is due.">
+    <Section title={s.title} hint={s.hint}>
       <Card plain>
         {/* How one looks, in the app's own colours */}
         <View style={[styles.preview, { backgroundColor: theme.raised, opacity: on ? 1 : 0.55 }]}>
@@ -56,12 +92,12 @@ export function NotificationsCard() {
             <View style={[styles.appIcon, { backgroundColor: theme.background }]}>
               <Logo size={16} />
             </View>
-            <Text style={[styles.appName, { color: '#E8825A' }]}>My Pocket</Text>
-            <Text style={[styles.previewMeta, { color: theme.muted }]}>· {names.savings} · now</Text>
+            <Text style={[styles.appName, { color: '#E8825A' }]}>{common.appName}</Text>
+            <Text style={[styles.previewMeta, { color: theme.muted }]}>· {names.savings} · {s.now}</Text>
           </View>
-          <Text style={[styles.previewTitle, { color: theme.text }]}>Move 2,000 EGP to {names.savings}</Text>
+          <Text style={[styles.previewTitle, { color: theme.text }]}>{s.previewTitle(names.savings)}</Text>
           <Text style={[styles.previewBody, { color: theme.muted }]}>
-            Pay yourself first: move it before it gets spent.
+            {s.previewBody}
           </Text>
         </View>
 
@@ -70,15 +106,15 @@ export function NotificationsCard() {
             <BellRing color={on ? theme.success : theme.muted} size={18} />
           </View>
           <View style={{ flex: 1, gap: 2 }}>
-            <Text style={[styles.title, { color: theme.text }]}>Reminders</Text>
+            <Text style={[styles.title, { color: theme.text }]}>{s.reminders}</Text>
             <Text style={[styles.meta, { color: failed || state === 'blocked' ? theme.warning : theme.muted }]}>
               {failed
-                ? 'Could not change that. Try again.'
+                ? s.failed
                 : on
-                  ? 'On'
+                  ? s.on
                   : state === 'blocked'
-                    ? 'Blocked in Android settings'
-                    : 'Off'}
+                    ? s.blocked
+                    : s.off}
             </Text>
           </View>
           {state === 'blocked' ? (
@@ -87,7 +123,7 @@ export function NotificationsCard() {
               accessibilityRole="button"
               style={({ pressed }) => [styles.small, { borderColor: theme.warning, opacity: pressed ? 0.7 : 1 }]}
             >
-              <Text style={[styles.smallText, { color: theme.warning }]}>Open settings</Text>
+              <Text style={[styles.smallText, { color: theme.warning }]}>{s.openSettings}</Text>
             </Pressable>
           ) : (
             <Switch
@@ -95,8 +131,8 @@ export function NotificationsCard() {
               onValueChange={toggle}
               trackColor={{ false: theme.raised, true: theme.success }}
               ios_backgroundColor={theme.raised}
-              thumbColor={theme.text}
-              accessibilityLabel="Reminders"
+              thumbColor={theme.dark ? theme.text : theme.card}
+              accessibilityLabel={s.reminders}
             />
           )}
         </View>
@@ -112,7 +148,7 @@ export function NotificationsCard() {
           >
             <Send color={theme.text} size={16} />
             <Text style={[styles.smallText, { color: theme.text }]}>
-              {sent ? 'Sent. Check your notifications' : 'Send a test'}
+              {sent ? s.sent : s.sendTest}
             </Text>
           </Pressable>
         )}

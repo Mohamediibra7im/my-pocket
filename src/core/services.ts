@@ -2,6 +2,50 @@
  * Icons you can pick for a subscription: real logos for known services (drawn from brandIcons),
  * and general icons for everything else. `aliases` let a typed name pick its icon on its own.
  */
+import { defineStrings } from '../i18n/lang';
+
+/** Names of the general icons (brand names stay as they are). */
+const names = defineStrings({
+  en: {
+    ai: 'AI assistant',
+    tv: 'TV & films',
+    music: 'Music',
+    games: 'Games',
+    internet: 'Internet',
+    phone: 'Phone plan',
+    cloud: 'Cloud storage',
+    design: 'Design',
+    work: 'Work',
+    learning: 'Learning',
+    gym: 'Gym',
+    news: 'News',
+    home: 'Home',
+    power: 'Electricity',
+    health: 'Health',
+    car: 'Car',
+    other: 'Other',
+  },
+  ar: {
+    ai: 'مساعد ذكاء اصطناعي',
+    tv: 'تلفزيون وأفلام',
+    music: 'موسيقى',
+    games: 'ألعاب',
+    internet: 'إنترنت',
+    phone: 'باقة موبايل',
+    cloud: 'تخزين سحابي',
+    design: 'تصميم',
+    work: 'عمل',
+    learning: 'تعلّم',
+    gym: 'جيم',
+    news: 'أخبار',
+    home: 'المنزل',
+    power: 'كهرباء',
+    health: 'صحة',
+    car: 'سيارة',
+    other: 'أخرى',
+  },
+});
+
 export type Service = { key: string; label: string; kind: 'brand' | 'general'; aliases: string[] };
 
 const brand = (key: string, label: string, ...aliases: string[]): Service => ({
@@ -67,23 +111,23 @@ export const services: Service[] = [
   brand('patreon', 'Patreon'),
   brand('fawry', 'Fawry', 'myfawry', 'فوري'),
   brand('uber', 'Uber', 'uberone'),
-  general('ai', 'AI assistant', 'ai', 'copilot', 'assistant'),
-  general('tv', 'TV & films', 'shahid', 'شاهد', 'osn', 'watchit', 'starz', 'primevideo', 'prime', 'disney', 'tv'),
-  general('music', 'Music', 'anghami', 'انغامي', 'أنغامي', 'music'),
-  general('games', 'Games', 'xbox', 'gamepass', 'nintendo', 'game'),
-  general('internet', 'Internet', 'internet', 'انترنت', 'wifi', 'adsl', 'fiber', 'وي', 'we'),
-  general('phone', 'Phone plan', 'phone', 'mobile', 'خط', 'باقة', 'plan'),
-  general('cloud', 'Cloud storage', 'cloud', 'storage', 'backup'),
-  general('design', 'Design', 'canva', 'adobe', 'photoshop'),
-  general('work', 'Work', 'linkedin', 'microsoft', 'office', 'slack'),
-  general('learning', 'Learning', 'course', 'school', 'class', 'كورس'),
-  general('gym', 'Gym', 'gym', 'fitness', 'جيم'),
-  general('news', 'News', 'news', 'newspaper', 'magazine'),
-  general('home', 'Home', 'rent', 'ايجار', 'home'),
-  general('power', 'Electricity', 'electricity', 'power', 'كهرباء'),
-  general('health', 'Health', 'insurance', 'medical', 'health', 'تأمين'),
-  general('car', 'Car', 'car', 'parking', 'عربية'),
-  general('other', 'Other'),
+  general('ai', names.ai, 'ai', 'copilot', 'assistant'),
+  general('tv', names.tv, 'shahid', 'شاهد', 'osn', 'watchit', 'starz', 'primevideo', 'prime', 'disney', 'tv'),
+  general('music', names.music, 'anghami', 'انغامي', 'أنغامي', 'music'),
+  general('games', names.games, 'xbox', 'gamepass', 'nintendo', 'game'),
+  general('internet', names.internet, 'internet', 'انترنت', 'wifi', 'adsl', 'fiber', 'وي', 'we'),
+  general('phone', names.phone, 'phone', 'mobile', 'خط', 'باقة', 'plan'),
+  general('cloud', names.cloud, 'cloud', 'storage', 'backup'),
+  general('design', names.design, 'canva', 'adobe', 'photoshop'),
+  general('work', names.work, 'linkedin', 'microsoft', 'office', 'slack'),
+  general('learning', names.learning, 'course', 'school', 'class', 'كورس'),
+  general('gym', names.gym, 'gym', 'fitness', 'جيم'),
+  general('news', names.news, 'news', 'newspaper', 'magazine'),
+  general('home', names.home, 'rent', 'ايجار', 'home'),
+  general('power', names.power, 'electricity', 'power', 'كهرباء'),
+  general('health', names.health, 'insurance', 'medical', 'health', 'تأمين'),
+  general('car', names.car, 'car', 'parking', 'عربية'),
+  general('other', names.other),
 ];
 
 const byKey = new Map(services.map((s) => [s.key, s]));

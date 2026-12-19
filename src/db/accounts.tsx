@@ -4,8 +4,19 @@ import type { AccountKey } from '../core/budget';
 import { accountColors } from '../theme';
 import { addAccount, archiveAccount } from './repo';
 import { accountNames } from './schema';
+import { isArabic } from '../i18n/lang';
 
 const defaultNames: Record<AccountKey, string> = accountNames;
+// Older versions stored the English default name when an account was only recoloured: treat it as unset.
+const oldDefaults: Record<string, string> = {
+  family: 'Family',
+  daily: 'Daily',
+  personal: 'Personal',
+  growth: 'Growth',
+  savings: 'Savings',
+  buffer: 'Buffer',
+};
+const ownName = (key: AccountKey, name: string | null) => (name && name !== oldDefaults[key] ? name : null);
 const defaultColors: Record<AccountKey, string> = accountColors;
 const defaultKeys = Object.keys(defaultNames);
 // Most spending comes from these, so they come first in "From" chips; accounts you added follow.
@@ -51,7 +62,7 @@ async function readMeta(db: SQLiteDatabase) {
   return {
     names: {
       ...defaultNames,
-      ...Object.fromEntries(rows.map((r) => [r.key, r.name || defaultNames[r.key] || 'Account'])),
+      ...Object.fromEntries(rows.map((r) => [r.key, ownName(r.key, r.name) || defaultNames[r.key] || (isArabic ? 'حساب' : 'Account')])),
     },
     colors: {
       ...defaultColors,
@@ -80,7 +91,9 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
 
   const save = useCallback(
     async (key: AccountKey, name: string, color: string) => {
-      await db.runAsync('UPDATE accounts SET name = ?, color = ? WHERE key = ?', name, color, key);
+      // A built-in account keeps its default name as null, so it follows the language.
+      const stored = name === defaultNames[key] ? null : name;
+      await db.runAsync('UPDATE accounts SET name = ?, color = ? WHERE key = ?', stored, color, key);
       await load();
     },
     [db, load],

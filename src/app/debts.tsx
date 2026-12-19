@@ -32,20 +32,134 @@ import { checkAmount, checkName } from '../core/validation';
 import { useAccounts } from '../db/accounts';
 import { rescheduleNotifications } from '../db/notifications';
 import { addDebt, deleteDebt, getDebts, payDebt, updateDebt, type DebtInput } from '../db/repo';
+import { common, withCurrency } from '../i18n/common';
+import { defineStrings } from '../i18n/lang';
 import { fonts, statusColors, useTheme } from '../theme';
 
+const s = defineStrings({
+  en: {
+    weekdays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+    iOwe: 'I owe',
+    iOweHint: 'You pay it back',
+    owedToMe: 'Owed to me',
+    owedToMeHint: 'Someone pays you back',
+    name: 'Name',
+    description: 'Description',
+    amountRequired: 'Amount is required',
+    alreadyPaid: (amount: string) => `Already paid ${amount} of it`,
+    editDebt: 'Edit debt',
+    newDebt: 'New debt',
+    whoYouOwe: 'Who you owe',
+    whoOwesYou: 'Who owes you',
+    namePlaceholder: 'e.g. Ahmed',
+    amountLabel: `Amount in ${common.currency}`,
+    amountPlaceholder: 'e.g. 3000',
+    payBy: 'Pay by',
+    paysBackBy: 'Pays you back by',
+    payByA11y: 'Pay by date, optional',
+    paysBackByA11y: 'Pays you back by date, optional',
+    pickDate: 'Pick a date (optional)',
+    clearDate: 'Clear the date',
+    notePlaceholder: "What it's for (optional)",
+    noteA11y: 'Description, optional',
+    addDebt: 'Add debt',
+    enterAmount: 'Enter an amount',
+    amountToPay: 'Amount to pay',
+    amountBack: 'Amount you got back',
+    upTo: (amount: string) => `Up to ${amount}`,
+    payA11y: (name: string) => `Amount to pay ${name}`,
+    backA11y: (name: string) => `Amount ${name} paid back`,
+    from: 'From',
+    into: 'Into',
+    pay: 'Pay',
+    editName: (name: string) => `Edit ${name}`,
+    paidOff: 'Paid off',
+    left: `${common.currency} left`,
+    paidOf: (paid: string, total: string) => `Paid ${paid} of ${total}`,
+    payName: (name: string) => `Pay ${name}`,
+    namePaidBack: (name: string) => `${name} paid you back`,
+    gotPaidBack: 'Got paid back',
+    youOwe: 'You owe',
+    owedToYou: 'Owed to you',
+    title: 'Debts',
+    subtitle: "What you owe and what's owed to you",
+    emptyTitle: 'No debts',
+    emptyBody: 'Add money you owe or money someone owes you, then record each payment as it happens.',
+    addADebt: 'Add a debt',
+    tapIt: 'Tap it to edit.',
+    tapOne: 'Tap one to edit it.',
+    deleteName: (name: string) => `Delete ${name}?`,
+    thisDebt: 'this debt',
+    deleteBody: 'Payments you already made stay in Activity.',
+  },
+  ar: {
+    weekdays: ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'],
+    iOwe: 'عليّ دَين',
+    iOweHint: 'أنت تسدّده',
+    owedToMe: 'لي دَين',
+    owedToMeHint: 'شخص يردّه لك',
+    name: 'الاسم',
+    description: 'الوصف',
+    amountRequired: 'المبلغ مطلوب',
+    alreadyPaid: (amount: string) => `دُفع منه ${amount} بالفعل`,
+    editDebt: 'تعديل الدَّين',
+    newDebt: 'دَين جديد',
+    whoYouOwe: 'لمن عليك الدَّين',
+    whoOwesYou: 'مَن عليه الدَّين لك',
+    namePlaceholder: 'مثلًا: أحمد',
+    amountLabel: `المبلغ (${common.currency})`,
+    amountPlaceholder: 'مثلًا: 3000',
+    payBy: 'السداد قبل',
+    paysBackBy: 'يردّه قبل',
+    payByA11y: 'تاريخ السداد، اختياري',
+    paysBackByA11y: 'تاريخ الرد، اختياري',
+    pickDate: 'اختر تاريخًا (اختياري)',
+    clearDate: 'مسح التاريخ',
+    notePlaceholder: 'لأي شيء (اختياري)',
+    noteA11y: 'الوصف، اختياري',
+    addDebt: 'إضافة الدَّين',
+    enterAmount: 'أدخل مبلغًا',
+    amountToPay: 'المبلغ المدفوع',
+    amountBack: 'المبلغ الذي استرددته',
+    upTo: (amount: string) => `حتى ${amount}`,
+    payA11y: (name: string) => `المبلغ المدفوع إلى ${name}`,
+    backA11y: (name: string) => `المبلغ الذي ردّه ${name}`,
+    from: 'من',
+    into: 'إلى',
+    pay: 'ادفع',
+    editName: (name: string) => `تعديل ${name}`,
+    paidOff: 'مسدَّد',
+    left: `${common.currency} متبقية`,
+    paidOf: (paid: string, total: string) => `دُفع ${paid} من ${total}`,
+    payName: (name: string) => `ادفع لـ${name}`,
+    namePaidBack: (name: string) => `${name} ردّ لك المال`,
+    gotPaidBack: 'استرددت المال',
+    youOwe: 'ديون عليك',
+    owedToYou: 'ديون لك',
+    title: 'الديون',
+    subtitle: 'ما عليك وما لك',
+    emptyTitle: 'لا توجد ديون',
+    emptyBody: 'أضف مبلغًا عليك أو مبلغًا لك عند شخص، ثم سجّل كل دفعة عند حدوثها.',
+    addADebt: 'إضافة دَين',
+    tapIt: 'اضغط عليه للتعديل.',
+    tapOne: 'اضغط على أي دَين لتعديله.',
+    deleteName: (name: string) => `حذف ${name}؟`,
+    thisDebt: 'هذا الدَّين',
+    deleteBody: 'الدفعات التي سجّلتها تبقى في النشاط.',
+  },
+});
+
 const CONTROL = 48; // height of every field and button
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 /** "2027-01-05" → "Tue 5 Jan 2027". */
 function longDate(iso: string) {
   const [y, m, d] = iso.split('-').map(Number);
-  return `${WEEKDAYS[new Date(y, m - 1, d).getDay()]} ${formatDate(iso)}`;
+  return `${s.weekdays[new Date(y, m - 1, d).getDay()]} ${formatDate(iso)}`;
 }
 
 const directions: { direction: DebtDirection; label: string; hint: string; Icon: LucideIcon }[] = [
-  { direction: 'owe', label: 'I owe', hint: 'You pay it back', Icon: ArrowUpRight },
-  { direction: 'owed', label: 'Owed to me', hint: 'Someone pays you back', Icon: ArrowDownLeft },
+  { direction: 'owe', label: s.iOwe, hint: s.iOweHint, Icon: ArrowUpRight },
+  { direction: 'owed', label: s.owedToMe, hint: s.owedToMeHint, Icon: ArrowDownLeft },
 ];
 
 type Form = {
@@ -97,15 +211,15 @@ export default function DebtsScreen() {
 
   // Add / edit form checks
   const original = form?.id != null ? debts.find((d) => d.id === form.id) : undefined;
-  const nameCheck = checkName(form?.name ?? '', 'Name', { max: 40 });
+  const nameCheck = checkName(form?.name ?? '', s.name, { max: 40 });
   const totalCheck = checkAmount(form?.total ?? '');
-  const noteCheck = checkName(form?.note ?? '', 'Description', { optional: true, max: 200 });
+  const noteCheck = checkName(form?.note ?? '', s.description, { optional: true, max: 200 });
   const errors = {
     name: !nameCheck.ok && (tried || form?.name !== '') ? nameCheck.error : null,
     total: !totalCheck.ok
-      ? (totalCheck.error ?? (tried ? 'Amount is required' : null))
+      ? (totalCheck.error ?? (tried ? s.amountRequired : null))
       : original && totalCheck.value < original.paid
-        ? `Already paid ${formatEgp(original.paid)} EGP of it`
+        ? s.alreadyPaid(withCurrency(formatEgp(original.paid)))
         : null,
     note: noteCheck.ok ? null : noteCheck.error,
   };
@@ -176,8 +290,8 @@ export default function DebtsScreen() {
     return (
       <View key="form" style={styles.form}>
         <View style={styles.formHead}>
-          <Text style={[styles.formTitle, { color: theme.text }]}>{editing ? 'Edit debt' : 'New debt'}</Text>
-          <Pressable onPress={() => openForm(null)} accessibilityRole="button" accessibilityLabel="Cancel" hitSlop={10}>
+          <Text style={[styles.formTitle, { color: theme.text }]}>{editing ? s.editDebt : s.newDebt}</Text>
+          <Pressable onPress={() => openForm(null)} accessibilityRole="button" accessibilityLabel={common.cancel} hitSlop={10}>
             <X color={theme.muted} size={18} />
           </Pressable>
         </View>
@@ -213,44 +327,44 @@ export default function DebtsScreen() {
         </View>
 
         <View style={styles.field}>
-          <Text style={[styles.label, { color: theme.muted }]}>{owe ? 'Who you owe' : 'Who owes you'}</Text>
+          <Text style={[styles.label, { color: theme.muted }]}>{owe ? s.whoYouOwe : s.whoOwesYou}</Text>
           <TextInput
             onFocus={keyboard.onFocus}
             value={form.name}
             onChangeText={(name) => setForm({ ...form, name })}
-            placeholder="e.g. Ahmed"
+            placeholder={s.namePlaceholder}
             placeholderTextColor={theme.muted}
             style={[field, errors.name && styles.invalid]}
             maxLength={40}
-            accessibilityLabel={owe ? 'Who you owe' : 'Who owes you'}
+            accessibilityLabel={owe ? s.whoYouOwe : s.whoOwesYou}
           />
           <FieldError message={errors.name} />
         </View>
 
         <View style={styles.field}>
-          <Text style={[styles.label, { color: theme.muted }]}>Amount in EGP</Text>
+          <Text style={[styles.label, { color: theme.muted }]}>{s.amountLabel}</Text>
           <TextInput
             onFocus={keyboard.onFocus}
             value={form.total}
             onChangeText={(total) => setForm({ ...form, total })}
-            placeholder="e.g. 3000"
+            placeholder={s.amountPlaceholder}
             placeholderTextColor={theme.muted}
             keyboardType="decimal-pad"
             style={[field, errors.total && styles.invalid]}
-            accessibilityLabel="Amount in EGP"
+            accessibilityLabel={s.amountLabel}
           />
           <FieldError message={errors.total} />
         </View>
 
         <View style={styles.field}>
-          <Text style={[styles.label, { color: theme.muted }]}>{owe ? 'Pay by' : 'Pays you back by'}</Text>
+          <Text style={[styles.label, { color: theme.muted }]}>{owe ? s.payBy : s.paysBackBy}</Text>
           <Pressable
             onPress={() => {
               Keyboard.dismiss();
               setPickingDate(true);
             }}
             accessibilityRole="button"
-            accessibilityLabel={owe ? 'Pay by date, optional' : 'Pays you back by date, optional'}
+            accessibilityLabel={owe ? s.payByA11y : s.paysBackByA11y}
             style={({ pressed }) => [
               styles.dateField,
               { backgroundColor: theme.background, borderColor: theme.line, opacity: pressed ? 0.7 : 1 },
@@ -258,13 +372,13 @@ export default function DebtsScreen() {
           >
             <CalendarDays color={theme.muted} size={18} />
             <Text style={[styles.dateText, { color: form.dueOn ? theme.text : theme.muted }]}>
-              {form.dueOn ? longDate(form.dueOn) : 'Pick a date (optional)'}
+              {form.dueOn ? longDate(form.dueOn) : s.pickDate}
             </Text>
             {form.dueOn && (
               <Pressable
                 onPress={() => setForm({ ...form, dueOn: null })}
                 accessibilityRole="button"
-                accessibilityLabel="Clear the date"
+                accessibilityLabel={s.clearDate}
                 hitSlop={10}
               >
                 <X color={theme.muted} size={18} />
@@ -274,18 +388,18 @@ export default function DebtsScreen() {
         </View>
 
         <View style={styles.field}>
-          <Text style={[styles.label, { color: theme.muted }]}>Description</Text>
+          <Text style={[styles.label, { color: theme.muted }]}>{s.description}</Text>
           <TextInput
             onFocus={keyboard.onFocus}
             value={form.note}
             onChangeText={(note) => setForm({ ...form, note })}
-            placeholder="What it's for (optional)"
+            placeholder={s.notePlaceholder}
             placeholderTextColor={theme.muted}
             multiline
             maxLength={200}
             textAlignVertical="top"
             style={[field, styles.note, errors.note && styles.invalid]}
-            accessibilityLabel="Description, optional"
+            accessibilityLabel={s.noteA11y}
           />
           <FieldError message={errors.note} />
         </View>
@@ -304,14 +418,14 @@ export default function DebtsScreen() {
             ]}
           >
             <Text style={[styles.addButtonText, { color: theme.background }]}>
-              {!editing ? 'Add debt' : dirty ? 'Save changes' : 'No changes'}
+              {!editing ? s.addDebt : dirty ? common.saveChanges : common.noChanges}
             </Text>
           </Pressable>
           {editing && (
             <Pressable
               onPress={() => setDeleting(form.id)}
               accessibilityRole="button"
-              accessibilityLabel="Delete"
+              accessibilityLabel={common.delete}
               style={({ pressed }) => [styles.iconAction, { borderColor: theme.danger, opacity: pressed ? 0.8 : 1 }]}
             >
               <Trash2 color={theme.danger} size={20} />
@@ -327,28 +441,28 @@ export default function DebtsScreen() {
     const owe = d.direction === 'owe';
     const check = checkAmount(paying.text);
     const error = !check.ok
-      ? (check.error ?? (paying.tried ? 'Enter an amount' : null))
+      ? (check.error ?? (paying.tried ? s.enterAmount : null))
       : checkDebtPayment(check.value, d);
-    const amountLabel = check.ok ? ` ${formatEgp(check.value)} EGP` : '';
+    const amountLabel = check.ok ? ` ${withCurrency(formatEgp(check.value))}` : '';
     return (
       <View style={styles.payForm}>
         <View style={styles.field}>
-          <Text style={[styles.label, { color: theme.muted }]}>{owe ? 'Amount to pay' : 'Amount you got back'}</Text>
+          <Text style={[styles.label, { color: theme.muted }]}>{owe ? s.amountToPay : s.amountBack}</Text>
           <TextInput
             onFocus={keyboard.onFocus}
             value={paying.text}
             onChangeText={(text) => setPaying({ ...paying, text })}
-            placeholder={`Up to ${formatEgp(debtLeft(d))}`}
+            placeholder={s.upTo(formatEgp(debtLeft(d)))}
             placeholderTextColor={theme.muted}
             keyboardType="decimal-pad"
             autoFocus
             style={[field, error && styles.invalid]}
-            accessibilityLabel={owe ? `Amount to pay ${d.name}` : `Amount ${d.name} paid back`}
+            accessibilityLabel={owe ? s.payA11y(d.name) : s.backA11y(d.name)}
           />
           <FieldError message={error} />
         </View>
         <View style={styles.field}>
-          <Text style={[styles.label, { color: theme.muted }]}>{owe ? 'From' : 'Into'}</Text>
+          <Text style={[styles.label, { color: theme.muted }]}>{owe ? s.from : s.into}</Text>
           <View style={styles.chips}>
             {spendKeys.map((key) => {
               const selected = key === paying.account;
@@ -367,7 +481,7 @@ export default function DebtsScreen() {
                   ]}
                 >
                   {!selected && <View style={[styles.chipDot, { backgroundColor: colors[key] }]} />}
-                  <Text style={[styles.chipText, { color: selected ? theme.background : theme.text }]}>
+                  <Text style={[styles.chipText, { color: selected ? (theme.dark ? theme.background : theme.text) : theme.text }]}>
                     {names[key]}
                   </Text>
                 </Pressable>
@@ -381,7 +495,7 @@ export default function DebtsScreen() {
             accessibilityRole="button"
             style={({ pressed }) => [styles.cancelButton, { borderColor: theme.line, opacity: pressed ? 0.7 : 1 }]}
           >
-            <Text style={[styles.smallText, { color: theme.text }]}>Cancel</Text>
+            <Text style={[styles.smallText, { color: theme.text }]}>{common.cancel}</Text>
           </Pressable>
           <Pressable
             onPress={() => pay(d)}
@@ -392,7 +506,7 @@ export default function DebtsScreen() {
             ]}
           >
             <Text style={[styles.smallText, { color: theme.background }]}>
-              {`${owe ? 'Pay' : 'Add'}${amountLabel}`}
+              {`${owe ? s.pay : common.add}${amountLabel}`}
             </Text>
           </Pressable>
         </View>
@@ -411,7 +525,7 @@ export default function DebtsScreen() {
         <Pressable
           onPress={() => openForm(formOf(d))}
           accessibilityRole="button"
-          accessibilityLabel={`Edit ${d.name}`}
+          accessibilityLabel={s.editName(d.name)}
           style={({ pressed }) => [styles.debtBody, { opacity: pressed ? 0.6 : 1 }]}
         >
           <View style={styles.debtHead}>
@@ -419,11 +533,11 @@ export default function DebtsScreen() {
               {d.name}
             </Text>
             {left === 0 ? (
-              <Text style={[styles.paidOff, { color: theme.success }]}>Paid off</Text>
+              <Text style={[styles.paidOff, { color: theme.success }]}>{s.paidOff}</Text>
             ) : (
               <View style={styles.left}>
                 <Text style={[styles.leftValue, { color: theme.text }]}>{formatEgp(left)}</Text>
-                <Text style={[styles.unit, { color: theme.muted }]}>EGP left</Text>
+                <Text style={[styles.unit, { color: theme.muted }]}>{s.left}</Text>
               </View>
             )}
           </View>
@@ -433,7 +547,7 @@ export default function DebtsScreen() {
             track={theme.line}
           />
           <Text style={[styles.meta, { color: theme.muted }]} numberOfLines={1}>
-            {`Paid ${formatEgp(d.paid)} of ${formatEgp(d.total)}`}
+            {s.paidOf(formatEgp(d.paid), formatEgp(d.total))}
             {due && <Text style={{ color: due.late ? theme.warning : theme.muted }}>{` · ${due.text}`}</Text>}
           </Text>
           {d.note && (
@@ -449,7 +563,7 @@ export default function DebtsScreen() {
             <Pressable
               onPress={() => startPay(d)}
               accessibilityRole="button"
-              accessibilityLabel={owe ? `Pay ${d.name}` : `${d.name} paid you back`}
+              accessibilityLabel={owe ? s.payName(d.name) : s.namePaidBack(d.name)}
               style={({ pressed }) => [
                 styles.payButton,
                 { borderColor: theme.line, backgroundColor: theme.raised, opacity: pressed ? 0.7 : 1 },
@@ -460,7 +574,7 @@ export default function DebtsScreen() {
               ) : (
                 <ArrowDownLeft color={theme.text} size={16} strokeWidth={2.4} />
               )}
-              <Text style={[styles.smallText, { color: theme.text }]}>{owe ? 'Pay' : 'Got paid back'}</Text>
+              <Text style={[styles.smallText, { color: theme.text }]}>{owe ? s.pay : s.gotPaidBack}</Text>
             </Pressable>
           ))}
       </Appear>
@@ -468,41 +582,41 @@ export default function DebtsScreen() {
   }
 
   const sections: { direction: DebtDirection; title: string }[] = [
-    { direction: 'owe', title: 'You owe' },
-    { direction: 'owed', title: 'Owed to you' },
+    { direction: 'owe', title: s.youOwe },
+    { direction: 'owed', title: s.owedToYou },
   ];
   const summary = [
-    { key: 'owe', label: 'You owe', amount: totals.owe, color: theme.warning },
-    { key: 'owed', label: 'Owed to you', amount: totals.owed, color: theme.success },
-  ].filter((s) => s.amount > 0);
+    { key: 'owe', label: s.youOwe, amount: totals.owe, color: theme.warning },
+    { key: 'owed', label: s.owedToYou, amount: totals.owed, color: theme.success },
+  ].filter((x) => x.amount > 0);
 
   return (
     <View style={{ flex: 1 }}>
       <ScrollView {...keyboard.scrollProps} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
-        <SubHeader title="Debts" subtitle="What you owe and what's owed to you" />
+        <SubHeader title={s.title} subtitle={s.subtitle} />
         <View style={styles.body}>
           {debts.length === 0 && !form ? (
             <EmptyState
               Icon={HandCoins}
               color={theme.warning}
-              title="No debts"
-              body="Add money you owe or money someone owes you, then record each payment as it happens."
-              action="Add a debt"
+              title={s.emptyTitle}
+              body={s.emptyBody}
+              action={s.addADebt}
               onAction={() => openForm(emptyForm())}
             />
           ) : (
             <>
               {summary.length > 0 && (
                 <Appear index={0} style={styles.summary}>
-                  {summary.map((s) => (
+                  {summary.map((x) => (
                     <View
-                      key={s.key}
+                      key={x.key}
                       style={[styles.summaryTile, { backgroundColor: theme.card, borderColor: theme.line }]}
                     >
-                      <Text style={[styles.label, { color: theme.muted }]}>{s.label}</Text>
+                      <Text style={[styles.label, { color: theme.muted }]}>{x.label}</Text>
                       <View style={styles.summaryAmount}>
-                        <Text style={[styles.summaryValue, { color: s.color }]}>{formatEgp(s.amount)}</Text>
-                        <Text style={[styles.unit, { color: theme.muted }]}>EGP</Text>
+                        <Text style={[styles.summaryValue, { color: x.color }]}>{formatEgp(x.amount)}</Text>
+                        <Text style={[styles.unit, { color: theme.muted }]}>{common.currency}</Text>
                       </View>
                     </View>
                   ))}
@@ -515,7 +629,7 @@ export default function DebtsScreen() {
                   <Section
                     key={direction}
                     title={title}
-                    hint={list.length === 1 ? "Tap it to edit." : "Tap one to edit it."}
+                    hint={list.length === 1 ? s.tapIt : s.tapOne}
                   >
                     <Card>{list.map(renderDebt)}</Card>
                   </Section>
@@ -533,7 +647,7 @@ export default function DebtsScreen() {
                     <View style={[styles.iconBox, { backgroundColor: theme.raised }]}>
                       <Plus color={theme.text} size={18} strokeWidth={2.2} />
                     </View>
-                    <Text style={[styles.debtName, { color: theme.text }]}>Add a debt</Text>
+                    <Text style={[styles.debtName, { color: theme.text }]}>{s.addADebt}</Text>
                   </Pressable>
                 )}
               </Card>
@@ -545,9 +659,9 @@ export default function DebtsScreen() {
       <ConfirmDialog
         visible={deleting !== null}
         Icon={Trash2}
-        title={`Delete ${debts.find((x) => x.id === deleting)?.name ?? 'this debt'}?`}
-        body="Payments you already made stay in Activity."
-        confirmLabel="Delete"
+        title={s.deleteName(debts.find((x) => x.id === deleting)?.name ?? s.thisDebt)}
+        body={s.deleteBody}
+        confirmLabel={common.delete}
         onCancel={() => setDeleting(null)}
         onConfirm={() => deleting !== null && remove(deleting)}
       />
@@ -555,7 +669,7 @@ export default function DebtsScreen() {
       {pickingDate && form && (
         <CalendarPicker
           visible
-          title={form.direction === 'owe' ? 'Pay by' : 'Pays you back by'}
+          title={form.direction === 'owe' ? s.payBy : s.paysBackBy}
           value={form.dueOn}
           onClose={() => setPickingDate(false)}
           onDone={(iso) => {

@@ -7,6 +7,21 @@ import Svg, { Circle, G } from 'react-native-svg';
 import { donutSegments } from '../core/donut';
 import { formatEgp } from '../core/money';
 import { fonts, useTheme } from '../theme';
+import { common, withCurrency } from '../i18n/common';
+import { defineStrings } from '../i18n/lang';
+
+const s = defineStrings({
+  en: {
+    percent: (n: number) => `${n}%`,
+    partLabel: (label: string, n: number) => `${label}: ${n} percent`,
+    tapPart: `${common.currency} · tap a part`,
+  },
+  ar: {
+    percent: (n: number) => `${n}٪`,
+    partLabel: (label: string, n: number) => `${label}: ${n}٪`,
+    tapPart: `${common.currency} · اضغط على جزء`,
+  },
+});
 
 type Part<K extends string> = { key: K; value: number; label: string; color: string };
 
@@ -32,8 +47,8 @@ export function Donut<K extends string>({
   const theme = useTheme();
   const [selected, setSelected] = useState<K | null>(null);
   const segments = donutSegments(parts);
-  const total = segments.reduce((sum, s) => sum + s.value, 0);
-  const active = segments.find((s) => s.key === selected);
+  const total = segments.reduce((sum, seg) => sum + seg.value, 0);
+  const active = segments.find((seg) => seg.key === selected);
   const activePart = parts.find((p) => p.key === selected);
 
   function toggle(key: K) {
@@ -52,7 +67,7 @@ export function Donut<K extends string>({
     let angle = Math.atan2(dy, dx) + Math.PI / 2;
     if (angle < 0) angle += 2 * Math.PI;
     const at = angle / (2 * Math.PI);
-    const hit = segments.find((s) => at >= s.start && at < s.end);
+    const hit = segments.find((seg) => at >= seg.start && at < seg.end);
     if (hit) toggle(hit.key);
   }
 
@@ -63,23 +78,23 @@ export function Donut<K extends string>({
         <Svg width={SIZE} height={SIZE} pointerEvents="none">
           <Circle cx={SIZE / 2} cy={SIZE / 2} r={RADIUS} stroke={theme.line} strokeWidth={STROKE} fill="none" />
           <G transform={`rotate(-90 ${SIZE / 2} ${SIZE / 2})`}>
-            {segments.map((s) => {
-              const part = parts.find((p) => p.key === s.key)!;
-              const length = Math.max(0, (s.end - s.start) * CIRCUMFERENCE - (segments.length > 1 ? GAP : 0));
-              const dimmed = selected !== null && selected !== s.key;
+            {segments.map((seg) => {
+              const part = parts.find((p) => p.key === seg.key)!;
+              const length = Math.max(0, (seg.end - seg.start) * CIRCUMFERENCE - (segments.length > 1 ? GAP : 0));
+              const dimmed = selected !== null && selected !== seg.key;
               return (
                 <Circle
-                  key={s.key}
+                  key={seg.key}
                   cx={SIZE / 2}
                   cy={SIZE / 2}
                   r={RADIUS}
                   fill="none"
                   stroke={part.color}
-                  strokeWidth={selected === s.key ? STROKE + 10 : STROKE}
+                  strokeWidth={selected === seg.key ? STROKE + 10 : STROKE}
                   strokeOpacity={dimmed ? 0.3 : 1}
                   strokeDasharray={`${length} ${CIRCUMFERENCE}`}
-                  strokeDashoffset={-s.start * CIRCUMFERENCE}
-                  accessibilityLabel={`${part.label}: ${s.percent} percent`}
+                  strokeDashoffset={-seg.start * CIRCUMFERENCE}
+                  accessibilityLabel={s.partLabel(part.label, seg.percent)}
                 />
               );
             })}
@@ -97,15 +112,15 @@ export function Donut<K extends string>({
         <Animated.View key={selected ?? 'total'} entering={swap} style={styles.centerInner}>
           {active && activePart ? (
             <>
-              <Text style={[styles.percent, { color: activePart.color }]}>{active.percent}%</Text>
+              <Text style={[styles.percent, { color: activePart.color }]}>{s.percent(active.percent)}</Text>
               <Text style={[styles.name, { color: theme.text }]}>{activePart.label}</Text>
-              <Text style={[styles.sub, { color: theme.muted }]}>{formatEgp(active.value)} EGP</Text>
+              <Text style={[styles.sub, { color: theme.muted }]}>{withCurrency(formatEgp(active.value))}</Text>
             </>
           ) : (
             <>
               <Text style={[styles.sub, { color: theme.muted }]}>{title}</Text>
               <Text style={[styles.total, { color: theme.text }]}>{center ? center.value : formatEgp(total)}</Text>
-              <Text style={[styles.sub, { color: theme.muted }]}>{center ? center.caption : 'EGP · tap a part'}</Text>
+              <Text style={[styles.sub, { color: theme.muted }]}>{center ? center.caption : s.tapPart}</Text>
             </>
           )}
         </Animated.View>

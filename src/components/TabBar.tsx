@@ -3,18 +3,24 @@ import { router } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/tabs';
 import { House, List, Plus, Repeat, Settings, type LucideIcon } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { I18nManager, Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useBottomInset } from './useBottomInset';
 import { fonts, useTheme } from '../theme';
+import { defineStrings } from '../i18n/lang';
+
+const s = defineStrings({
+  en: { home: 'Home', activity: 'Activity', renewals: 'Renewals', settings: 'Settings', add: 'Add spending or money in' },
+  ar: { home: 'الرئيسية', activity: 'الحركة', renewals: 'التجديدات', settings: 'الإعدادات', add: 'إضافة مصروف أو دخل' },
+});
 
 // Five equal slots, so the icons are evenly spaced and the "+" sits in the exact middle.
 const slots = ['index', 'activity', 'add', 'subscriptions', 'settings'] as const;
 const tabs: Record<string, { label: string; Icon: LucideIcon }> = {
-  index: { label: 'Home', Icon: House },
-  activity: { label: 'Activity', Icon: List },
-  subscriptions: { label: 'Renewals', Icon: Repeat },
-  settings: { label: 'Settings', Icon: Settings },
+  index: { label: s.home, Icon: House },
+  activity: { label: s.activity, Icon: List },
+  subscriptions: { label: s.renewals, Icon: Repeat },
+  settings: { label: s.settings, Icon: Settings },
 };
 
 const INDICATOR = 28;
@@ -35,12 +41,14 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   const placed = useRef(false);
   const frame = activeName ? frames[activeName] : undefined;
   useEffect(() => {
-    if (!frame) return;
-    const target = frame.x + (frame.width - INDICATOR) / 2;
+    if (!frame || !barWidth) return;
+    let target = frame.x + (frame.width - INDICATOR) / 2;
+    // Right-to-left: `left: 0` turns into the right edge, but frames and translateX stay physical.
+    if (I18nManager.isRTL) target -= barWidth - INDICATOR;
     // First time: jump straight to the active tab. After that: slide.
     x.value = placed.current ? withTiming(target, { duration: 260, easing: Easing.out(Easing.cubic) }) : target;
     placed.current = true;
-  }, [frame, x]);
+  }, [frame, x, barWidth]);
   const indicator = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
 
   // Hidden while typing so it never sits on top of the keyboard.
@@ -76,7 +84,7 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
                 router.push('/add');
               }}
               accessibilityRole="button"
-              accessibilityLabel="Add spending or money in"
+              accessibilityLabel={s.add}
               style={({ pressed }) => [
                 styles.slot,
                 styles.addSlot,

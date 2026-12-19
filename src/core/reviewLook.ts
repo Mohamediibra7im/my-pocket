@@ -1,5 +1,25 @@
 import { sourceIconKey } from './banks';
 import { matchService } from './services';
+import { defineStrings } from '../i18n/lang';
+
+const s = defineStrings({
+  en: {
+    walletIn: 'Money into your wallet',
+    instapayIn: 'InstaPay received',
+    moneyIn: 'Money in',
+    walletOut: 'Wallet transfer',
+    instapayOut: 'InstaPay transfer',
+    card: 'Card payment',
+  },
+  ar: {
+    walletIn: 'أموال دخلت محفظتك',
+    instapayIn: 'استلام InstaPay',
+    moneyIn: 'أموال واردة',
+    walletOut: 'تحويل من المحفظة',
+    instapayOut: 'تحويل InstaPay',
+    card: 'دفع بالبطاقة',
+  },
+});
 
 export type ReviewKind = 'wallet' | 'instapay' | 'card' | 'in';
 
@@ -22,15 +42,15 @@ export function reviewLook(
     merchant ??
     (item.kind === 'extra'
       ? wallet
-        ? 'Money into your wallet'
+        ? s.walletIn
         : instapay
-          ? 'InstaPay received'
-          : 'Money in'
+          ? s.instapayIn
+          : s.moneyIn
       : wallet
-        ? 'Wallet transfer'
+        ? s.walletOut
         : instapay
-          ? 'InstaPay transfer'
-          : 'Card payment');
+          ? s.instapayOut
+          : s.card);
   // A known place's brand, else the card's bank or the wallet's network.
   const iconKey = (merchant && matchService(merchant)) || sourceIconKey(sourceName, identifier);
   return { title, kind, iconKey };

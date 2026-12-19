@@ -4,6 +4,7 @@
 import Storage from 'expo-sqlite/kv-store';
 import type { WidgetTaskHandlerProps } from 'react-native-android-widget';
 import type { WidgetSummary } from '../core/widgetSummary';
+import { getThemeChoice, setThemeChoice } from '../theme';
 import { PocketSmall, PocketWide } from './PocketWidgets';
 
 export const SUMMARY_KEY = 'widget-summary';
@@ -32,6 +33,8 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
     case 'WIDGET_UPDATE':
     case 'WIDGET_RESIZED': {
       const summary = await readSummary();
+      // Drawn without the app open: apply the light/dark choice first, as the app does at start.
+      setThemeChoice(getThemeChoice(), false);
       props.renderWidget(renderPocketWidget(props.widgetInfo.widgetName, summary, props.widgetInfo.width));
       break;
     }

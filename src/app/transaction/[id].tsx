@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { AmountCard } from '../../components/AmountCard';
 import { incomeTitle } from '../../core/incomeTypes';
+import { payTypeSync } from '../../db/flags';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKeyboardScroll } from '../../components/useKeyboardScroll';
 import { useBottomInset } from '../../components/useBottomInset';
@@ -26,14 +27,52 @@ import { fonts, useTheme } from '../../theme';
 import { useAccounts } from '../../db/accounts';
 import { Appear } from '../../components/motion';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { defineStrings, flipX, isArabic } from '../../i18n/lang';
+import { common, withCurrency } from '../../i18n/common';
 
-
-const kindTitle: Record<TransactionDetail['kind'], string> = {
-  spend: 'Spending',
-  salary: 'Salary',
-  extra: 'Extra money',
-  transfer: 'Moved money',
-};
+const s = defineStrings({
+  en: {
+    kind: { spend: 'Spending', salary: 'Salary', extra: 'Extra money', transfer: 'Moved money' },
+    missing: 'This movement no longer exists',
+    description: 'Description',
+    spending: 'Spending',
+    enterAmount: 'Enter an amount',
+    from: 'From',
+    optional: 'Optional',
+    moneyIn: 'Money in',
+    whereItGoes: 'Where it goes',
+    short: (amount: string) => `${amount} short of your fixed amounts, so the shares get nothing.`,
+    debtNote: 'This was paid back on a debt: changing it changes what is left on that debt.',
+    oneAccountNote: (account: string) =>
+      `Changing the amount keeps all of it in ${account}. Spending you already recorded stays.`,
+    splitNote: 'Changing the amount splits it again with your current split. Spending you already recorded stays.',
+    transferNote: 'To change a transfer, delete it and move the money again.',
+    deleteTitle: { salary: 'Delete this salary?', extra: 'Delete this money in?', transfer: 'Delete this move?', spend: 'Delete this spending?' },
+    deleteIncome: 'It and its split across your accounts are removed for good.',
+    deleteTransfer: 'Both sides of the move are undone: the money goes back where it came from.',
+    deleteSpend: 'It’s removed for good, and the money goes back to its account.',
+  },
+  ar: {
+    kind: { spend: 'مصروف', salary: 'راتب', extra: 'دخل إضافي', transfer: 'تحويل' },
+    missing: 'هذه الحركة لم تعد موجودة',
+    description: 'الوصف',
+    spending: 'مصروف',
+    enterAmount: 'أدخل المبلغ',
+    from: 'من',
+    optional: 'اختياري',
+    moneyIn: 'أموال واردة',
+    whereItGoes: 'أين تذهب',
+    short: (amount: string) => `ينقص ${amount} عن مبالغك الثابتة، لذا لا تحصل النسب على شيء.`,
+    debtNote: 'هذا المبلغ سداد لدَين: تعديله يغيّر المتبقي من ذلك الدَّين.',
+    oneAccountNote: (account: string) => `تعديل المبلغ يُبقيه كله في ${account}. المصروفات التي سجلتها تبقى كما هي.`,
+    splitNote: 'تعديل المبلغ يعيد تقسيمه حسب تقسيمك الحالي. المصروفات التي سجلتها تبقى كما هي.',
+    transferNote: 'لتعديل التحويل، احذفه وانقل المال من جديد.',
+    deleteTitle: { salary: 'حذف هذا الراتب؟', extra: 'حذف هذا الدخل؟', transfer: 'حذف هذا التحويل؟', spend: 'حذف هذا المصروف؟' },
+    deleteIncome: 'سيُحذف نهائيًا مع تقسيمه على حساباتك.',
+    deleteTransfer: 'يُلغى التحويل من الطرفين: يعود المال إلى حيث كان.',
+    deleteSpend: 'سيُحذف نهائيًا، ويعود المال إلى حسابه.',
+  },
+});
 
 export default function TransactionScreen() {
   const theme = useTheme();
@@ -71,9 +110,9 @@ export default function TransactionScreen() {
   if (t === null) {
     return (
       <View style={[styles.missing, { backgroundColor: theme.background }]}>
-        <Text style={[styles.title, { color: theme.text }]}>This movement no longer exists</Text>
+        <Text style={[styles.title, { color: theme.text }]}>{s.missing}</Text>
         <Pressable onPress={close} style={[styles.button, { backgroundColor: theme.text }]}>
-          <Text style={[styles.buttonText, { color: theme.background }]}>Back</Text>
+          <Text style={[styles.buttonText, { color: theme.background }]}>{common.back}</Text>
         </Pressable>
       </View>
     );
@@ -82,7 +121,7 @@ export default function TransactionScreen() {
   const isIncome = t.kind === 'salary' || t.kind === 'extra';
   const editable = t.kind !== 'transfer';
   const amountCheck = checkAmount(amountText);
-  const placeCheck = checkName(place, 'Description', { optional: true });
+  const placeCheck = checkName(place, s.description, { optional: true });
   const changed = isIncome
     ? amountCheck.ok && amountCheck.value !== t.amount
     : editable &&
@@ -120,7 +159,7 @@ export default function TransactionScreen() {
     close();
   }
 
-  const when = new Date(t.created_at).toLocaleString('en-GB', {
+  const when = new Date(t.created_at).toLocaleString(isArabic ? 'ar-EG-u-nu-latn' : 'en-GB', {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
@@ -135,15 +174,15 @@ export default function TransactionScreen() {
           <View>
             <Text style={[styles.title, { color: theme.text }]}>
               {t.kind === 'salary' || t.kind === 'extra'
-                ? incomeTitle(t.kind, t.income_type ?? null, null)
-                : kindTitle[t.kind]}
+                ? incomeTitle(t.kind, t.income_type ?? null, null, payTypeSync() === 'varies')
+                : s.kind[t.kind]}
             </Text>
             <Text style={[styles.when, { color: theme.muted }]}>{when}</Text>
           </View>
           <Pressable
             onPress={close}
             accessibilityRole="button"
-            accessibilityLabel="Close"
+            accessibilityLabel={common.close}
             hitSlop={10}
             style={({ pressed }) => [styles.close, { backgroundColor: theme.raised, opacity: pressed ? 0.7 : 1 }]}
           >
@@ -155,17 +194,17 @@ export default function TransactionScreen() {
           <>
             <Appear index={0}>
               <AmountCard
-                label="Spending"
+                label={s.spending}
                 tone="out"
                 value={amountText}
                 onChangeText={setAmountText}
                 onFocus={keyboard.onFocus}
-                error={amountCheck.ok ? null : (amountCheck.error ?? 'Enter an amount')}
+                error={amountCheck.ok ? null : (amountCheck.error ?? s.enterAmount)}
               />
             </Appear>
 
             <View style={{ gap: 10 }}>
-              <Text style={[styles.label, { color: theme.muted }]}>From</Text>
+              <Text style={[styles.label, { color: theme.muted }]}>{s.from}</Text>
               <View style={styles.chips}>
                 {/* A spend on a deleted account still shows (and keeps) that account. */}
                 {(spendKeys.includes(account) ? spendKeys : [...spendKeys, account]).map((key) => {
@@ -195,18 +234,18 @@ export default function TransactionScreen() {
             </View>
 
             <View style={{ gap: 10 }}>
-              <Text style={[styles.label, { color: theme.muted }]}>Description</Text>
+              <Text style={[styles.label, { color: theme.muted }]}>{s.description}</Text>
               <View style={[styles.placeField, { backgroundColor: theme.card, borderColor: theme.line }]}>
                 <PenLine color={theme.muted} size={18} />
                 <TextInput
                   onFocus={keyboard.onFocus}
                   value={place}
                   onChangeText={setPlace}
-                  placeholder="Optional"
+                  placeholder={s.optional}
                   placeholderTextColor={theme.muted}
                   style={[styles.placeInput, { color: theme.text }]}
                   maxLength={60}
-                  accessibilityLabel="Description"
+                  accessibilityLabel={s.description}
                 />
               </View>
               <FieldError message={placeCheck.ok ? null : placeCheck.error} />
@@ -216,18 +255,18 @@ export default function TransactionScreen() {
           <>
             <Appear index={0}>
               <AmountCard
-                label="Money in"
+                label={s.moneyIn}
                 tone="in"
                 value={amountText}
                 onChangeText={setAmountText}
                 onFocus={keyboard.onFocus}
-                error={amountCheck.ok ? null : (amountCheck.error ?? 'Enter an amount')}
+                error={amountCheck.ok ? null : (amountCheck.error ?? s.enterAmount)}
               />
             </Appear>
 
             {amountCheck.ok && split.length > 0 && (
               <View style={{ gap: 10 }}>
-                <Text style={[styles.label, { color: theme.muted }]}>Where it goes</Text>
+                <Text style={[styles.label, { color: theme.muted }]}>{s.whereItGoes}</Text>
                 <Card>
                   {split.map((c) => (
                     <View key={c.account_key} style={styles.splitRow}>
@@ -239,7 +278,7 @@ export default function TransactionScreen() {
                 </Card>
                 {short > 0 && (
                   <Text style={[styles.note, { color: theme.warning }]}>
-                    {`${formatEgp(short)} EGP short of your fixed amounts, so the shares get nothing.`}
+                    {s.short(withCurrency(formatEgp(short)))}
                   </Text>
                 )}
               </View>
@@ -247,27 +286,27 @@ export default function TransactionScreen() {
 
             <Text style={[styles.note, { color: theme.muted }]}>
               {t.debt_id !== null
-                ? 'This was paid back on a debt: changing it changes what is left on that debt.'
+                ? s.debtNote
                 : t.one_account
-                  ? `Changing the amount keeps all of it in ${accountNames[t.one_account]}. Spending you already recorded stays.`
-                  : 'Changing the amount splits it again with your current split. Spending you already recorded stays.'}
+                  ? s.oneAccountNote(accountNames[t.one_account])
+                  : s.splitNote}
             </Text>
           </>
         ) : (
           <Appear index={0} style={{ gap: 16 }}>
             <Text style={[styles.bigAmount, { color: t.direction === 'in' ? theme.success : theme.text }]}>
               {t.direction === 'out' ? '−' : '+'}
-              {formatEgp(t.amount ?? 0)} <Text style={[styles.currency, { color: theme.muted }]}>EGP</Text>
+              {formatEgp(t.amount ?? 0)} <Text style={[styles.currency, { color: theme.muted }]}>{common.currency}</Text>
             </Text>
             {t.kind === 'transfer' && t.account_key && t.children[0] && (
               <View style={styles.transferRow}>
                 <AccountTag keyName={t.account_key} />
-                <ArrowRight color={theme.muted} size={18} />
+                <ArrowRight color={theme.muted} size={18} style={flipX} />
                 <AccountTag keyName={t.children[0].account_key} />
               </View>
             )}
             <Text style={[styles.note, { color: theme.muted }]}>
-              To change a transfer, delete it and move the money again.
+              {s.transferNote}
             </Text>
           </Appear>
         )}
@@ -287,7 +326,7 @@ export default function TransactionScreen() {
           ]}
         >
           <Trash2 color={theme.danger} size={16} />
-          <Text style={[styles.deleteText, { color: theme.danger }]}>Delete</Text>
+          <Text style={[styles.deleteText, { color: theme.danger }]}>{common.delete}</Text>
         </Pressable>
         {editable && (
           <Pressable
@@ -300,7 +339,7 @@ export default function TransactionScreen() {
             ]}
           >
             <Text style={[styles.buttonText, { color: changed ? theme.background : theme.muted }]}>
-              {changed ? 'Save changes' : 'No changes'}
+              {changed ? common.saveChanges : common.noChanges}
             </Text>
           </Pressable>
         )}
@@ -308,15 +347,15 @@ export default function TransactionScreen() {
       <ConfirmDialog
         visible={confirming}
         Icon={Trash2}
-        title={`Delete ${t.kind === 'salary' ? 'this salary' : t.kind === 'extra' ? 'this money in' : t.kind === 'transfer' ? 'this move' : 'this spending'}?`}
+        title={s.deleteTitle[t.kind]}
         body={
           t.kind === 'salary' || t.kind === 'extra'
-            ? 'It and its split across your accounts are removed for good.'
+            ? s.deleteIncome
             : t.kind === 'transfer'
-              ? 'Both sides of the move are undone: the money goes back where it came from.'
-              : 'It’s removed for good, and the money goes back to its account.'
+              ? s.deleteTransfer
+              : s.deleteSpend
         }
-        confirmLabel="Delete"
+        confirmLabel={common.delete}
         onCancel={() => setConfirming(false)}
         onConfirm={remove}
       />

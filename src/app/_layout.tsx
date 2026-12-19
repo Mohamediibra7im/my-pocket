@@ -1,10 +1,11 @@
 import { Lexend_400Regular, Lexend_500Medium, Lexend_700Bold, useFonts } from '@expo-google-fonts/lexend';
+import { ReadexPro_400Regular, ReadexPro_500Medium, ReadexPro_700Bold } from '@expo-google-fonts/readex-pro';
 import * as Notifications from 'expo-notifications';
 import { router, Stack } from 'expo-router';
 import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { AppState, Platform, View } from 'react-native';
+import { AppState, Platform, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { AccountsProvider, useAccounts } from '../db/accounts';
@@ -12,8 +13,10 @@ import { LockGate } from '../components/LockGate';
 import { configureNotifications, rescheduleNotifications } from '../db/notifications';
 import { syncSms } from '../db/smsSync';
 import { refreshWidgets } from '../db/widgets';
+import { notifyAppUpdate, registerUpdateCheck } from '../db/appUpdate';
 import { initializeDatabase } from '../db/schema';
-import { useTheme } from '../theme';
+import { getThemeChoice, setThemeChoice, useTheme } from '../theme';
+import { isArabic, syncDirection } from '../i18n/lang';
 
 /**
  * Browser-preview polish (phones draw their own): a thin scrollbar in the app's colours,
@@ -46,6 +49,9 @@ const sheetOptions = {
 };
 
 configureNotifications();
+// Before the first frame: the saved theme and the language's text direction.
+setThemeChoice(getThemeChoice(), false);
+syncDirection();
 
 /** A tapped notification opens its page. */
 function openFrom(response: Notifications.NotificationResponse | null) {
@@ -67,6 +73,8 @@ function NotificationBridge() {
     rescheduleNotifications(db, names);
     syncSms(db);
     refreshWidgets(db, names, colors);
+    registerUpdateCheck();
+    notifyAppUpdate().catch(() => {});
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'background') {
         rescheduleNotifications(db, names);
@@ -87,17 +95,24 @@ function NotificationBridge() {
 }
 
 export default function RootLayout() {
-  const [loaded] = useFonts({ Lexend_400Regular, Lexend_500Medium, Lexend_700Bold });
+  // Only the font the language uses (see fonts in theme.ts).
+  const [loaded] = useFonts(
+    isArabic
+      ? { ReadexPro_400Regular, ReadexPro_500Medium, ReadexPro_700Bold }
+      : { Lexend_400Regular, Lexend_500Medium, Lexend_700Bold },
+  );
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   useWebStyles(theme.line, theme.muted);
   if (!loaded) return null;
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    // Tablets and wide windows: the app stays a phone-width column in the middle, not stretched.
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.background }}>
+      <View style={styles.column}>
       <SQLiteProvider databaseName="mypocket.db" onInit={initializeDatabase}>
         <AccountsProvider>
           <NotificationBridge />
-          <StatusBar style="light" />
+          <StatusBar style={theme.dark ? 'light' : 'dark'} />
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.background } }}>
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="welcome" options={{ animation: 'fade' }} />
@@ -120,6 +135,11 @@ export default function RootLayout() {
           />
         </AccountsProvider>
       </SQLiteProvider>
+      </View>
     </GestureHandlerRootView>
   );
 }
+
+const styles = StyleSheet.create({
+  column: { flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center' },
+});

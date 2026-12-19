@@ -29,7 +29,68 @@ import {
   recordExtra,
   recordSalary,
 } from '../db/repo';
+import { getPayType, type PayType } from '../db/flags';
 import { fonts, useTheme } from '../theme';
+import { defineStrings } from '../i18n/lang';
+import { common, withCurrency } from '../i18n/common';
+
+const s = defineStrings({
+  en: {
+    moneyIn: 'Money in',
+    mainIncome: 'Main income',
+    whatIsIt: 'What is it',
+    whoPaidBack: 'Who paid you back',
+    noOneOwes: 'No one owes you money. Add it first from Debts on Home.',
+    goesTo: 'Goes to',
+    allTo: (account: string) => `All to ${account}`,
+    splitLabel: 'Split it across your accounts',
+    split: 'Split it',
+    whoLent: 'Who lent you',
+    source: 'Source',
+    noteOptional: 'Note (optional)',
+    fromOptional: 'From (optional)',
+    egSalary: 'e.g. Company name',
+    egBorrowed: 'e.g. Ahmed',
+    egOpening: 'e.g. Cash at home',
+    egOther: 'e.g. A client',
+    fromLabel: 'Where the money came from',
+    whereItGoes: 'Where it goes',
+    percent: (n: number) => `${n}%`,
+    short: (amount: string, accounts: string[]) =>
+      `${amount} short of your fixed amounts, so ${accounts.join(' and ')} ${accounts.length > 1 ? 'get' : 'gets'} less and the shares get nothing.`,
+    add: (amount: string, label: string, to: string | null) =>
+      `Add ${amount} ${label.toLowerCase()}${to ? ` to ${to}` : ''}`,
+    checkAmount: 'Check the amount',
+    enterAmount: 'Enter an amount',
+  },
+  ar: {
+    moneyIn: 'أموال واردة',
+    mainIncome: 'الدخل الأساسي',
+    whatIsIt: 'ما نوعها',
+    whoPaidBack: 'من ردّ لك المال',
+    noOneOwes: 'لا أحد مدين لك. أضف الدَّين أولًا من الديون في الرئيسية.',
+    goesTo: 'تذهب إلى',
+    allTo: (account: string) => `كلها إلى ${account}`,
+    splitLabel: 'قسّمها على حساباتك',
+    split: 'قسّمها',
+    whoLent: 'من أقرضك',
+    source: 'المصدر',
+    noteOptional: 'ملاحظة (اختياري)',
+    fromOptional: 'من (اختياري)',
+    egSalary: 'مثال: اسم الشركة',
+    egBorrowed: 'مثال: أحمد',
+    egOpening: 'مثال: نقدي في البيت',
+    egOther: 'مثال: اسم العميل',
+    fromLabel: 'مصدر المال',
+    whereItGoes: 'أين تذهب',
+    percent: (n: number) => `${n}٪`,
+    short: (amount: string, accounts: string[]) =>
+      `ينقص ${amount} عن مبالغك الثابتة، لذا ${accounts.length > 1 ? 'تحصل' : 'يحصل'} ${accounts.join(' و')} على أقل، والنسب لا تحصل على شيء.`,
+    add: (amount: string, label: string, to: string | null) => `إضافة ${amount} ${label}${to ? ` إلى ${to}` : ''}`,
+    checkAmount: 'راجع المبلغ',
+    enterAmount: 'أدخل المبلغ',
+  },
+});
 
 const icons = incomeIcons;
 
@@ -65,12 +126,16 @@ export default function Income() {
   const [plan, setPlan] = useState<Plan | null>(null);
   // null: split it; otherwise all of it goes to this account.
   const [to, setTo] = useState<AccountKey | null>(null);
+  // When pay varies, "Salary" is just the month's main income (it still starts the month).
+  const [pay, setPay] = useState<PayType>('salary');
+  const labelOf = (t: IncomeType) => (t === 'salary' && pay === 'varies' ? s.mainIncome : incomeTypes[t].label);
   // Refunds, borrowed money and debts paid back always go to one account.
   const target = info.destination === 'account' ? (to ?? 'daily') : to;
 
   useEffect(() => {
     // The salary changes month to month, so the field starts empty.
     getPlan(db).then(setPlan);
+    getPayType().then(setPay);
     getDebts(db).then((all) => setOwed(all.filter((d) => d.direction === 'owed' && debtLeft(d) > 0)));
   }, [db]);
 
@@ -83,7 +148,7 @@ export default function Income() {
   const amountCheck = checkAmount(amountText);
   const amount = amountCheck.ok ? amountCheck.value : null;
   // Borrowed: who lent it is the debt's name, so it's needed.
-  const fromCheck = checkName(from, type === 'borrowed' ? 'Who lent you' : 'Source', { optional: type !== 'borrowed' });
+  const fromCheck = checkName(from, type === 'borrowed' ? s.whoLent : s.source, { optional: type !== 'borrowed' });
   const debtError =
     type !== 'payback' ? null : !debt ? null : amount !== null ? checkDebtPayment(amount, debt) : null;
   const canSave =
@@ -142,7 +207,7 @@ export default function Income() {
           <Pressable
             onPress={close}
             accessibilityRole="button"
-            accessibilityLabel="Close"
+            accessibilityLabel={common.close}
             hitSlop={10}
             style={({ pressed }) => [styles.close, { backgroundColor: theme.raised, opacity: pressed ? 0.7 : 1 }]}
           >
@@ -152,7 +217,7 @@ export default function Income() {
 
         <Appear index={0}>
           <AmountCard
-            label="Money in"
+            label={s.moneyIn}
             tone="in"
             value={amountText}
             onChangeText={setAmountText}
@@ -163,7 +228,7 @@ export default function Income() {
         </Appear>
 
         <Appear index={1} style={{ gap: 10 }}>
-          <Text style={[styles.label, { color: theme.muted }]}>What is it</Text>
+          <Text style={[styles.label, { color: theme.muted }]}>{s.whatIsIt}</Text>
           {/* Four to a row; the chosen one is green, and its hint shows under the grid. */}
           <View style={styles.tiles}>
             {incomeTypeOrder.map((t) => {
@@ -175,7 +240,7 @@ export default function Income() {
                   onPress={() => pickType(t)}
                   accessibilityRole="radio"
                   accessibilityState={{ selected }}
-                  accessibilityLabel={`${incomeTypes[t].label}: ${incomeTypes[t].hint}`}
+                  accessibilityLabel={`${labelOf(t)}: ${incomeTypes[t].hint}`}
                   style={({ pressed }) => [
                     styles.tile,
                     {
@@ -189,7 +254,7 @@ export default function Income() {
                     <Icon color={selected ? theme.background : theme.muted} size={18} />
                   </View>
                   <Text style={[styles.kindTitle, { color: theme.text }]} numberOfLines={1}>
-                    {incomeTypes[t].label}
+                    {labelOf(t)}
                   </Text>
                 </Pressable>
               );
@@ -200,10 +265,10 @@ export default function Income() {
 
         {type === 'payback' && (
           <Appear index={2} style={{ gap: 10 }}>
-            <Text style={[styles.label, { color: theme.muted }]}>Who paid you back</Text>
+            <Text style={[styles.label, { color: theme.muted }]}>{s.whoPaidBack}</Text>
             {owed.length === 0 ? (
               <Text style={[styles.kindHint, { color: theme.muted }]}>
-                No one owes you money. Add it first from Debts on Home.
+                {s.noOneOwes}
               </Text>
             ) : (
               <View style={styles.chips}>
@@ -236,7 +301,7 @@ export default function Income() {
         )}
 
         <Appear index={2} style={{ gap: 10 }}>
-          <Text style={[styles.label, { color: theme.muted }]}>Goes to</Text>
+          <Text style={[styles.label, { color: theme.muted }]}>{s.goesTo}</Text>
           <View style={styles.chips}>
             {[...(info.destination === 'split' ? [null] : []), ...keys].map((key) => {
               const selected = key === target;
@@ -250,7 +315,7 @@ export default function Income() {
                   }}
                   accessibilityRole="radio"
                   accessibilityState={{ selected }}
-                  accessibilityLabel={key ? `All to ${names[key]}` : 'Split it across your accounts'}
+                  accessibilityLabel={key ? s.allTo(names[key]) : s.splitLabel}
                   style={({ pressed }) => [
                     styles.chip,
                     {
@@ -262,7 +327,7 @@ export default function Income() {
                 >
                   {!selected && key && <View style={[styles.chipDot, { backgroundColor: color }]} />}
                   <Text style={[styles.chipText, { color: selected ? theme.background : theme.text }]}>
-                    {key ? names[key] : 'Split it'}
+                    {key ? names[key] : s.split}
                   </Text>
                 </Pressable>
               );
@@ -273,7 +338,7 @@ export default function Income() {
         {type !== 'payback' && (
         <Appear index={3} style={{ gap: 10 }}>
           <Text style={[styles.label, { color: theme.muted }]}>
-            {type === 'borrowed' ? 'Who lent you' : type === 'opening' ? 'Note (optional)' : 'From (optional)'}
+            {type === 'borrowed' ? s.whoLent : type === 'opening' ? s.noteOptional : s.fromOptional}
           </Text>
           <TextInput
             onFocus={keyboard.onFocus}
@@ -281,17 +346,17 @@ export default function Income() {
             onChangeText={setFrom}
             placeholder={
               type === 'salary'
-                ? 'e.g. Company name'
+                ? s.egSalary
                 : type === 'borrowed'
-                  ? 'e.g. Ahmed'
+                  ? s.egBorrowed
                   : type === 'opening'
-                    ? 'e.g. Cash at home'
-                    : 'e.g. Scori'
+                    ? s.egOpening
+                    : s.egOther
             }
             placeholderTextColor={theme.muted}
             style={[styles.input, { color: theme.text, backgroundColor: theme.card, borderColor: theme.line }]}
             maxLength={60}
-            accessibilityLabel="Where the money came from"
+            accessibilityLabel={s.fromLabel}
           />
           <FieldError message={fromCheck.ok ? null : fromCheck.error} />
         </Appear>
@@ -299,21 +364,20 @@ export default function Income() {
 
         {parts.length > 0 && (
           <Appear index={4} style={{ gap: 10 }}>
-            <Text style={[styles.label, { color: theme.muted }]}>Where it goes</Text>
+            <Text style={[styles.label, { color: theme.muted }]}>{s.whereItGoes}</Text>
             <Card>
               {parts.map(([key, value]) => (
                 <View key={key} style={styles.partRow}>
                   <View style={[styles.dot, { backgroundColor: colors[key] }]} />
                   <Text style={[styles.partName, { color: theme.text }]}>{names[key]}</Text>
-                  <Text style={[styles.partShare, { color: theme.muted }]}>{Math.round((value / amount!) * 100)}%</Text>
+                  <Text style={[styles.partShare, { color: theme.muted }]}>{s.percent(Math.round((value / amount!) * 100))}</Text>
                   <Text style={[styles.partValue, { color: theme.text }]}>+{formatEgp(value)}</Text>
                 </View>
               ))}
             </Card>
             {short > 0 && (
               <Text style={[styles.label, { color: theme.warning }]}>
-                {formatEgp(short)} EGP short of your fixed amounts, so {cut.map((k) => names[k]).join(' and ')}{' '}
-                {cut.length > 1 ? 'get' : 'gets'} less and the shares get nothing.
+                {s.short(withCurrency(formatEgp(short)), cut.map((k) => names[k]))}
               </Text>
             )}
           </Appear>
@@ -332,10 +396,10 @@ export default function Income() {
         >
           <Text style={[styles.buttonText, { color: canSave ? theme.background : theme.muted }]}>
             {canSave && amount !== null
-              ? `Add ${formatEgp(amount)} EGP ${info.label.toLowerCase()}${target ? ` to ${names[target]}` : ''}`
+              ? s.add(withCurrency(formatEgp(amount)), labelOf(type), target ? names[target] : null)
               : amountText.trim()
-                ? 'Check the amount'
-                : 'Enter an amount'}
+                ? s.checkAmount
+                : s.enterAmount}
           </Text>
         </Pressable>
       </View>

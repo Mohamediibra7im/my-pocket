@@ -1,6 +1,12 @@
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { fonts, useTheme } from '../theme';
+import { defineStrings } from '../i18n/lang';
+
+const s = defineStrings({
+  en: { spending: 'Spending', income: 'Income' },
+  ar: { spending: 'مصروف', income: 'دخل' },
+});
 
 /** Spending / Income switch at the top of the add screens. */
 export function ModeSwitch({ mode }: { mode: 'spending' | 'income' }) {
@@ -21,8 +27,8 @@ export function ModeSwitch({ mode }: { mode: 'spending' | 'income' }) {
   };
   return (
     <View style={[styles.wrap, { backgroundColor: theme.raised, borderColor: theme.line }]}>
-      {item('spending', 'Spending')}
-      {item('income', 'Income')}
+      {item('spending', s.spending)}
+      {item('income', s.income)}
     </View>
   );
 }

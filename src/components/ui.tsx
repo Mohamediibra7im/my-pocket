@@ -47,7 +47,7 @@ export function ScreenTitle({
   title: string;
   subtitle?: string;
   flush?: boolean;
-  /** A small button on the title's line, on the right. */
+  /** A small button at the end of the title's line. */
   action?: ReactNode;
 }) {
   const theme = useTheme();
@@ -196,5 +196,5 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 10,
   },
-  unit: { fontFamily: fonts.medium, fontSize: 13, marginLeft: 6 },
+  unit: { fontFamily: fonts.medium, fontSize: 13, marginStart: 6 },
 });

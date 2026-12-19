@@ -19,6 +19,63 @@ import { fonts, useTheme } from '../theme';
 import { useAccounts } from '../db/accounts';
 import { Appear } from '../components/motion';
 import { ModeSwitch } from '../components/ModeSwitch';
+import { defineStrings } from '../i18n/lang';
+import { common, withCurrency } from '../i18n/common';
+
+const s = defineStrings({
+  en: {
+    noSources: 'Add your cards and wallets first (Settings → Cards & wallets), so the app knows which messages are yours.',
+    noMatch: 'This message doesn’t mention any card or wallet you added.',
+    isIncome: 'This is money coming in, not spending.',
+    noAmount: (source: string) => `Read ${source}, but couldn’t find the amount. Type it in.`,
+    unsure: (source: string) => `Filled from ${source}. It didn’t clearly say money went out, so check it.`,
+    filled: (source: string) => `Filled from ${source}. Check it, then save.`,
+    pasteTitle: 'Paste the bank message',
+    pastePlaceholder: 'e.g. تم خصم مبلغ 150 جنيه من البطاقة المنتهية بـ 4821 لدى CARREFOUR',
+    bankMessage: 'Bank message',
+    readIt: 'Read it',
+    pasteRow: 'Paste a bank message',
+    recordIncome: 'Record as income',
+    spending: 'Spending',
+    left: (amount: string, account: string) => `${amount} left in ${account}`,
+    leftAfter: (amount: string, account: string) => `${amount} left in ${account} after this`,
+    over: (amount: string, account: string) => `${amount} more than ${account} has`,
+    from: 'From',
+    description: 'Description',
+    descriptionOptional: 'Description (optional)',
+    placePlaceholder: 'e.g. Koshary, internet bill',
+    remembered: (account: string) => `Picked ${account}, like last time at this place.`,
+    saveAmount: (amount: string) => `Save ${amount}`,
+    checkFields: 'Check the fields',
+    enterAmount: 'Enter an amount',
+  },
+  ar: {
+    noSources: 'أضف بطاقاتك ومحافظك أولًا (الإعدادات ← البطاقات والمحافظ) ليعرف التطبيق أي الرسائل تخصك.',
+    noMatch: 'هذه الرسالة لا تذكر أي بطاقة أو محفظة أضفتها.',
+    isIncome: 'هذه أموال واردة، وليست مصروفًا.',
+    noAmount: (source: string) => `تمت قراءة ${source}، لكن لم نجد المبلغ. اكتبه بنفسك.`,
+    unsure: (source: string) => `تم الملء من ${source}. الرسالة لم تقل بوضوح إن المال خرج، فراجعها.`,
+    filled: (source: string) => `تم الملء من ${source}. راجعه ثم احفظ.`,
+    pasteTitle: 'الصق رسالة البنك',
+    pastePlaceholder: 'مثال: تم خصم مبلغ 150 جنيه من البطاقة المنتهية بـ 4821 لدى CARREFOUR',
+    bankMessage: 'رسالة البنك',
+    readIt: 'اقرأها',
+    pasteRow: 'الصق رسالة من البنك',
+    recordIncome: 'سجّلها كدخل',
+    spending: 'مصروف',
+    left: (amount: string, account: string) => `متبقٍ ${amount} في ${account}`,
+    leftAfter: (amount: string, account: string) => `سيتبقى ${amount} في ${account} بعد هذا`,
+    over: (amount: string, account: string) => `${amount} أكثر مما في ${account}`,
+    from: 'من',
+    description: 'الوصف',
+    descriptionOptional: 'الوصف (اختياري)',
+    placePlaceholder: 'مثال: كشري، فاتورة الإنترنت',
+    remembered: (account: string) => `اخترنا ${account} مثل المرة السابقة في هذا المكان.`,
+    saveAmount: (amount: string) => `حفظ ${amount}`,
+    checkFields: 'راجع الحقول',
+    enterAmount: 'أدخل المبلغ',
+  },
+});
 
 export default function AddSpending() {
   const theme = useTheme();
@@ -42,7 +99,7 @@ export default function AddSpending() {
   const account: AccountKey = picked ?? remembered ?? 'daily';
   const amountCheck = checkAmount(amountText);
   const amount = amountCheck.ok ? amountCheck.value : null;
-  const placeCheck = checkName(place, 'Description', { optional: true });
+  const placeCheck = checkName(place, s.description, { optional: true });
   const canSave = amount !== null && placeCheck.ok;
   const color = accountColors[account];
 
@@ -69,11 +126,11 @@ export default function AddSpending() {
     if (r.kind === 'no-sources') {
       return setPasteNote({
         tone: 'error',
-        text: 'Add your cards and wallets first (Settings → Cards & wallets), so the app knows which messages are yours.',
+        text: s.noSources,
       });
     }
     if (r.kind === 'no-match') {
-      return setPasteNote({ tone: 'error', text: 'This message doesn’t mention any card or wallet you added.' });
+      return setPasteNote({ tone: 'error', text: s.noMatch });
     }
     if (r.kind === 'income') {
       const params = new URLSearchParams({ type: 'extra' });
@@ -81,7 +138,7 @@ export default function AddSpending() {
       if (r.merchant) params.set('from', r.merchant);
       return setPasteNote({
         tone: 'info',
-        text: 'This is money coming in, not spending.',
+        text: s.isIncome,
         income: `/income?${params}`,
       });
     }
@@ -93,12 +150,12 @@ export default function AddSpending() {
     setPasteText('');
     setPasteNote(
       r.amount === null
-        ? { tone: 'error', text: `Read ${r.source.name}, but couldn’t find the amount. Type it in.` }
+        ? { tone: 'error', text: s.noAmount(r.source.name) }
         : {
             tone: r.unsure ? 'error' : 'info',
             text: r.unsure
-              ? `Filled from ${r.source.name}. It didn’t clearly say money went out, so check it.`
-              : `Filled from ${r.source.name}. Check it, then save.`,
+              ? s.unsure(r.source.name)
+              : s.filled(r.source.name),
           },
     );
   }
@@ -117,7 +174,7 @@ export default function AddSpending() {
           <Pressable
             onPress={close}
             accessibilityRole="button"
-            accessibilityLabel="Close"
+            accessibilityLabel={common.close}
             hitSlop={10}
             style={({ pressed }) => [styles.close, { backgroundColor: theme.raised, opacity: pressed ? 0.7 : 1 }]}
           >
@@ -128,14 +185,14 @@ export default function AddSpending() {
         {pasteOpen ? (
           <Appear style={[styles.pastePanel, { backgroundColor: theme.card, borderColor: theme.line }]}>
             <View style={styles.pasteHead}>
-              <Text style={[styles.label, { color: theme.text }]}>Paste the bank message</Text>
+              <Text style={[styles.label, { color: theme.text }]}>{s.pasteTitle}</Text>
               <Pressable
                 onPress={() => {
                   setPasteOpen(false);
                   setPasteNote(null);
                 }}
                 accessibilityRole="button"
-                accessibilityLabel="Close"
+                accessibilityLabel={common.close}
                 hitSlop={10}
               >
                 <X color={theme.muted} size={18} />
@@ -148,7 +205,7 @@ export default function AddSpending() {
                 setPasteText(t);
                 setPasteNote(null);
               }}
-              placeholder="e.g. تم خصم مبلغ 150 جنيه من البطاقة المنتهية بـ 4821 لدى CARREFOUR"
+              placeholder={s.pastePlaceholder}
               placeholderTextColor={theme.muted}
               multiline
               autoFocus
@@ -156,7 +213,7 @@ export default function AddSpending() {
                 styles.pasteInput,
                 { color: theme.text, backgroundColor: theme.background, borderColor: theme.line },
               ]}
-              accessibilityLabel="Bank message"
+              accessibilityLabel={s.bankMessage}
             />
             <Pressable
               onPress={readPasted}
@@ -168,7 +225,7 @@ export default function AddSpending() {
               ]}
             >
               <Text style={[styles.pasteButtonText, { color: pasteText.trim() ? theme.background : theme.muted }]}>
-                Read it
+                {s.readIt}
               </Text>
             </Pressable>
           </Appear>
@@ -185,7 +242,7 @@ export default function AddSpending() {
             ]}
           >
             <ClipboardPaste color={theme.muted} size={18} />
-            <Text style={[styles.pasteRowText, { color: theme.text }]}>Paste a bank message</Text>
+            <Text style={[styles.pasteRowText, { color: theme.text }]}>{s.pasteRow}</Text>
           </Pressable>
         )}
         {pasteNote && (
@@ -199,7 +256,7 @@ export default function AddSpending() {
                 accessibilityRole="button"
                 style={({ pressed }) => [styles.incomeLink, { borderColor: theme.success, opacity: pressed ? 0.7 : 1 }]}
               >
-                <Text style={[styles.pasteRowText, { color: theme.success, fontSize: 13 }]}>Record as income</Text>
+                <Text style={[styles.pasteRowText, { color: theme.success, fontSize: 13 }]}>{s.recordIncome}</Text>
               </Pressable>
             )}
           </View>
@@ -208,7 +265,7 @@ export default function AddSpending() {
         {/* Amount: big and centred, no box */}
         <Appear index={0}>
           <AmountCard
-            label="Spending"
+            label={s.spending}
             tone="out"
             value={amountText}
             onChangeText={setAmountText}
@@ -232,17 +289,17 @@ export default function AddSpending() {
                 {remaining === undefined
                   ? ' '
                   : after === null
-                    ? `${formatEgp(remaining)} EGP left in ${accountNames[account]}`
+                    ? s.left(withCurrency(formatEgp(remaining)), accountNames[account])
                     : after >= 0
-                      ? `${formatEgp(after)} EGP left in ${accountNames[account]} after this`
-                      : `${formatEgp(-after)} EGP more than ${accountNames[account]} has`}
+                      ? s.leftAfter(withCurrency(formatEgp(after)), accountNames[account])
+                      : s.over(withCurrency(formatEgp(-after)), accountNames[account])}
               </Text>
             }
           />
         </Appear>
 
         <Appear index={1} style={{ gap: 10 }}>
-          <Text style={[styles.label, { color: theme.muted }]}>From</Text>
+          <Text style={[styles.label, { color: theme.muted }]}>{s.from}</Text>
           <View style={styles.chips}>
             {spendKeys.map((key) => {
               const selected = key === account;
@@ -275,26 +332,26 @@ export default function AddSpending() {
         </Appear>
 
         <Appear index={2} style={{ gap: 10 }}>
-          <Text style={[styles.label, { color: theme.muted }]}>Description (optional)</Text>
+          <Text style={[styles.label, { color: theme.muted }]}>{s.descriptionOptional}</Text>
           <View style={[styles.placeField, { backgroundColor: theme.card, borderColor: theme.line }]}>
             <PenLine color={theme.muted} size={18} />
             <TextInput
               onFocus={keyboard.onFocus}
               value={place}
               onChangeText={setPlace}
-              placeholder="e.g. Koshary, internet bill"
+              placeholder={s.placePlaceholder}
               placeholderTextColor={theme.muted}
               style={[styles.placeInput, { color: theme.text }]}
               returnKeyType="done"
               onSubmitEditing={save}
-              accessibilityLabel="Description"
+              accessibilityLabel={s.description}
               maxLength={60}
             />
           </View>
           <FieldError message={placeCheck.ok ? null : placeCheck.error} />
           {remembered && !picked && (
             <Text style={[styles.hint, { color: theme.muted }]}>
-              Picked {accountNames[remembered]}, like last time at this place.
+              {s.remembered(accountNames[remembered])}
             </Text>
           )}
         </Appear>
@@ -315,10 +372,10 @@ export default function AddSpending() {
         >
           <Text style={[styles.buttonText, { color: canSave ? theme.background : theme.muted }]}>
             {canSave && amount !== null
-              ? `Save ${formatEgp(amount)} EGP`
+              ? s.saveAmount(withCurrency(formatEgp(amount)))
               : amountText.trim()
-                ? 'Check the fields'
-                : 'Enter an amount'}
+                ? s.checkFields
+                : s.enterAmount}
           </Text>
         </Pressable>
       </View>

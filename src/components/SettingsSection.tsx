@@ -805,14 +805,15 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
         {/* Dates */}
         {section === 'reminders' && (
           <Section title={s.income}>
-            <Card plain>
+            {/* The switch stands on its own: a card around it only added an empty frame. */}
+            <View style={{ gap: 8 }}>
               <Choices
                 options={(['salary', 'varies'] as const).map((key) => ({ key, label: s.pay[key] }))}
                 value={pay}
                 onChange={changePay}
               />
               {pay === 'varies' && <Text style={[styles.hint, { color: theme.muted }]}>{s.monthRuns}</Text>}
-            </Card>
+            </View>
           </Section>
         )}
         {section === 'reminders' && <NotificationsCard />}
@@ -1146,6 +1147,6 @@ const styles = StyleSheet.create({
   },
   buttonText: { fontFamily: fonts.bold, fontSize: 16 },
   choices: { flexDirection: 'row', borderWidth: 1, borderRadius: 12, padding: 3, gap: 3 },
-  choice: { flex: 1, alignItems: 'center', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 9 },
-  choiceText: { fontFamily: fonts.medium, fontSize: 12.5 },
+  choice: { flex: 1, alignItems: 'center', paddingHorizontal: 10, paddingVertical: 10, borderRadius: 9 },
+  choiceText: { fontFamily: fonts.medium, fontSize: 14 },
 });

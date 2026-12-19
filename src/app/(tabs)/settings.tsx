@@ -68,7 +68,7 @@ const s = defineStrings({
     lockOn: 'Asks for your fingerprint to open',
     lockFailed: 'Not turned on: the fingerprint didn’t match.',
     updates: 'App updates',
-    builtAt: (when: string) => `This version is from ${when}`,
+    builtAt: (when: string) => `Version from ${when}`,
     lookForNewer: 'See if there is a newer version',
     checking: 'Checking…',
     latest: 'You have the latest version',
@@ -81,10 +81,8 @@ const s = defineStrings({
     wait: 'Wait',
     check: 'Check',
     language: 'Language',
-    languageNote: 'The app restarts to switch',
     theme: 'Theme',
     themeNames: { system: 'Auto', light: 'Light', dark: 'Dark' } as Record<ThemeChoice, string>,
-    themeNote: 'Auto follows your phone',
     madeBy: 'Made by',
     author: 'Mohamed Ibrahim',
   },
@@ -118,7 +116,7 @@ const s = defineStrings({
     lockOn: 'يطلب بصمتك عند الفتح',
     lockFailed: 'لم يُفعَّل: البصمة غير مطابقة.',
     updates: 'تحديثات التطبيق',
-    builtAt: (when: string) => `هذه النسخة من ${when}`,
+    builtAt: (when: string) => `نسخة ${when}`,
     lookForNewer: 'ابحث عن نسخة أحدث',
     checking: 'جارٍ البحث…',
     latest: 'لديك أحدث نسخة',
@@ -131,10 +129,8 @@ const s = defineStrings({
     wait: 'انتظر',
     check: 'بحث',
     language: 'اللغة',
-    languageNote: 'يُعاد تشغيل التطبيق للتبديل',
     theme: 'المظهر',
     themeNames: { system: 'تلقائي', light: 'فاتح', dark: 'داكن' } as Record<ThemeChoice, string>,
-    themeNote: 'التلقائي يتبع هاتفك',
     madeBy: 'من تطوير',
     author: 'محمد إبراهيم',
   },
@@ -386,6 +382,8 @@ function UpdateRow() {
     : null;
 
   const [apk, setApk] = useState(`${SITE}/my-pocket.apk`);
+  // The app also downloads updates by itself when it opens; then there's nothing to check, only to restart.
+  const { isUpdatePending } = Updates.useUpdates();
 
   async function check() {
     setState('checking');
@@ -405,6 +403,7 @@ function UpdateRow() {
     }
   }
 
+  const shown: UpdateState = isUpdatePending ? 'ready' : state;
   const summary: Record<UpdateState, string> = {
     idle: builtAt ? s.builtAt(builtAt) : s.lookForNewer,
     checking: s.checking,
@@ -415,14 +414,14 @@ function UpdateRow() {
     newApk: s.newApk,
   };
   const tone =
-    state === 'failed' || state === 'newApk'
+    shown === 'failed' || shown === 'newApk'
       ? theme.warning
-      : state === 'ready' || state === 'latest'
+      : shown === 'ready' || shown === 'latest'
         ? theme.success
         : theme.muted;
-  const busy = state === 'checking' || state === 'downloading';
-  const ready = state === 'ready';
-  const newApk = state === 'newApk';
+  const busy = shown === 'checking' || shown === 'downloading';
+  const ready = shown === 'ready';
+  const newApk = shown === 'newApk';
 
   return (
     <View style={styles.row}>
@@ -431,8 +430,8 @@ function UpdateRow() {
       </View>
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={[styles.title, { color: theme.text }]}>{s.updates}</Text>
-        <Text style={[styles.summary, { color: enabled ? tone : theme.muted }]}>
-          {enabled ? summary[state] : s.installedOnly}
+        <Text style={[styles.summary, { color: enabled ? tone : theme.muted }]} numberOfLines={2}>
+          {enabled ? summary[shown] : s.installedOnly}
         </Text>
       </View>
       {enabled && (
@@ -502,10 +501,9 @@ function LanguageRow() {
       <View style={[styles.icon, { backgroundColor: theme.raised }]}>
         <Languages color={theme.text} size={18} />
       </View>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text style={[styles.title, { color: theme.text }]}>{s.language}</Text>
-        <Text style={[styles.summary, { color: theme.muted }]}>{s.languageNote}</Text>
-      </View>
+      <Text style={[styles.title, { color: theme.text, flex: 1 }]} numberOfLines={1}>
+        {s.language}
+      </Text>
       <Choices options={languages} value={lang} onChange={(next) => setLang(next)} />
     </View>
   );
@@ -522,10 +520,9 @@ function ThemeRow() {
       <View style={[styles.icon, { backgroundColor: theme.raised }]}>
         <SunMoon color={theme.text} size={18} />
       </View>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text style={[styles.title, { color: theme.text }]}>{s.theme}</Text>
-        <Text style={[styles.summary, { color: theme.muted }]}>{s.themeNote}</Text>
-      </View>
+      <Text style={[styles.title, { color: theme.text, flex: 1 }]} numberOfLines={1}>
+        {s.theme}
+      </Text>
       <Choices
         options={options}
         value={choice}
@@ -541,7 +538,7 @@ function ThemeRow() {
 }
 
 const styles = StyleSheet.create({
-  credit: { alignItems: 'center', paddingVertical: 20 },
+  credit: { alignItems: 'center', paddingTop: SPACE.block, paddingBottom: 4 },
   choices: { flexDirection: 'row', borderWidth: 1, borderRadius: 12, padding: 3, gap: 3 },
   choice: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 9 },
   choiceText: { fontFamily: fonts.medium, fontSize: 12.5 },

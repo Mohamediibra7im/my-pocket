@@ -44,7 +44,7 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   const indicator = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
 
   // Hidden while typing so it never sits on top of the keyboard.
-  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(() => Keyboard.isVisible());
   useEffect(() => {
     if (Platform.OS !== 'android') return;
     const shown = Keyboard.addListener('keyboardDidShow', () => setKeyboardOpen(true));

@@ -7,7 +7,8 @@ import { Keyboard, Platform, View } from 'react-native';
  * away the moment the keyboard closes, so no empty band is left behind.
  */
 export function KeyboardRoom() {
-  const [height, setHeight] = useState(0);
+  // The keyboard can already be up when the page opens.
+  const [height, setHeight] = useState(() => (Keyboard.isVisible() ? (Keyboard.metrics()?.height ?? 0) : 0));
   useEffect(() => {
     if (Platform.OS !== 'android') return;
     const shown = Keyboard.addListener('keyboardDidShow', (e) => setHeight(e.endCoordinates.height));

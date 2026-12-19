@@ -8,9 +8,12 @@ import { initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-
  * buttons. While the keyboard is open this follows it; once it closes it's the navigation bar's
  * height straight away.
  */
+const ABOVE_KEYBOARD = 12;
+
 export function useBottomInset() {
   const insets = useSafeAreaInsets();
-  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  // A page can open with the keyboard already up (it stays up between pages).
+  const [keyboardOpen, setKeyboardOpen] = useState(() => Keyboard.isVisible());
   useEffect(() => {
     const shown = Keyboard.addListener('keyboardDidShow', () => setKeyboardOpen(true));
     const hidden = Keyboard.addListener('keyboardDidHide', () => setKeyboardOpen(false));
@@ -20,5 +23,6 @@ export function useBottomInset() {
     };
   }, []);
   const navigationBar = initialWindowMetrics ? initialWindowMetrics.insets.bottom : insets.bottom;
-  return keyboardOpen ? insets.bottom : Math.min(insets.bottom, navigationBar);
+  // Over the keyboard, leave the same 12 of air a button has elsewhere.
+  return keyboardOpen ? insets.bottom + ABOVE_KEYBOARD : Math.min(insets.bottom, navigationBar);
 }

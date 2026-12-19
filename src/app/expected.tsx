@@ -15,7 +15,7 @@ import { formatEgp, toInputAmount } from '../core/money';
 import { formatDate } from '../core/reminders';
 import { todayIso } from '../core/subscriptions';
 import { checkAmount, checkName } from '../core/validation';
-import { addExpected, deleteExpected, getExpected, type Expected } from '../db/repo';
+import { addExpected, deleteExpected, getExpected, updateExpected, type Expected } from '../db/repo';
 import { fonts, statusColors, useTheme } from '../theme';
 import { useKeyboardScroll } from '../components/useKeyboardScroll';
 
@@ -32,6 +32,8 @@ export default function ExpectedScreen() {
   const [pickingDate, setPickingDate] = useState(false);
   const [tried, setTried] = useState(false);
   const [deleting, setDeleting] = useState<number | null>(null);
+  // The payment being edited (null: adding a new one).
+  const [editing, setEditing] = useState<Expected | null>(null);
 
   const load = useCallback(() => getExpected(db).then(setItems), [db]);
   useFocusEffect(
@@ -49,20 +51,37 @@ export default function ExpectedScreen() {
     date: tried && dueOn === null ? 'Pick when you expect it' : null,
   };
   const valid = nameCheck.ok && amountCheck.ok && dueOn !== null;
+  const changed =
+    !editing ||
+    name.trim() !== editing.name ||
+    (amountCheck.ok && amountCheck.value !== editing.amount) ||
+    dueOn !== editing.dueOn;
   const total = items.reduce((sum, e) => sum + e.amount, 0);
 
   function resetForm() {
     setAdding(false);
+    setEditing(null);
     setName('');
     setAmount('');
     setDueOn(null);
     setTried(false);
   }
 
+  function edit(e: Expected) {
+    setEditing(e);
+    setName(e.name);
+    setAmount(toInputAmount(e.amount));
+    setDueOn(e.dueOn);
+    setTried(false);
+    setAdding(true);
+  }
+
   async function add() {
     setTried(true);
-    if (!valid || !nameCheck.ok || !nameCheck.value || !amountCheck.ok || dueOn === null) return;
-    await addExpected(db, { name: nameCheck.value, amount: amountCheck.value, dueOn });
+    if (!valid || !changed || !nameCheck.ok || !nameCheck.value || !amountCheck.ok || dueOn === null) return;
+    const values = { name: nameCheck.value, amount: amountCheck.value, dueOn };
+    if (editing) await updateExpected(db, editing.id, values);
+    else await addExpected(db, values);
     resetForm();
     await load();
   }
@@ -86,71 +105,11 @@ export default function ExpectedScreen() {
 
   const input = [styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.line }];
 
-  return (
-    <View style={{ flex: 1 }}>
-      <ScrollView {...keyboard.scrollProps} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
-        <SubHeader
-          title="Expected money"
-          subtitle={items.length ? `${formatEgp(total)} EGP on the way` : 'Payments you know are coming'}
-        />
-        <View style={styles.body}>
-          {items.length === 0 && !adding ? (
-            <EmptyState
-              Icon={BanknoteArrowDown}
-              color={theme.success}
-              title="Nothing on the way"
-              body="Add money you know is coming, like a freelance payment, and plan with it before it lands."
-              action="Add expected money"
-              onAction={() => setAdding(true)}
-            />
-          ) : (
-            <Section title="Coming in" hint="Tap “Got it” when the money arrives; it's split like any extra money.">
-              <Card>
-                {items.map((e, i) => {
-                  const due = dueLabel(e.dueOn, today);
-                  return (
-                    <Appear key={e.id} index={i} style={styles.row}>
-                      <View style={[styles.avatar, { backgroundColor: theme.raised }]}>
-                        <Text style={[styles.avatarText, { color: theme.success }]}>
-                          {e.name.charAt(0).toUpperCase()}
-                        </Text>
-                      </View>
-                      <View style={{ flex: 1, gap: 2 }}>
-                        <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
-                          {e.name}
-                        </Text>
-                        <Text style={[styles.meta, { color: due.late ? theme.warning : theme.muted }]}>
-                          {`${formatEgp(e.amount)} EGP · ${due.text}`}
-                        </Text>
-                      </View>
-                      <Pressable
-                        onPress={() => gotIt(e)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Got the money from ${e.name}`}
-                        style={({ pressed }) => [
-                          styles.gotIt,
-                          { borderColor: theme.success, opacity: pressed ? 0.7 : 1 },
-                        ]}
-                      >
-                        <Text style={[styles.gotItText, { color: theme.success }]}>Got it</Text>
-                      </Pressable>
-                      <Pressable
-                        onPress={() => setDeleting(e.id)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Delete ${e.name}`}
-                        hitSlop={8}
-                        style={styles.delete}
-                      >
-                        <X color={theme.muted} size={16} />
-                      </Pressable>
-                    </Appear>
-                  );
-                })}
-
-                {adding ? (
-                  <View style={styles.form}>
+  // Adding or editing a payment: shown in place of the edited row, or under the list.
+  const form = (
+    <View style={styles.form}>
                     <View style={styles.formHead}>
-                      <Text style={[styles.formTitle, { color: theme.text }]}>New expected payment</Text>
+                      <Text style={[styles.formTitle, { color: theme.text }]}>{editing ? 'Edit expected payment' : 'New expected payment'}</Text>
                       <Pressable
                         onPress={resetForm}
                         accessibilityRole="button"
@@ -210,13 +169,84 @@ export default function ExpectedScreen() {
                       accessibilityRole="button"
                       style={({ pressed }) => [
                         styles.addButton,
-                        { backgroundColor: theme.text, opacity: tried && !valid ? 0.4 : pressed ? 0.85 : 1 },
+                        { backgroundColor: theme.text, opacity: (tried && !valid) || !changed ? 0.4 : pressed ? 0.85 : 1 },
                       ]}
                     >
-                      <Text style={[styles.addButtonText, { color: theme.background }]}>Add expected payment</Text>
+                      <Text style={[styles.addButtonText, { color: theme.background }]}>
+                        {!editing ? 'Add expected payment' : changed ? 'Save changes' : 'No changes'}
+                      </Text>
                     </Pressable>
                   </View>
-                ) : (
+  );
+
+  return (
+    <View style={{ flex: 1 }}>
+      <ScrollView {...keyboard.scrollProps} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+        <SubHeader
+          title="Expected money"
+          subtitle={items.length ? `${formatEgp(total)} EGP on the way` : 'Payments you know are coming'}
+        />
+        <View style={styles.body}>
+          {items.length === 0 && !adding ? (
+            <EmptyState
+              Icon={BanknoteArrowDown}
+              color={theme.success}
+              title="Nothing on the way"
+              body="Add money you know is coming, like a freelance payment, and plan with it before it lands."
+              action="Add expected money"
+              onAction={() => setAdding(true)}
+            />
+          ) : (
+            <Section title="Coming in" hint="Tap one to edit it. Tap “Got it” when the money arrives.">
+              <Card>
+                {items.map((e, i) => {
+                  const due = dueLabel(e.dueOn, today);
+                  if (editing?.id === e.id) return <View key={e.id}>{form}</View>;
+                  return (
+                    <Appear key={e.id} index={i} style={styles.row}>
+                      <View style={[styles.avatar, { backgroundColor: theme.raised }]}>
+                        <Text style={[styles.avatarText, { color: theme.success }]}>
+                          {e.name.charAt(0).toUpperCase()}
+                        </Text>
+                      </View>
+                      <Pressable
+                        onPress={() => edit(e)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Edit ${e.name}`}
+                        style={({ pressed }) => ({ flex: 1, gap: 2, opacity: pressed ? 0.6 : 1 })}
+                      >
+                        <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
+                          {e.name}
+                        </Text>
+                        <Text style={[styles.meta, { color: due.late ? theme.warning : theme.muted }]}>
+                          {`${formatEgp(e.amount)} EGP · ${due.text}`}
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={() => gotIt(e)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Got the money from ${e.name}`}
+                        style={({ pressed }) => [
+                          styles.gotIt,
+                          { borderColor: theme.success, opacity: pressed ? 0.7 : 1 },
+                        ]}
+                      >
+                        <Text style={[styles.gotItText, { color: theme.success }]}>Got it</Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={() => setDeleting(e.id)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Delete ${e.name}`}
+                        hitSlop={8}
+                        style={styles.delete}
+                      >
+                        <X color={theme.muted} size={16} />
+                      </Pressable>
+                    </Appear>
+                  );
+                })}
+
+                {adding && !editing ? form : adding ? null : (
                   <Pressable
                     onPress={() => setAdding(true)}
                     accessibilityRole="button"

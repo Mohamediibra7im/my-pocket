@@ -614,6 +614,10 @@ export async function addExpected(db: SQLiteDatabase, e: Omit<Expected, 'id'>) {
   await db.runAsync('INSERT INTO expected (name, amount, due_on) VALUES (?, ?, ?)', e.name, e.amount, e.dueOn);
 }
 
+export async function updateExpected(db: SQLiteDatabase, id: number, e: Omit<Expected, 'id'>) {
+  await db.runAsync('UPDATE expected SET name = ?, amount = ?, due_on = ? WHERE id = ?', e.name, e.amount, e.dueOn, id);
+}
+
 export async function deleteExpected(db: SQLiteDatabase, id: number) {
   await db.runAsync('DELETE FROM expected WHERE id = ?', id);
 }

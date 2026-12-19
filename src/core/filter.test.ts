@@ -5,7 +5,7 @@ const items = [
   { id: 2, kind: 'spend' as const, account_key: 'personal', merchant: 'Netflix' },
   { id: 3, kind: 'salary' as const, account_key: null, merchant: null },
   { id: 4, kind: 'transfer' as const, account_key: 'buffer', merchant: 'To Daily' },
-  { id: 5, kind: 'extra' as const, account_key: null, merchant: 'Scori' },
+  { id: 5, kind: 'extra' as const, account_key: null, merchant: 'Acme' },
 ];
 const title = (t: (typeof items)[number]) => t.merchant ?? (t.kind === 'salary' ? 'Salary' : '');
 const ids = (r: typeof items) => r.map((t) => t.id);

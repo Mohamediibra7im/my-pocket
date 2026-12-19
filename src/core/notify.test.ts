@@ -83,11 +83,11 @@ test('renewals warn the day before at 10:00; past ones are skipped', () => {
 });
 
 test('expected money reminds on its day', () => {
-  const plan = planNotifications(input({ expected: [{ id: 7, name: 'Scori', amount: 950000, dueOn: '2026-12-20' }] }));
-  const scori = plan.find((n) => n.id === 'expected-7')!;
-  expect(scori.title).toBe('9,500 EGP from Scori is due today');
-  expect(scori.channel).toBe('money-in');
-  expect(scori.trigger).toEqual({ kind: 'date', date: new Date(2026, 11, 20, 10, 0) });
+  const plan = planNotifications(input({ expected: [{ id: 7, name: 'Acme', amount: 950000, dueOn: '2026-12-20' }] }));
+  const acme = plan.find((n) => n.id === 'expected-7')!;
+  expect(acme.title).toBe('9,500 EGP from Acme is due today');
+  expect(acme.channel).toBe('money-in');
+  expect(acme.trigger).toEqual({ kind: 'date', date: new Date(2026, 11, 20, 10, 0) });
 });
 
 test('a deleted Family or Buffer has no reminder, and the sweep leaves it out', () => {

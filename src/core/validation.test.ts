@@ -2,7 +2,7 @@ import { checkAmount, checkIdentifier, checkName, checkPercents } from './valida
 
 describe('checkIdentifier', () => {
   test('accepts the last 4 digits of a card', () => {
-    expect(checkIdentifier('4821')).toEqual({ ok: true, value: '4821' });
+    expect(checkIdentifier('3906')).toEqual({ ok: true, value: '3906' });
   });
 
   test('accepts an Egyptian wallet number in any common form', () => {
@@ -11,7 +11,7 @@ describe('checkIdentifier', () => {
   });
 
   test('accepts Arabic digits', () => {
-    expect(checkIdentifier('٤٨٢١')).toEqual({ ok: true, value: '4821' });
+    expect(checkIdentifier('٣٩٠٦')).toEqual({ ok: true, value: '3906' });
   });
 
   test('rejects anything else with a reason', () => {

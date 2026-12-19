@@ -56,7 +56,7 @@
     "lead": "My Pocket splits your salary into accounts and reads your bank and wallet messages, so each payment lands where it belongs. All of it on your phone.",
     "badge": "Free for Android",
     "smsFrom": "CIB",
-    "smsText": "Your card ending 4821 was debited with EGP 185.50 at CARREFOUR MAADI",
+    "smsText": "Your card ending 3906 was debited with EGP 185.50 at CARREFOUR MAADI",
     "smsNow": "now"
   },
   "split": {
@@ -73,11 +73,11 @@
     "stepArrive": "A message arrives",
     "stepRead": "Amount and place are read",
     "stepLand": "It lands in Daily",
-    "message": "Your card ending 4821 was debited with EGP 185.50 at CARREFOUR MAADI on 17/12",
+    "message": "Your card ending 3906 was debited with EGP 185.50 at CARREFOUR MAADI on 17/12",
     "sender": "CIB",
     "amount": "185.50",
     "place": "Carrefour Maadi",
-    "card": "Card 4821",
+    "card": "Card 3906",
     "account": "Daily",
     "left": "left this month",
     "paste": "Got a message from another phone? Paste it and it's read the same way.",

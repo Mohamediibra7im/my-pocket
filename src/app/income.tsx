@@ -106,7 +106,7 @@ export default function Income() {
   const bottomInset = useBottomInset();
   const db = useSQLiteContext();
   const { names, colors, keys } = useAccounts();
-  // From an expected payment: ?type=extra&amount=9500&from=Scori&expected=3
+  // From an expected payment: ?type=extra&amount=9500&from=Acme&expected=3
   const params = useLocalSearchParams<{
     type?: string;
     amount?: string;

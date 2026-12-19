@@ -35,11 +35,12 @@ export function InstallGuide({
         <Dialog.Viewport className="fixed inset-0 z-50 flex items-end justify-center p-3 sm:items-center sm:p-6">
           <Dialog.Popup
             initialFocus={title}
-            className="max-h-[calc(100dvh-1.5rem)] w-full max-w-lg overflow-y-auto rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-2xl outline-none scroll-panel transition-[opacity,translate] duration-300 ease-out data-[ending-style]:translate-y-6 data-[ending-style]:opacity-0 data-[starting-style]:translate-y-6 data-[starting-style]:opacity-0 sm:p-6 motion-reduce:transition-none">
+            className="max-h-[calc(100dvh-1.5rem)] w-full max-w-lg overflow-y-auto lg:max-w-4xl rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-2xl outline-none scroll-panel transition-[opacity,translate] duration-300 ease-out data-[ending-style]:translate-y-6 data-[ending-style]:opacity-0 data-[starting-style]:translate-y-6 data-[starting-style]:opacity-0 sm:p-6 motion-reduce:transition-none">
             <Dialog.Title ref={title} tabIndex={-1} className="text-xl font-semibold outline-none">{t("title")}</Dialog.Title>
             <Dialog.Description className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{t(started ? "lead" : "leadGuide")}</Dialog.Description>
 
-            <ol className="mt-5 space-y-4">
+            {/* Two columns on large screens, so all four steps fit without scrolling. */}
+            <ol className="mt-5 space-y-4 lg:grid lg:grid-cols-2 lg:gap-x-8 lg:gap-y-5 lg:space-y-0">
               {steps.map((step, i) => (
                 <li key={step.title} className="flex gap-3">
                   <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-lg bg-primary text-xs font-semibold text-primary-foreground">

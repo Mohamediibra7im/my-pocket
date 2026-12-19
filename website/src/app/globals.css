@@ -245,15 +245,15 @@ html.theme-vt::view-transition-new(root) {
     }
   }
   ::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
+    width: 8px;
+    height: 8px;
   }
   ::-webkit-scrollbar-track {
     background: var(--background);
   }
   ::-webkit-scrollbar-thumb {
-    /* A clear 3px edge around the pill, so it sits right on the page, cards and menus alike. */
-    border: 3px solid transparent;
+    /* A clear 2px edge around a 4px pill, so it sits right on the page, cards and menus alike. */
+    border: 2px solid transparent;
     background-clip: padding-box;
     border-radius: 999px;
     background: color-mix(in oklab, var(--muted-foreground) 45%, transparent);

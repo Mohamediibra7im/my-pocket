@@ -252,12 +252,15 @@ html.theme-vt::view-transition-new(root) {
     background: var(--background);
   }
   ::-webkit-scrollbar-thumb {
-    border: 3px solid var(--background);
+    /* A clear 3px edge around the pill, so it sits right on the page, cards and menus alike. */
+    border: 3px solid transparent;
+    background-clip: padding-box;
     border-radius: 999px;
     background: color-mix(in oklab, var(--muted-foreground) 45%, transparent);
   }
   ::-webkit-scrollbar-thumb:hover {
     background: var(--muted-foreground);
+    background-clip: padding-box;
   }
   ::-webkit-scrollbar-corner {
     background: var(--background);
@@ -274,8 +277,5 @@ html.theme-vt::view-transition-new(root) {
   .scroll-panel::-webkit-scrollbar-track {
     margin-block: 16px;
     background: transparent;
-  }
-  .scroll-panel::-webkit-scrollbar-thumb {
-    border-color: var(--card);
   }
 }

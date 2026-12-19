@@ -67,6 +67,8 @@ export async function ensureColumns(db: SQLiteDatabase) {
   if (!debtColumns.includes('note')) await db.execAsync('ALTER TABLE debts ADD COLUMN note TEXT');
   const txColumns = (await db.getAllAsync<{ name: string }>('PRAGMA table_info(transactions)')).map((c) => c.name);
   if (!txColumns.includes('debt_id')) await db.execAsync('ALTER TABLE transactions ADD COLUMN debt_id INTEGER');
+  // Income you sent to one account instead of splitting it (null: split).
+  if (!txColumns.includes('to_account')) await db.execAsync('ALTER TABLE transactions ADD COLUMN to_account TEXT');
   const columns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(accounts)');
   if (columns.some((c) => c.name === 'share')) return;
   await db.execAsync('ALTER TABLE accounts ADD COLUMN share INTEGER');

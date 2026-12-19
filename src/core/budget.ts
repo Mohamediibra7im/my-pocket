@@ -108,3 +108,14 @@ export function weeklyAllowance(input: {
   const perWeek = Math.floor((input.personal - input.subscriptionsTarget) / input.weeks / 100) * 100;
   return perWeek * (input.week + 1) - input.spent;
 }
+
+/** Where income goes: all of it to one account, or a salary by the plan and extra money by the extra percentages. */
+export function splitIncome(
+  kind: 'salary' | 'extra',
+  amount: number,
+  plan: Plan,
+  to: AccountKey | null = null,
+): Partial<Record<AccountKey, number>> {
+  if (to) return { [to]: amount } as Partial<Record<AccountKey, number>>;
+  return kind === 'salary' ? splitSalary(amount, plan) : splitExtra(amount, plan.extraPercents);
+}

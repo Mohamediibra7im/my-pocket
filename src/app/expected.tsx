@@ -5,6 +5,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, Keyboard } from 'react-native';
+import { KeyboardRoom } from '../components/KeyboardRoom';
 import { CalendarPicker } from '../components/CalendarPicker';
 import { FieldError } from '../components/FieldError';
 import { Appear } from '../components/motion';
@@ -231,6 +232,7 @@ export default function ExpectedScreen() {
             </Section>
           )}
         </View>
+        <KeyboardRoom />
       </ScrollView>
 
       <ConfirmDialog

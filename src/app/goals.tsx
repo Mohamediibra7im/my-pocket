@@ -5,6 +5,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardRoom } from '../components/KeyboardRoom';
 import { FieldError } from '../components/FieldError';
 import { Appear } from '../components/motion';
 import { ProgressBar } from '../components/ProgressBar';
@@ -249,6 +250,7 @@ export default function GoalsScreen() {
             </Section>
           )}
         </View>
+        <KeyboardRoom />
       </ScrollView>
       <ConfirmDialog
         visible={deleting !== null}

@@ -15,6 +15,7 @@ import {
 import { DayTimePicker } from './DayTimePicker';
 import { formatTime, ordinal } from '../core/reminders';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardRoom } from './KeyboardRoom';
 import { Card, FieldRow, PAGE_PADDING, Section, SubHeader } from './ui';
 import { type AccountKey, type ExtraKey, type Plan } from '../core/budget';
 import { formatEgp, parseAmount } from '../core/money';
@@ -692,6 +693,7 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
           if (id !== undefined) await remove(id);
         }}
       />
+      <KeyboardRoom />
     </ScrollView>
   );
 }

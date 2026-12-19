@@ -9,6 +9,7 @@ import type { SweepKey } from '../../core/sweep';
 import {
   ArrowDownLeft,
   ArrowLeftRight,
+  BriefcaseBusiness,
   ChevronRight,
   MessageSquareText,
   PiggyBank,
@@ -17,7 +18,6 @@ import {
 } from 'lucide-react-native';
 import { lowAccounts } from '../../core/alerts';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Donut } from '../../components/Donut';
 import { PAGE_PADDING, ScreenTitle, Section } from '../../components/ui';
 import { ProgressBar } from '../../components/ProgressBar';
@@ -30,7 +30,6 @@ import { Appear } from '../../components/motion';
 export default function Home() {
   const theme = useTheme();
   const { names: accountNames, colors: accountColors } = useAccounts();
-  const insets = useSafeAreaInsets();
   const { balances, cycleStart, weekly, sweep, reload } = useBalances();
   const db = useSQLiteContext();
   const [expected, setExpected] = useState<Expected[]>([]);
@@ -97,29 +96,9 @@ export default function Home() {
     </Pressable>
   );
 
-  function gotSalary() {
-    router.push('/income?type=salary');
-  }
-
-  if (cycleStart === null) {
-    return (
-      <View style={[styles.empty, { paddingTop: insets.top }]}>
-        <Text style={[styles.emptyTitle, { color: theme.text }]}>Your month starts with your salary</Text>
-        <Text style={[styles.emptyBody, { color: theme.muted }]}>
-          When it lands, My Pocket splits it across your accounts.
-        </Text>
-        <Pressable
-          onPress={gotSalary}
-          style={({ pressed }) => [styles.button, { backgroundColor: theme.text, opacity: pressed ? 0.85 : 1 }]}
-        >
-          <Text style={[styles.buttonText, { color: theme.background }]}>I got my salary</Text>
-        </Pressable>
-        <View style={styles.emptyDebts}>{debtsCard}</View>
-      </View>
-    );
-  }
-
-  const shown = balances.filter((b) => b.allocated > 0 || b.left !== 0);
+  const used = balances.filter((b) => b.allocated > 0 || b.left !== 0);
+  // Nothing recorded yet: list every account at 0 rather than an empty card.
+  const shown = used.length > 0 ? used : balances;
   const alerts = lowAccounts(balances);
 
   return (
@@ -129,8 +108,34 @@ export default function Home() {
         subtitle={new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
       />
       <View style={styles.page}>
+        {cycleStart === null && (
+          <Appear
+            index={0}
+            style={[styles.card, styles.sweepCard, { backgroundColor: theme.card, borderColor: theme.line }]}
+          >
+            <View style={styles.alertRow}>
+              <View style={[styles.comingIcon, { backgroundColor: theme.raised }]}>
+                <BriefcaseBusiness color={theme.success} size={18} />
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={[styles.alertTitle, { color: theme.text }]}>No salary this month yet</Text>
+                <Text style={[styles.small, { color: theme.muted }]}>
+                  Record it when it lands and it’s split across your accounts.
+                </Text>
+              </View>
+            </View>
+            <Pressable
+              onPress={() => router.push('/income?type=salary')}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.sweepButton, { backgroundColor: theme.success, opacity: pressed ? 0.8 : 1 }]}
+            >
+              <Text style={[styles.sweepButtonText, { color: theme.background }]}>Record salary</Text>
+            </Pressable>
+          </Appear>
+        )}
+
         <Donut
-          title="Left this month"
+          title={cycleStart === null ? 'Left now' : 'Left this month'}
           parts={shown.map((b) => ({
             key: b.key,
             value: b.left,
@@ -387,10 +392,4 @@ const styles = StyleSheet.create({
   dot: { width: 10, height: 10, borderRadius: 5 },
   name: { flex: 1, fontFamily: fonts.medium, fontSize: 15 },
   amount: { fontFamily: fonts.bold, fontSize: 16 },
-  empty: { flex: 1, justifyContent: 'center', paddingHorizontal: 28, gap: 12 },
-  emptyDebts: { marginTop: 20 },
-  emptyTitle: { fontFamily: fonts.bold, fontSize: 30, lineHeight: 38 },
-  emptyBody: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 24, marginBottom: 16 },
-  button: { borderRadius: 16, paddingVertical: 16, alignItems: 'center' },
-  buttonText: { fontFamily: fonts.medium, fontSize: 16 },
 });

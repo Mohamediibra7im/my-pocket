@@ -1,4 +1,13 @@
-import { defaultPlan, fixedTotal, sharesFromAmounts, splitExtra, splitSalary, weeklyAllowance, type Plan } from './budget';
+import {
+  defaultPlan,
+  fixedTotal,
+  sharesFromAmounts,
+  splitExtra,
+  splitIncome,
+  splitSalary,
+  weeklyAllowance,
+  type Plan,
+} from './budget';
 
 const EGP = 100; // piasters
 
@@ -117,5 +126,19 @@ describe('weeklyAllowance', () => {
     expect(
       weeklyAllowance({ personal: 2_000 * EGP, subscriptionsTarget: 0, weeks: 4, week: 0, spent: 650 * EGP }),
     ).toBe(-150 * EGP);
+  });
+});
+
+describe('splitIncome', () => {
+  test('to one account: all of it goes there, salary or extra', () => {
+    expect(splitIncome('salary', 13_000 * EGP, defaultPlan, 'daily')).toEqual({ daily: 13_000 * EGP });
+    expect(splitIncome('extra', 500 * EGP, defaultPlan, 'growth')).toEqual({ growth: 500 * EGP });
+  });
+
+  test('without an account: a salary follows the plan and extra money the extra percentages', () => {
+    expect(splitIncome('salary', 13_000 * EGP, defaultPlan)).toEqual(splitSalary(13_000 * EGP, defaultPlan));
+    expect(splitIncome('extra', 1_000 * EGP, defaultPlan, null)).toEqual(
+      splitExtra(1_000 * EGP, defaultPlan.extraPercents),
+    );
   });
 });

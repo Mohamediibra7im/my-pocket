@@ -5,10 +5,11 @@ import { ArrowRight, MapPin, Trash2, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useKeyboardScroll } from '../../components/useKeyboardScroll';
 import { useBottomInset } from '../../components/useBottomInset';
 import { FieldError } from '../../components/FieldError';
 import { amountStyle, Card } from '../../components/ui';
-import { fixedTotal, splitExtra, splitSalary, type AccountKey, type Plan } from '../../core/budget';
+import { fixedTotal, splitIncome, type AccountKey, type Plan } from '../../core/budget';
 import { formatEgp, toInputAmount } from '../../core/money';
 import { checkAmount, checkName } from '../../core/validation';
 import {
@@ -35,6 +36,7 @@ const kindTitle: Record<TransactionDetail['kind'], string> = {
 
 export default function TransactionScreen() {
   const theme = useTheme();
+  const keyboard = useKeyboardScroll();
   const { names: accountNames, colors: accountColors } = useAccounts();
   const insets = useSafeAreaInsets();
   const bottomInset = useBottomInset();
@@ -90,17 +92,15 @@ export default function TransactionScreen() {
   // Where a salary or extra money goes: the stored split until the amount changes, then today's split.
   let split = t.children;
   if (isIncome && changed && amountCheck.ok && plan) {
-    // Money paid back to you stays in the one account it went into.
-    const parts =
-      t.debt_id !== null && t.children[0]
-        ? { [t.children[0].account_key]: amountCheck.value }
-        : t.kind === 'salary'
-          ? splitSalary(amountCheck.value, plan)
-          : splitExtra(amountCheck.value, plan.extraPercents);
+    // Income sent to one account (or paid back on a debt) stays in that account.
+    const parts = splitIncome(t.kind as 'salary' | 'extra', amountCheck.value, plan, t.one_account);
     split = Object.entries(parts).map(([key, amount]) => ({ account_key: key as AccountKey, amount }));
   }
   split = split.filter((c) => c.amount > 0);
-  const short = t.kind === 'salary' && changed && amountCheck.ok && plan ? fixedTotal(plan) - amountCheck.value : 0;
+  const short =
+    t.kind === 'salary' && !t.one_account && changed && amountCheck.ok && plan
+      ? fixedTotal(plan) - amountCheck.value
+      : 0;
 
   async function save() {
     if (!changed || !amountCheck.ok) return;
@@ -129,7 +129,7 @@ export default function TransactionScreen() {
 
   return (
     <View style={[styles.sheet, { backgroundColor: theme.background, paddingTop: insets.top }]}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView {...keyboard.scrollProps} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
           <View>
             <Text style={[styles.title, { color: theme.text }]}>{kindTitle[t.kind]}</Text>
@@ -151,6 +151,7 @@ export default function TransactionScreen() {
             <Appear index={0} style={styles.amountBlock}>
               <View style={styles.amountRow}>
                 <TextInput
+                  onFocus={keyboard.onFocus}
                   value={amountText}
                   onChangeText={setAmountText}
                   keyboardType="decimal-pad"
@@ -196,6 +197,7 @@ export default function TransactionScreen() {
               <View style={[styles.placeField, { backgroundColor: theme.card, borderColor: theme.line }]}>
                 <MapPin color={theme.muted} size={18} />
                 <TextInput
+                  onFocus={keyboard.onFocus}
                   value={place}
                   onChangeText={setPlace}
                   placeholder="Optional"
@@ -218,6 +220,7 @@ export default function TransactionScreen() {
                   +
                 </Text>
                 <TextInput
+                  onFocus={keyboard.onFocus}
                   value={amountText}
                   onChangeText={setAmountText}
                   keyboardType="decimal-pad"
@@ -252,7 +255,9 @@ export default function TransactionScreen() {
             <Text style={[styles.note, { color: theme.muted }]}>
               {t.debt_id !== null
                 ? 'This was paid back on a debt: changing it changes what is left on that debt.'
-                : 'Changing the amount splits it again with your current split. Spending you already recorded stays.'}
+                : t.one_account
+                  ? `Changing the amount keeps all of it in ${accountNames[t.one_account]}. Spending you already recorded stays.`
+                  : 'Changing the amount splits it again with your current split. Spending you already recorded stays.'}
             </Text>
           </>
         ) : (

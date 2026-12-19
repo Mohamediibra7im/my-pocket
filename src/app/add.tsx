@@ -5,6 +5,7 @@ import { ClipboardPaste, MapPin, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useKeyboardScroll } from '../components/useKeyboardScroll';
 import { useBottomInset } from '../components/useBottomInset';
 import type { AccountKey } from '../core/budget';
 import { formatEgp, toInputAmount } from '../core/money';
@@ -23,6 +24,7 @@ const spendAccounts: AccountKey[] = ['daily', 'personal', 'growth', 'family', 'b
 
 export default function AddSpending() {
   const theme = useTheme();
+  const keyboard = useKeyboardScroll();
   const { names: accountNames, colors: accountColors } = useAccounts();
   const insets = useSafeAreaInsets();
   const bottomInset = useBottomInset();
@@ -111,7 +113,7 @@ export default function AddSpending() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       style={[styles.sheet, { backgroundColor: theme.background, paddingTop: insets.top }]}
     >
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView {...keyboard.scrollProps} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
           <ModeSwitch mode="spending" />
           <Pressable
@@ -142,6 +144,7 @@ export default function AddSpending() {
               </Pressable>
             </View>
             <TextInput
+              onFocus={keyboard.onFocus}
               value={pasteText}
               onChangeText={(t) => {
                 setPasteText(t);
@@ -208,6 +211,7 @@ export default function AddSpending() {
         <Appear index={0} style={styles.amountBlock}>
           <View style={styles.amountRow}>
             <TextInput
+              onFocus={keyboard.onFocus}
               value={amountText}
               onChangeText={setAmountText}
               placeholder="0"
@@ -281,6 +285,7 @@ export default function AddSpending() {
           <View style={[styles.placeField, { backgroundColor: theme.card, borderColor: theme.line }]}>
             <MapPin color={theme.muted} size={18} />
             <TextInput
+              onFocus={keyboard.onFocus}
               value={place}
               onChangeText={setPlace}
               placeholder="e.g. Koshary El Tahrir"

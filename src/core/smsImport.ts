@@ -21,7 +21,7 @@ const placeKey = (merchant: string) => merchant.trim().replace(/\s+/g, ' ').toLo
  * money in becomes extra money to record. Messages we can't tell in or out are skipped.
  */
 export function smsToItems(
-  messages: { body: string | null; date: number }[],
+  messages: { body: string | null; date: number; from?: string | null }[],
   sources: SmsSource[],
   placeRules: Record<string, AccountKey>,
 ): ImportItem[] {
@@ -29,7 +29,7 @@ export function smsToItems(
   const items: ImportItem[] = [];
   for (const m of messages) {
     if (!m.body) continue;
-    const parsed = parseMessage(m.body, keys);
+    const parsed = parseMessage(m.body, keys, m.from ?? null);
     if (!parsed || parsed.direction === null) continue;
     const source = sources.find((s) => s.id === parsed.sourceId)!;
     const byCard = source.kind === 'savings' ? 'savings' : source.kind === 'buffer' ? 'buffer' : null;

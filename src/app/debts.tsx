@@ -13,6 +13,7 @@ import {
 } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardRoom } from '../components/KeyboardRoom';
 import { CalendarPicker } from '../components/CalendarPicker';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
@@ -536,6 +537,7 @@ export default function DebtsScreen() {
             </>
           )}
         </View>
+        <KeyboardRoom />
       </ScrollView>
       <ConfirmDialog
         visible={deleting !== null}

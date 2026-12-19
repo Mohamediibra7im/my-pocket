@@ -4,6 +4,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { Ban, CalendarDays, Check, ChevronRight, Pencil, Plus, Repeat, RotateCcw, Trash2, X } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, Keyboard } from 'react-native';
+import { KeyboardRoom } from '../../components/KeyboardRoom';
 import { CalendarPicker } from '../../components/CalendarPicker';
 import { FieldError } from '../../components/FieldError';
 import { ProgressBar } from '../../components/ProgressBar';
@@ -568,6 +569,7 @@ export default function Subscriptions() {
           setPickingDate(false);
         }}
       />
+      <KeyboardRoom />
     </ScrollView>
   );
 }

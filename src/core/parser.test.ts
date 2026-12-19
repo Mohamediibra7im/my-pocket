@@ -72,3 +72,100 @@ test('asks for review when there is no amount with a currency', () => {
   expect(r.amountPiasters).toBeNull();
   expect(r.needsReview).toBe(true);
 });
+
+// Real formats (Dec 2026), with made-up numbers and names.
+describe('Egyptian bank and wallet formats', () => {
+  const mine: SourceKey[] = [
+    { sourceId: 10, identifier: '5512' }, // QNB debit card
+    { sourceId: 11, identifier: '7301' }, // QNB account (InstaPay)
+    { sourceId: 12, identifier: '0398' }, // Banque du Caire account
+    { sourceId: 13, identifier: '01098765432' }, // Vodafone Cash
+  ];
+
+  test('QNB card purchase is money out, at the place after @, balance skipped', () => {
+    const m = parseMessage(
+      'Your Debit Card **5512 had a Successful transaction of EGP 250.00 @ATM-3-EL-TAYARAN-BR-1520,your available bal.EGP1,204.50 for lost/stolen card call 19700',
+      mine,
+    );
+    expect(m).toMatchObject({ sourceId: 10, amountPiasters: 25000, direction: 'out', merchant: 'ATM-3-EL-TAYARAN-BR-1520' });
+  });
+
+  test('QNB InstaPay received and sent', () => {
+    expect(
+      parseMessage('IPN transfer received with amount of EGP 400.00 on 7301 on 12/18 at 10:12 PM. Ref# 1a2b3c4d. For more details call 19700.', mine),
+    ).toMatchObject({ sourceId: 11, amountPiasters: 40000, direction: 'in' });
+    const sent = parseMessage(
+      'IPN transfer sent with amount of EGP 1500.00 from 7301 on 12/18 at 09:40 AM. Ref# 9f8e7d6c. For more details call 19700.',
+      mine,
+    );
+    expect(sent).toMatchObject({ sourceId: 11, amountPiasters: 150000, direction: 'out', merchant: null });
+  });
+
+  test('Banque du Caire instant transfers both ways', () => {
+    expect(
+      parseMessage('تم تنفيذ تحويل لحظي من حسابكم 0398 بمبلغ 2,350.00 جم في 14:05 يوم 18/12/26 رقم المعاملة ab12cd34 للمزيد أتصل ب 16990', mine),
+    ).toMatchObject({ sourceId: 12, amountPiasters: 235000, direction: 'out' });
+    expect(
+      parseMessage('تم إستقبال تحويل لحظي إلى حسابكم 0398 بمبلغ 600.00 جم من سارة علي في 11:30 يوم 18/12/26 رقم المعاملة 5e6f7a8b للمزيد أتصل ب 16990', mine),
+    ).toMatchObject({ sourceId: 12, amountPiasters: 60000, direction: 'in' });
+  });
+
+  test('Vodafone Cash send names the other number, so the sender decides the wallet', () => {
+    const text =
+      'تم تحويل 300 جنيه لرقم 01122334455 مصاريف الخدمة 1 جنيه رصيد حسابك فى فودافون كاش الحالي 850.25.\nتاريخ العملية 10:00 18-12-26 :';
+    expect(parseMessage(text, mine)).toBeNull();
+    expect(parseMessage(text, mine, 'VF-Cash')).toMatchObject({ sourceId: 13, amountPiasters: 30000, direction: 'out' });
+  });
+
+  test('Vodafone Cash receive mentions my wallet number', () => {
+    const m = parseMessage(
+      'تم استلام مبلغ 75.50 جنيه من رقم 01233445566 المسجل بإسم Ahmed Samir على رقم محفظتك  01098765432.\nرصيدك الحالي: 925.75 جنيه',
+      mine,
+    );
+    expect(m).toMatchObject({ sourceId: 13, amountPiasters: 7550, direction: 'in' });
+  });
+
+  test('a wallet sender with two wallets of that network is left alone', () => {
+    const two: SourceKey[] = [...mine, { sourceId: 14, identifier: '01011112222' }];
+    expect(parseMessage('تم تحويل 50 جنيه لرقم 01122334455', two, 'VF-Cash')).toBeNull();
+  });
+});
+
+describe('more wallet messages', () => {
+  const mine: SourceKey[] = [{ sourceId: 13, identifier: '01098765432' }];
+
+  test('English Vodafone Cash transfer and recharge are money out', () => {
+    expect(
+      parseMessage(
+        '200  L.E were successfully transferred to 01122334455 the transfer fee is 1 LE, your current Vodafone Cash balance is 40.50 L.E.',
+        mine,
+        'VF-Cash',
+      ),
+    ).toMatchObject({ amountPiasters: 20000, direction: 'out' });
+    expect(
+      parseMessage('25.5 L.E was successfully recharged to your mobile balance; your current Vodafone Cash balance is 9.99 LE', mine, 'VF-Cash'),
+    ).toMatchObject({ amountPiasters: 2550, direction: 'out' });
+  });
+
+  test('cash withdrawal with a short currency, and a top-up with a bare amount', () => {
+    expect(parseMessage('تم سحب 1500.5 ج بنجاح. رصيد حسابك في فودافون  كاش الحالي 300.00 جنيه.', mine, 'VF-Cash')).toMatchObject({
+      amountPiasters: 150050,
+      direction: 'out',
+    });
+    expect(
+      parseMessage('تم شحن رصيد موبايلك ب 20 بنجاح وخصم 22.80 من محفظتك شاملة الضريبة; رصيد حسابك في فودافون كاش الحالي 15.00.', mine, 'VF-Cash'),
+    ).toMatchObject({ amountPiasters: 2280, direction: 'out' });
+  });
+
+  test('failed, refused or only requested operations are ignored', () => {
+    for (const text of [
+      'لا يوجد رصيد كاف في حسابك. يمكنك تحويل 1200 جنية فقط بعد خصم 1 ج رسوم تحويل; رقم العملية 123456789012',
+      "You don't have enough balance, you can only transfer 50 L.E after deducting the 1 L.E service fee.",
+      'الرقم السري غير صحيح برجاء اعادة المحاولة',
+      'تم طلب سحب مبلغ 1500.5 جنيه من حساب فودافون كاش. للتأكيد اطلب #9*9*',
+    ]) {
+      expect(parseMessage(text, mine, 'VF-Cash')).toBeNull();
+    }
+    expect(parseMessage('تم رفض البطاقة المنتهية بـ 4821 لعدم وجود رصيد كافي.', [{ sourceId: 1, identifier: '4821' }])).toBeNull();
+  });
+});

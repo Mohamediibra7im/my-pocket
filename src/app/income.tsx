@@ -5,12 +5,13 @@ import { BriefcaseBusiness, Coins, X, type LucideIcon } from 'lucide-react-nativ
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useKeyboardScroll } from '../components/useKeyboardScroll';
 import { useBottomInset } from '../components/useBottomInset';
 import { FieldError } from '../components/FieldError';
 import { ModeSwitch } from '../components/ModeSwitch';
 import { Appear } from '../components/motion';
 import { amountStyle, Card } from '../components/ui';
-import { fixedTotal, splitExtra, splitSalary, type AccountKey, type ExtraKey, type Plan } from '../core/budget';
+import { fixedTotal, splitIncome, type AccountKey, type Plan } from '../core/budget';
 import { formatEgp } from '../core/money';
 import { checkAmount, checkName } from '../core/validation';
 import { useAccounts } from '../db/accounts';
@@ -26,6 +27,7 @@ const kinds: { kind: Kind; label: string; hint: string; Icon: LucideIcon }[] = [
 /** Record money coming in, with a live preview of where it goes. */
 export default function Income() {
   const theme = useTheme();
+  const keyboard = useKeyboardScroll();
   const insets = useSafeAreaInsets();
   const bottomInset = useBottomInset();
   const db = useSQLiteContext();
@@ -42,6 +44,8 @@ export default function Income() {
   const [amountText, setAmountText] = useState(params.amount ?? '');
   const [from, setFrom] = useState(params.from ?? '');
   const [plan, setPlan] = useState<Plan | null>(null);
+  // null: split it; otherwise all of it goes to this account.
+  const [to, setTo] = useState<AccountKey | null>(null);
 
   useEffect(() => {
     // The salary changes month to month, so the field starts empty.
@@ -54,13 +58,9 @@ export default function Income() {
   const canSave = amount !== null && fromCheck.ok && plan !== null;
 
   const preview: Partial<Record<AccountKey, number>> =
-    plan && amount !== null
-      ? kind === 'salary'
-        ? splitSalary(amount, plan)
-        : splitExtra(amount, plan.extraPercents as Record<ExtraKey, number>)
-      : {};
-  // A salary below the fixed amounts: say which fixed accounts got less than usual.
-  const short = plan && amount !== null && kind === 'salary' ? fixedTotal(plan) - amount : 0;
+    plan && amount !== null ? splitIncome(kind, amount, plan, to) : {};
+  // A split salary below the fixed amounts: say which fixed accounts got less than usual.
+  const short = plan && amount !== null && kind === 'salary' && !to ? fixedTotal(plan) - amount : 0;
   const cut =
     plan && short > 0
       ? (Object.keys(plan.amounts) as AccountKey[]).filter(
@@ -78,8 +78,8 @@ export default function Income() {
 
   async function save() {
     if (!canSave || amount === null || !fromCheck.ok) return;
-    if (kind === 'salary') await recordSalary(db, amount, null, undefined, fromCheck.value);
-    else await recordExtra(db, amount, null, undefined, fromCheck.value);
+    if (kind === 'salary') await recordSalary(db, amount, null, undefined, fromCheck.value, to);
+    else await recordExtra(db, amount, null, undefined, fromCheck.value, to);
     if (params.expected) await markExpectedReceived(db, Number(params.expected));
     // Recorded from a bank message: it's now real money in, so the message leaves the review list.
     if (params.review) await ignoreReview(db, Number(params.review));
@@ -92,7 +92,7 @@ export default function Income() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       style={[styles.sheet, { backgroundColor: theme.background, paddingTop: insets.top }]}
     >
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView {...keyboard.scrollProps} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
           <ModeSwitch mode="income" />
           <Pressable
@@ -110,6 +110,7 @@ export default function Income() {
           <View style={styles.amountRow}>
             <Text style={[styles.plus, { color: theme.success }]}>+</Text>
             <TextInput
+              onFocus={keyboard.onFocus}
               value={amountText}
               onChangeText={setAmountText}
               placeholder="0"
@@ -158,8 +159,44 @@ export default function Income() {
         </Appear>
 
         <Appear index={2} style={{ gap: 10 }}>
+          <Text style={[styles.label, { color: theme.muted }]}>Goes to</Text>
+          <View style={styles.chips}>
+            {([null, ...(Object.keys(names) as AccountKey[])] as (AccountKey | null)[]).map((key) => {
+              const selected = key === to;
+              const color = key ? colors[key] : theme.success;
+              return (
+                <Pressable
+                  key={key ?? 'split'}
+                  onPress={() => {
+                    if (Platform.OS !== 'web') Haptics.selectionAsync();
+                    setTo(key);
+                  }}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={key ? `All to ${names[key]}` : 'Split it across your accounts'}
+                  style={({ pressed }) => [
+                    styles.chip,
+                    {
+                      borderColor: selected ? color : theme.line,
+                      backgroundColor: selected ? color : theme.card,
+                      transform: [{ scale: pressed ? 0.95 : 1 }],
+                    },
+                  ]}
+                >
+                  {!selected && key && <View style={[styles.chipDot, { backgroundColor: color }]} />}
+                  <Text style={[styles.chipText, { color: selected ? theme.background : theme.text }]}>
+                    {key ? names[key] : 'Split it'}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </Appear>
+
+        <Appear index={3} style={{ gap: 10 }}>
           <Text style={[styles.label, { color: theme.muted }]}>From (optional)</Text>
           <TextInput
+            onFocus={keyboard.onFocus}
             value={from}
             onChangeText={setFrom}
             placeholder={kind === 'salary' ? 'e.g. Company name' : 'e.g. Scori'}
@@ -172,7 +209,7 @@ export default function Income() {
         </Appear>
 
         {parts.length > 0 && (
-          <Appear index={3} style={{ gap: 10 }}>
+          <Appear index={4} style={{ gap: 10 }}>
             <Text style={[styles.label, { color: theme.muted }]}>Where it goes</Text>
             <Card>
               {parts.map(([key, value]) => (
@@ -206,7 +243,7 @@ export default function Income() {
         >
           <Text style={[styles.buttonText, { color: canSave ? theme.background : theme.muted }]}>
             {canSave && amount !== null
-              ? `Add ${formatEgp(amount)} EGP ${kind === 'salary' ? 'salary' : 'extra money'}`
+              ? `Add ${formatEgp(amount)} EGP ${kind === 'salary' ? 'salary' : 'extra money'}${to ? ` to ${names[to]}` : ''}`
               : amountText.trim()
                 ? 'Check the amount'
                 : 'Enter an amount'}
@@ -230,6 +267,18 @@ const styles = StyleSheet.create({
   label: { fontFamily: fonts.medium, fontSize: 13 },
   tiles: { flexDirection: 'row', gap: 10 },
   tile: { flex: 1, borderWidth: 1.5, borderRadius: 16, padding: 14, gap: 4 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  chipDot: { width: 7, height: 7, borderRadius: 4 },
+  chipText: { fontFamily: fonts.medium, fontSize: 14 },
   icon: { width: 38, height: 38, borderRadius: 11, alignItems: 'center', justifyContent: 'center', marginBottom: 6 },
   kindTitle: { fontFamily: fonts.medium, fontSize: 15 },
   kindHint: { fontFamily: fonts.regular, fontSize: 12.5, lineHeight: 17 },

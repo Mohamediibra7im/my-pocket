@@ -5,6 +5,7 @@ import { ArrowDown, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useKeyboardScroll } from '../components/useKeyboardScroll';
 import { useBottomInset } from '../components/useBottomInset';
 import { amountStyle } from '../components/ui';
 import { FieldError } from '../components/FieldError';
@@ -21,6 +22,7 @@ const accounts: AccountKey[] = ['daily', 'personal', 'growth', 'family', 'buffer
 /** Move money from one account to another, e.g. Buffer → Daily when the week runs short. */
 export default function Transfer() {
   const theme = useTheme();
+  const keyboard = useKeyboardScroll();
   const { names: accountNames, colors: accountColors } = useAccounts();
   const insets = useSafeAreaInsets();
   const bottomInset = useBottomInset();
@@ -89,7 +91,7 @@ export default function Transfer() {
 
   return (
     <View style={[styles.sheet, { backgroundColor: theme.background, paddingTop: insets.top }]}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView {...keyboard.scrollProps} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
           <Text style={[styles.title, { color: theme.text }]}>Move money</Text>
           <Pressable
@@ -106,6 +108,7 @@ export default function Transfer() {
         <Appear index={0} style={styles.amountBlock}>
           <View style={styles.amountRow}>
             <TextInput
+              onFocus={keyboard.onFocus}
               value={amountText}
               onChangeText={setAmountText}
               placeholder="0"

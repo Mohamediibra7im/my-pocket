@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import Storage from 'expo-sqlite/kv-store';
-import { splitExtra, splitSalary, type AccountKey, type ExtraKey, type Plan } from '../core/budget';
+import { splitIncome, type AccountKey, type ExtraKey, type Plan } from '../core/budget';
 import type { Debt, DebtDirection } from '../core/debts';
 import { nextRenewal, type Cycle, type Subscription } from '../core/subscriptions';
 import type { ScheduleKey } from './schema';
@@ -68,46 +68,53 @@ async function allocate(db: SQLiteDatabase, parentId: number, parts: Partial<Rec
   }
 }
 
-/** A salary starts a new cycle and is split across the accounts. */
+/** Money in: one row with no account, then one allocation per account it goes to. */
+async function recordIncome(
+  db: SQLiteDatabase,
+  kind: 'salary' | 'extra',
+  amount: number,
+  sourceId: number | null,
+  at: number,
+  note: string | null,
+  to: AccountKey | null,
+) {
+  const plan = await getPlan(db);
+  await db.withTransactionAsync(async () => {
+    const { lastInsertRowId } = await db.runAsync(
+      "INSERT INTO transactions (created_at, kind, direction, amount, source_id, merchant, to_account) VALUES (?, ?, 'in', ?, ?, ?, ?)",
+      at,
+      kind,
+      amount,
+      sourceId,
+      note,
+      to,
+    );
+    await allocate(db, lastInsertRowId, splitIncome(kind, amount, plan, to), at);
+  });
+}
+
+/** A salary starts a new cycle and is split across the accounts, or goes to one account (`to`). */
 export async function recordSalary(
   db: SQLiteDatabase,
   amount: number,
   sourceId: number | null = null,
   at = Date.now(),
   note: string | null = null,
+  to: AccountKey | null = null,
 ) {
-  const plan = await getPlan(db);
-  await db.withTransactionAsync(async () => {
-    const { lastInsertRowId } = await db.runAsync(
-      "INSERT INTO transactions (created_at, kind, direction, amount, source_id, merchant) VALUES (?, 'salary', 'in', ?, ?, ?)",
-      at,
-      amount,
-      sourceId,
-      note,
-    );
-    await allocate(db, lastInsertRowId, splitSalary(amount, plan), at);
-  });
+  await recordIncome(db, 'salary', amount, sourceId, at, note, to);
 }
 
-/** Raises and freelance money are split by the extra percentages. */
+/** Raises and freelance money are split by the extra percentages, or go to one account (`to`). */
 export async function recordExtra(
   db: SQLiteDatabase,
   amount: number,
   sourceId: number | null = null,
   at = Date.now(),
   note: string | null = null,
+  to: AccountKey | null = null,
 ) {
-  const plan = await getPlan(db);
-  await db.withTransactionAsync(async () => {
-    const { lastInsertRowId } = await db.runAsync(
-      "INSERT INTO transactions (created_at, kind, direction, amount, source_id, merchant) VALUES (?, 'extra', 'in', ?, ?, ?)",
-      at,
-      amount,
-      sourceId,
-      note,
-    );
-    await allocate(db, lastInsertRowId, splitExtra(amount, plan.extraPercents as Record<ExtraKey, number>), at);
-  });
+  await recordIncome(db, 'extra', amount, sourceId, at, note, to);
 }
 
 export async function recordSpend(
@@ -359,13 +366,15 @@ export async function getPersonalSpent(db: SQLiteDatabase): Promise<number> {
 export type TransactionDetail = RecentTransaction & {
   /** The debt this movement pays, if any. */
   debt_id: number | null;
+  /** Income that went whole into one account (sent there, or paid back on a debt); null when split. */
+  one_account: AccountKey | null;
   /** For a salary or extra money: how it was split. For a transfer: the receiving account. */
   children: { account_key: AccountKey; amount: number }[];
 };
 
 export async function getTransaction(db: SQLiteDatabase, id: number): Promise<TransactionDetail | null> {
-  const row = await db.getFirstAsync<RecentTransaction & { debt_id: number | null }>(
-    'SELECT id, created_at, kind, direction, amount, account_key, merchant, status, debt_id FROM transactions WHERE id = ?',
+  const row = await db.getFirstAsync<RecentTransaction & { debt_id: number | null; to_account: AccountKey | null }>(
+    'SELECT id, created_at, kind, direction, amount, account_key, merchant, status, debt_id, to_account FROM transactions WHERE id = ?',
     id,
   );
   if (!row) return null;
@@ -373,7 +382,10 @@ export async function getTransaction(db: SQLiteDatabase, id: number): Promise<Tr
     'SELECT account_key, amount FROM transactions WHERE parent_id = ? ORDER BY id',
     id,
   );
-  return { ...row, children };
+  const { to_account, ...rest } = row;
+  // Money paid back to you went into one account too.
+  const one_account = to_account ?? (row.debt_id !== null ? (children[0]?.account_key ?? null) : null);
+  return { ...rest, one_account, children };
 }
 
 /**
@@ -381,25 +393,11 @@ export async function getTransaction(db: SQLiteDatabase, id: number): Promise<Tr
  * Its date and note stay; spending already recorded is untouched.
  */
 export async function updateIncome(db: SQLiteDatabase, id: number, amount: number) {
-  const row = await db.getFirstAsync<{ kind: string; created_at: number; debt_id: number | null }>(
-    "SELECT kind, created_at, debt_id FROM transactions WHERE id = ? AND kind IN ('salary', 'extra')",
-    id,
-  );
-  if (!row) return;
+  const row = await getTransaction(db, id);
+  if (!row || (row.kind !== 'salary' && row.kind !== 'extra')) return;
   const plan = await getPlan(db);
-  // Money paid back to you went into one account: it stays there.
-  const debtAccount =
-    row.debt_id === null
-      ? null
-      : await db.getFirstAsync<{ account_key: AccountKey }>(
-          'SELECT account_key FROM transactions WHERE parent_id = ? LIMIT 1',
-          id,
-        );
-  const parts = debtAccount
-    ? { [debtAccount.account_key]: amount }
-    : row.kind === 'salary'
-      ? splitSalary(amount, plan)
-      : splitExtra(amount, plan.extraPercents as Record<ExtraKey, number>);
+  // Income sent to one account (or paid back on a debt) stays in that account.
+  const parts = splitIncome(row.kind, amount, plan, row.one_account);
   await db.withTransactionAsync(async () => {
     await db.runAsync('UPDATE transactions SET amount = ? WHERE id = ?', amount, id);
     await db.runAsync('DELETE FROM transactions WHERE parent_id = ?', id);

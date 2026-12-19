@@ -20,6 +20,7 @@ import {
 } from 'lucide-react-native';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { bankByKey } from '../core/banks';
 import { serviceByKey } from '../core/services';
 import { fonts, useTheme } from '../theme';
 import { brandIcons } from './brandIcons';
@@ -85,6 +86,20 @@ export function ServiceIcon({
             <Path d={logo.path} fill={ink} fillRule={logo.evenOdd ? 'evenodd' : 'nonzero'} />
           </Svg>
         )}
+      </View>
+    );
+  }
+
+  // Banks and wallets: their short name on their colour.
+  const bank = bankByKey(iconKey);
+  if (bank) {
+    const ink = brightness(bank.hex) > 0.62 ? '#151311' : '#FFFFFF';
+    const scale = bank.text.length <= 2 ? 0.4 : bank.text.length === 3 ? 0.3 : 0.24;
+    return (
+      <View style={[styles.box, box, { backgroundColor: bank.hex }]}>
+        <Text style={[styles.mark, { color: ink, fontSize: size * scale }]} numberOfLines={1}>
+          {bank.text}
+        </Text>
       </View>
     );
   }

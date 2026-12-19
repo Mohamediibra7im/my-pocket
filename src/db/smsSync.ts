@@ -2,7 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import Storage from 'expo-sqlite/kv-store';
 import { SmsReader } from '../../modules/sms-reader';
 import { smsToItems } from '../core/smsImport';
-import { addReviewItems, getCycleStart, getPlaceRules, getSources } from './repo';
+import { addReviewItems, getCycleStart, getPlaceRules, getSources, removeDuplicateReviews } from './repo';
 
 const ON = 'sms-on';
 const SINCE = 'sms-read-since';
@@ -55,6 +55,8 @@ export async function syncSms(db: SQLiteDatabase): Promise<number> {
     await Storage.setItem(SINCE, String(Math.max(...messages.map((m) => m.date))));
     if (messages.length < BATCH) break;
   }
+  // Copies added before duplicates were caught.
+  await removeDuplicateReviews(db);
   return added;
 }
 

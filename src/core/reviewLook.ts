@@ -1,9 +1,7 @@
+import { sourceIconKey } from './banks';
 import { matchService } from './services';
 
 export type ReviewKind = 'wallet' | 'instapay' | 'card' | 'in';
-
-// A wallet number's prefix tells its network, which has a brand icon.
-const walletBrands: Record<string, string> = { '010': 'vodafone', '011': 'etisalat', '012': 'orange' };
 
 /**
  * How a bank or wallet message is shown in review: a title that says what it is, and its icon.
@@ -13,6 +11,7 @@ const walletBrands: Record<string, string> = { '010': 'vodafone', '011': 'etisal
 export function reviewLook(
   item: { kind: 'spend' | 'extra'; merchant: string | null; raw_text: string | null },
   identifier: string | null,
+  sourceName: string | null = null,
 ): { title: string; kind: ReviewKind; iconKey: string | null } {
   const digits = identifier?.replace(/\D/g, '') ?? '';
   const wallet = digits.length >= 10;
@@ -32,6 +31,7 @@ export function reviewLook(
         : instapay
           ? 'InstaPay transfer'
           : 'Card payment');
-  const iconKey = (merchant && matchService(merchant)) || (wallet ? (walletBrands[`0${digits.slice(-10, -8)}`] ?? null) : null);
+  // A known place's brand, else the card's bank or the wallet's network.
+  const iconKey = (merchant && matchService(merchant)) || sourceIconKey(sourceName, identifier);
   return { title, kind, iconKey };
 }

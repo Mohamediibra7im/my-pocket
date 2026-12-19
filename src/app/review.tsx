@@ -27,10 +27,10 @@ export default function ReviewScreen() {
   const [picked, setPicked] = useState<Record<number, AccountKey>>({});
 
   // Each message's card or wallet number, to tell a wallet transfer from a card payment.
-  const [identifiers, setIdentifiers] = useState<Record<number, string>>({});
+  const [identifiers, setIdentifiers] = useState<Record<number, { identifier: string; name: string }>>({});
   const load = useCallback(async () => {
     const [list, sources] = await Promise.all([getReviewItems(db), getSources(db)]);
-    setIdentifiers(Object.fromEntries(sources.map((src) => [src.id, src.identifier])));
+    setIdentifiers(Object.fromEntries(sources.map((src) => [src.id, { identifier: src.identifier, name: src.name }])));
     setItems(list);
   }, [db]);
   useFocusEffect(
@@ -56,7 +56,8 @@ export default function ReviewScreen() {
         {items.map((item, i) => {
           const suggested = item.account_key && spendKeys.includes(item.account_key) ? item.account_key : null;
           const account = picked[item.id] ?? suggested ?? 'daily';
-          const look = reviewLook(item, item.source_id !== null ? (identifiers[item.source_id] ?? null) : null);
+          const source = item.source_id !== null ? identifiers[item.source_id] : undefined;
+          const look = reviewLook(item, source?.identifier ?? null, source?.name ?? null);
           const title = look.title;
           const KindIcon = kindIcons[look.kind];
           return (

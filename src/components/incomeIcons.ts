@@ -6,12 +6,13 @@ import {
   Laptop,
   ReceiptText,
   UserRoundCheck,
+  Wallet,
   type LucideIcon,
 } from 'lucide-react-native';
 import type { IncomeType } from '../core/incomeTypes';
 
 // Each icon shows what the money is: a job, side work on a laptop, a reward, a present, a receipt
-// paid back, money handed to you, and a person who has settled up.
+// paid back, money handed to you, a person who has settled up, and the wallet you started with.
 export const incomeIcons: Record<IncomeType, LucideIcon> = {
   salary: BriefcaseBusiness,
   freelance: Laptop,
@@ -20,4 +21,5 @@ export const incomeIcons: Record<IncomeType, LucideIcon> = {
   refund: ReceiptText,
   borrowed: HandCoins,
   payback: UserRoundCheck,
+  opening: Wallet,
 };

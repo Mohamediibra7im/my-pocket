@@ -16,6 +16,8 @@ import { DayTimePicker } from './DayTimePicker';
 import { formatTime, ordinal } from '../core/reminders';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { KeyboardRoom } from './KeyboardRoom';
+import { ServiceIcon } from './ServiceIcon';
+import { sourceIconKey } from '../core/banks';
 import { Card, FieldRow, PAGE_PADDING, Section, SPACE, SubHeader } from './ui';
 import { type AccountKey, type ExtraKey, type Plan } from '../core/budget';
 import { formatEgp, parseAmount } from '../core/money';
@@ -372,13 +374,17 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
                       accessibilityLabel={`Edit ${s.name}`}
                       style={({ pressed }) => [styles.sourceRow, { opacity: pressed ? 0.7 : 1 }]}
                     >
-                      <View style={[styles.sourceIcon, { backgroundColor: theme.raised }]}>
-                        {s.identifier.length === 4 ? (
-                          <CreditCard color={theme.muted} size={18} />
-                        ) : (
-                          <Smartphone color={theme.muted} size={18} />
-                        )}
-                      </View>
+                      {sourceIconKey(s.name, s.identifier) ? (
+                        <ServiceIcon iconKey={sourceIconKey(s.name, s.identifier)} name={s.name} size={36} />
+                      ) : (
+                        <View style={[styles.sourceIcon, { backgroundColor: theme.raised }]}>
+                          {s.identifier.length === 4 ? (
+                            <CreditCard color={theme.muted} size={18} />
+                          ) : (
+                            <Smartphone color={theme.muted} size={18} />
+                          )}
+                        </View>
+                      )}
                       <View style={{ flex: 1 }}>
                         <Text style={[styles.rowTitle, { color: theme.text }]}>{s.name}</Text>
                         <Text style={[styles.hint, { color: theme.muted }]}>

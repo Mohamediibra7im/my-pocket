@@ -1,6 +1,6 @@
 // What kind of money came in. Salary starts the month; the others are "extra" rows tagged with a type.
 
-export type IncomeType = 'salary' | 'freelance' | 'bonus' | 'gift' | 'refund' | 'borrowed' | 'payback';
+export type IncomeType = 'salary' | 'freelance' | 'bonus' | 'gift' | 'refund' | 'borrowed' | 'payback' | 'opening';
 
 export type IncomeTypeInfo = {
   label: string;
@@ -21,9 +21,11 @@ export const incomeTypes: Record<IncomeType, IncomeTypeInfo> = {
   refund: { label: 'Refund', hint: 'Money back, cashback', kind: 'extra', destination: 'account', isIncome: false },
   borrowed: { label: 'Borrowed', hint: 'Adds a debt you owe', kind: 'extra', destination: 'account', isIncome: false },
   payback: { label: 'Paid back', hint: 'Someone repaid you', kind: 'extra', destination: 'account', isIncome: false },
+  // Money you already had before using the app: it fills an account, it isn't new income.
+  opening: { label: 'Starting', hint: 'Money you had before the app', kind: 'extra', destination: 'account', isIncome: false },
 };
 
-export const incomeTypeOrder: IncomeType[] = ['salary', 'freelance', 'bonus', 'gift', 'refund', 'borrowed', 'payback'];
+export const incomeTypeOrder: IncomeType[] = ['salary', 'freelance', 'bonus', 'gift', 'refund', 'borrowed', 'payback', 'opening'];
 
 /** The type of a stored income row; rows from before types existed are salary or plain extra money. */
 export function typeOf(kind: string, stored: string | null): IncomeType | null {

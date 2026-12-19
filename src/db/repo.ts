@@ -721,10 +721,33 @@ export async function confirmSpendReview(db: SQLiteDatabase, id: number, account
 }
 
 /** Drops a bank message you don't want counted (it was never in your balances). */
+/** The same message text within this many ms is one message sent twice. */
+const SAME_MESSAGE_WINDOW = 10 * 60_000;
+
+/** Drops review items that repeat an earlier message (same text, sent again within minutes). */
+export async function removeDuplicateReviews(db: SQLiteDatabase) {
+  await db.runAsync(
+    `DELETE FROM transactions WHERE status = 'review' AND raw_text IS NOT NULL AND EXISTS (
+       SELECT 1 FROM transactions t2
+        WHERE t2.raw_text = transactions.raw_text AND t2.id < transactions.id
+          AND ABS(t2.created_at - transactions.created_at) < ?)`,
+    SAME_MESSAGE_WINDOW,
+  );
+}
+
 /** Bank messages you ignored or recorded as income, so reading them again never brings them back. */
 const HANDLED = 'sms-handled';
 const messageKey = (createdAt: number, raw: string) => `${createdAt}:${raw.length}`;
 const handledMessages = async () => new Set<string>(JSON.parse((await Storage.getItem(HANDLED)) ?? '[]'));
+/** Handled before, or a repeat (same length, within minutes) of one handled before. */
+function wasHandled(handled: Set<string>, createdAt: number, raw: string) {
+  if (handled.has(messageKey(createdAt, raw))) return true;
+  for (const key of handled) {
+    const [at, length] = key.split(':').map(Number);
+    if (length === raw.length && Math.abs(at - createdAt) < SAME_MESSAGE_WINDOW) return true;
+  }
+  return false;
+}
 
 export async function ignoreReview(db: SQLiteDatabase, id: number) {
   const row = await db.getFirstAsync<{ created_at: number; raw_text: string | null }>(
@@ -754,11 +777,13 @@ export async function addReviewItems(
   let added = 0;
   const handled = await handledMessages();
   for (const it of items) {
-    if (handled.has(messageKey(it.createdAt, it.raw))) continue;
+    if (wasHandled(handled, it.createdAt, it.raw)) continue;
+    // Banks and wallets sometimes send the same message twice, seconds apart: one transaction.
     const seen = await db.getFirstAsync(
-      'SELECT 1 AS x FROM transactions WHERE raw_text = ? AND created_at = ?',
+      'SELECT 1 AS x FROM transactions WHERE raw_text = ? AND ABS(created_at - ?) < ?',
       it.raw,
       it.createdAt,
+      SAME_MESSAGE_WINDOW,
     );
     if (seen) continue;
     await db.runAsync(

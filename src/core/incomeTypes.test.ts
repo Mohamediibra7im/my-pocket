@@ -20,5 +20,6 @@ test('rows from before types existed still read right', () => {
 });
 
 test('refund, borrowed and paid back always go to one account', () => {
-  for (const t of ['refund', 'borrowed', 'payback'] as const) expect(incomeTypes[t].destination).toBe('account');
+  for (const t of ['refund', 'borrowed', 'payback', 'opening'] as const) expect(incomeTypes[t].destination).toBe('account');
+  expect(countsAsIncome('extra', 'opening')).toBe(false);
 });

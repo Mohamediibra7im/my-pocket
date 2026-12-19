@@ -4,7 +4,9 @@
 
 Android app built with Expo. Arabic and English, light and dark. No account, no server, no tracking.
 
-Website: [`website/`](website/) (Next.js, deployed on Vercel). The APK is downloaded from there.
+**Download:** [my-pocket-eg.vercel.app](https://my-pocket-eg.vercel.app) (Arabic: [/ar](https://my-pocket-eg.vercel.app/ar)) · [Releases](https://github.com/Mohamediibra7im/my-pocket/releases)
+
+To install, open the APK on your Android phone and allow installing from your browser when asked. The app tells you when there's a new version (Settings → App updates, plus a notification).
 
 ## What it does
 
@@ -48,7 +50,12 @@ Builds run on EAS ([`eas.json`](eas.json)).
 npx eas-cli@latest build --platform android --profile preview
 ```
 
-The `preview` profile makes an installable APK (arm64). To release it, copy the APK into `website/public/my-pocket.apk` and redeploy the site.
+The `preview` profile makes an installable APK (arm64). To release it:
+
+1. Copy the APK to `website/public/my-pocket.apk`.
+2. Put the build's runtime version (from `npx eas-cli@latest build:view <id>`) in `website/public/version.json`. Installed apps compare it with their own and offer the new APK.
+3. Commit and push: Vercel deploys the site from `website/`.
+4. Optionally attach the APK to a GitHub release (`gh release create vX.Y.Z website/public/my-pocket.apk`).
 
 Code-only changes can ship as over-the-air updates:
 
@@ -84,7 +91,7 @@ npm test
 | `src/theme.ts` | Dark and light palettes, `useTheme()`, fonts per language. |
 | `src/widgets/` | Android home-screen widgets. |
 | `modules/sms-reader/` | Local Expo module (Kotlin) that reads the SMS inbox. |
-| `website/` | The Next.js marketing site and privacy policy. |
+| `website/` | The Next.js site (English at `/`, Arabic at `/ar`), privacy policy, the APK and `version.json`. See [website/README.md](website/README.md). |
 
 **Money** is stored in piasters (whole numbers), so sums never drift. A balance is never stored: it is summed from transactions.
 

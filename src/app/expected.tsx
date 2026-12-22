@@ -358,7 +358,7 @@ export default function ExpectedScreen() {
 const styles = StyleSheet.create({
   page: { paddingBottom: SPACE.bottom },
   body: { paddingHorizontal: PAGE_PADDING },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 68 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 68, paddingVertical: 10 },
   avatar: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   avatarText: { fontFamily: fonts.bold, fontSize: 17 },
   rowTitle: { fontFamily: fonts.bold, fontSize: 15, flexShrink: 1 },

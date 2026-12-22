@@ -2,6 +2,7 @@ import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { AccountKey } from '../core/budget';
 import { accountColors } from '../theme';
+import { getMainAccount, setMainAccount } from './flags';
 import { addAccount, archiveAccount } from './repo';
 import { accountNames } from './schema';
 import { isArabic } from '../i18n/lang';
@@ -34,6 +35,9 @@ type AccountMeta = {
   keys: AccountKey[];
   /** The same accounts, the ones you spend from most first. */
   spendKeys: AccountKey[];
+  /** The account clear bank messages are recorded on by themselves; null until you choose one. */
+  main: AccountKey | null;
+  setMain: (key: AccountKey | null) => Promise<void>;
   save: (key: AccountKey, name: string, color: string) => Promise<void>;
   add: (name: string, color: string) => Promise<void>;
   /** Deletes an account; what's left in it moves first (see archiveAccount). */
@@ -47,6 +51,8 @@ const fallback: AccountMeta = {
   colors: defaultColors,
   keys: defaultKeys,
   spendKeys: bySpendOrder(defaultKeys),
+  main: null,
+  setMain: async () => {},
   save: async () => {},
   add: async () => {},
   remove: async () => {},
@@ -54,7 +60,9 @@ const fallback: AccountMeta = {
 };
 const AccountsContext = createContext<AccountMeta>(fallback);
 
-async function readMeta(db: SQLiteDatabase) {
+/** Account names, colours and order, for screens and for work done with no screen open. */
+export async function readMeta(db: SQLiteDatabase) {
+  const stored = await getMainAccount();
   const rows = await db.getAllAsync<{ key: AccountKey; name: string | null; color: string | null; archived_at: number | null }>(
     'SELECT key, name, color, archived_at FROM accounts ORDER BY position',
   );
@@ -70,6 +78,8 @@ async function readMeta(db: SQLiteDatabase) {
     },
     keys,
     spendKeys: bySpendOrder(keys),
+    // A deleted account is no longer the main one.
+    main: stored && keys.includes(stored) ? stored : null,
   };
 }
 
@@ -81,6 +91,7 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
     colors: fallback.colors,
     keys: fallback.keys,
     spendKeys: fallback.spendKeys,
+    main: fallback.main,
   });
 
   const load = useCallback(() => readMeta(db).then(setMeta), [db]);
@@ -97,6 +108,14 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
       await load();
     },
     [db, load],
+  );
+
+  const setMain = useCallback(
+    async (key: AccountKey | null) => {
+      await setMainAccount(key);
+      await load();
+    },
+    [load],
   );
 
   const add = useCallback(
@@ -116,7 +135,7 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <AccountsContext.Provider value={{ ...meta, save, add, remove, reload: load }}>{children}</AccountsContext.Provider>
+    <AccountsContext.Provider value={{ ...meta, setMain, save, add, remove, reload: load }}>{children}</AccountsContext.Provider>
   );
 }
 

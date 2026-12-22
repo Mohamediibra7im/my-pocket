@@ -1,7 +1,7 @@
 import { readBankMessage } from './paste';
 
-const main = { id: 1, name: 'QNB card', identifier: '3906', kind: 'main' as const };
-const savings = { id: 2, name: 'Savings card', identifier: '6152', kind: 'savings' as const };
+const main = { id: 1, name: 'QNB card', identifier: '3906', accounts: [] };
+const savings = { id: 2, name: 'Savings card', identifier: '6152', accounts: ['savings'] };
 
 test('a card purchase fills the spending form', () => {
   const r = readBankMessage('تم خصم مبلغ 150.00 جنيه من البطاقة المنتهية بـ 3906 لدى CARREFOUR MAADI يوم 17/12', [
@@ -13,14 +13,13 @@ test('a card purchase fills the spending form', () => {
     amount: 15000,
     merchant: 'CARREFOUR MAADI',
     source: main,
-    account: null,
     unsure: false,
   });
 });
 
-test('a savings card spends from Savings', () => {
+test('says which card it was, and so which accounts it pays from', () => {
   const r = readBankMessage('تم خصم مبلغ 300 جنيه من البطاقة المنتهية بـ 6152', [main, savings]);
-  expect(r.kind === 'spend' && r.account).toBe('savings');
+  expect(r.kind === 'spend' && r.source.accounts).toEqual(['savings']);
 });
 
 test('money coming in is income, not spending', () => {

@@ -187,7 +187,7 @@ export default function DebtsScreen() {
   const theme = useTheme();
   const keyboard = useKeyboardScroll();
   const db = useSQLiteContext();
-  const { names, colors, spendKeys } = useAccounts();
+  const { names, colors, spendKeys, main } = useAccounts();
   const [debts, setDebts] = useState<Debt[]>([]);
   const [form, setForm] = useState<Form | null>(null);
   const [tried, setTried] = useState(false);
@@ -266,7 +266,7 @@ export default function DebtsScreen() {
 
   function startPay(d: Debt) {
     setForm(null);
-    setPaying({ id: d.id, text: toInputAmount(debtLeft(d)), account: 'daily', tried: false });
+    setPaying({ id: d.id, text: toInputAmount(debtLeft(d)), account: main ?? 'daily', tried: false });
   }
 
   async function pay(d: Debt) {
@@ -358,22 +358,21 @@ export default function DebtsScreen() {
 
         <View style={styles.field}>
           <Text style={[styles.label, { color: theme.muted }]}>{owe ? s.payBy : s.paysBackBy}</Text>
-          <Pressable
-            onPress={() => {
-              Keyboard.dismiss();
-              setPickingDate(true);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={owe ? s.payByA11y : s.paysBackByA11y}
-            style={({ pressed }) => [
-              styles.dateField,
-              { backgroundColor: theme.background, borderColor: theme.line, opacity: pressed ? 0.7 : 1 },
-            ]}
-          >
-            <CalendarDays color={theme.muted} size={18} />
-            <Text style={[styles.dateText, { color: form.dueOn ? theme.text : theme.muted }]}>
-              {form.dueOn ? longDate(form.dueOn) : s.pickDate}
-            </Text>
+          <View style={[styles.dateField, { backgroundColor: theme.background, borderColor: theme.line }]}>
+            <Pressable
+              onPress={() => {
+                Keyboard.dismiss();
+                setPickingDate(true);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={owe ? s.payByA11y : s.paysBackByA11y}
+              style={({ pressed }) => [styles.datePick, { opacity: pressed ? 0.7 : 1 }]}
+            >
+              <CalendarDays color={theme.muted} size={18} />
+              <Text style={[styles.dateText, { color: form.dueOn ? theme.text : theme.muted }]}>
+                {form.dueOn ? longDate(form.dueOn) : s.pickDate}
+              </Text>
+            </Pressable>
             {form.dueOn && (
               <Pressable
                 onPress={() => setForm({ ...form, dueOn: null })}
@@ -384,7 +383,7 @@ export default function DebtsScreen() {
                 <X color={theme.muted} size={18} />
               </Pressable>
             )}
-          </Pressable>
+          </View>
         </View>
 
         <View style={styles.field}>
@@ -770,6 +769,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     height: CONTROL,
   },
+  datePick: { flex: 1, height: '100%', flexDirection: 'row', alignItems: 'center', gap: 10 },
   dateText: { flex: 1, fontFamily: fonts.regular, fontSize: 15 },
   addButton: { flex: 1, height: CONTROL, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   addButtonText: { fontFamily: fonts.bold, fontSize: 15 },

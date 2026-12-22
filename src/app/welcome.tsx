@@ -2,8 +2,9 @@ import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { Lock, MessageSquareText, PieChart, Users, Wallet, CalendarDays, Shuffle } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Toggle } from '../components/Toggle';
 import { SPACE } from '../components/ui';
 import { useBottomInset } from '../components/useBottomInset';
 import { Logo } from '../components/Logo';
@@ -358,11 +359,9 @@ export default function Welcome() {
               <Users color={accountColors.family} size={20} />
             </View>
             <Text style={[styles.pointTitle, { color: theme.text, flex: 1 }]}>{s.family}</Text>
-            <Switch
+            <Toggle
               value={family}
               onValueChange={setFamily}
-              trackColor={{ false: theme.raised, true: theme.success }}
-              thumbColor={theme.dark ? theme.text : theme.card}
               accessibilityLabel={s.family}
             />
           </View>

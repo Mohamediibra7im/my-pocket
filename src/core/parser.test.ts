@@ -169,3 +169,68 @@ describe('more wallet messages', () => {
     expect(parseMessage('تم رفض البطاقة المنتهية بـ 3906 لعدم وجود رصيد كافي.', [{ sourceId: 1, identifier: '3906' }])).toBeNull();
   });
 });
+
+test('a purchase waiting for a code is never counted by itself', () => {
+  for (const text of [
+    'Your verification code is 482913 for a purchase of EGP 500 with card 3906',
+    'Use one-time password 482913 to confirm your purchase of EGP 500, card 3906',
+    'كود التفعيل 482913 لإتمام شراء بمبلغ 500 جنيه بالبطاقة 3906',
+  ]) {
+    expect(parseMessage(text, sources)!.direction).toBeNull();
+  }
+});
+
+test('a refund is not spending', () => {
+  expect(parseMessage('EGP 100 refunded to card 3906 for your purchase at NOON', sources)!.direction).toBe('in');
+  expect(parseMessage('تم استرداد مبلغ 100 جنيه من عملية شراء بالبطاقة 3906', sources)!.direction).toBe('in');
+});
+
+describe('wallet ads and payment words', () => {
+  const mine: SourceKey[] = [{ sourceId: 13, identifier: '01098765432' }];
+  const read = (text: string) => parseMessage(text, mine, 'VF-Cash');
+
+  test('gifts and offers from the wallet are never payments', () => {
+    for (const text of [
+      'مبروك كسبت 60 جنيه دقائق لفودافون او ميجابيتس. فودافون كاش...هدايا متعدهاش.\nزور https://vf.eg/vfcash?id=Gifts او كلم #300*9* خلال 3 أيام للاستمتاع بالهدية.',
+      'مبروك كسبت 60 جنيه دقائق لفودافون او ميجابيتس بمناسبة عرض التحويل في بلاك فرايداي من فودافون كاش!',
+      'خصم 20% لحد 50 جنيه لما تدفع بفودافون كاش',
+      'ادخل السحب على 10000 جنيه مع فودافون كاش',
+      'محفظتك جاهزة: رصيد يبدأ من 5 جنيه', // no payment word at all
+    ]) {
+      expect(read(text)).toBeNull();
+    }
+  });
+
+  test('a real operation still counts when an ad is added to it', () => {
+    expect(read('تم تحويل 300 جنيه لرقم 01122334455 رقم العملية 0270 : استمتع بعروض فودافون كاش')).toMatchObject({
+      amountPiasters: 30000,
+      direction: 'out',
+    });
+  });
+
+  test.each([
+    ['تم الدفع بنجاح 80 جنيه', 'out'],
+    ['تم سداد فاتورة الكهرباء 240 جنيه', 'out'],
+    ['تم إرسال 90 جنيه', 'out'],
+    ['EGP 45 was deducted from your wallet', 'out'],
+    ['Cash withdrawal of EGP 500', 'out'],
+    ['تم إضافة 100 جنيه إلى محفظتك', 'in'],
+    ['حوالة واردة بمبلغ 700 جنيه', 'in'],
+    ['Reversal of EGP 60', 'in'],
+    ['سداد 150 جنيه', null],
+    ['Payment of EGP 35', null],
+  ])('%s → %s', (text, direction) => {
+    expect(read(text)).toMatchObject({ direction });
+  });
+
+  test('checking the balance is not a payment', () => {
+    const m = read('رصيد حسابك في فودافون كاش الحالي 1649.79 جنيه.\nرقم العملية: 0264.\nتقدر تتابع المتبقي من الحد اليومي والشهري لمحفظتك بسهولة');
+    expect(m?.direction ?? null).toBeNull();
+    expect(m?.amountPiasters ?? null).toBeNull();
+  });
+
+  test('a bill that is only due is not a payment', () => {
+    expect(parseMessage('Card 3906: payment of EGP 500 is due on 28/12', sources)).toBeNull();
+    expect(parseMessage('المبلغ المستحق على البطاقة 3906 هو 500 جنيه', sources)).toBeNull();
+  });
+});

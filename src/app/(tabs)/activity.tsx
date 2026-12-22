@@ -1,4 +1,4 @@
-import { router, useFocusEffect } from 'expo-router';
+import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import {
   ArrowDownLeft,
@@ -12,8 +12,10 @@ import {
   SearchX,
   X,
 } from 'lucide-react-native';
-import { useCallback, useState } from 'react';
+import { useCallback, useContext, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+// The filter row scrolls sideways itself; this one keeps that drag from also changing the page.
+import { ScrollView as SideScroll } from 'react-native-gesture-handler';
 import { incomeTitle, typeOf } from '../../core/incomeTypes';
 import { payTypeSync } from '../../db/flags';
 import { incomeIcons } from '../../components/incomeIcons';
@@ -21,6 +23,8 @@ import type { AccountKey } from '../../core/budget';
 import { filterMovements, type MovementKind } from '../../core/filter';
 import { Card, PAGE_PADDING, ScreenTitle, Section, SPACE } from '../../components/ui';
 import { formatEgp } from '../../core/money';
+import { TabSwipe } from '../../components/tabSwipe';
+import { useLoad } from '../../db/changes';
 import { getRecent, shownNote, type RecentTransaction } from '../../db/repo';
 import { fonts, useTheme } from '../../theme';
 import { useAccounts } from '../../db/accounts';
@@ -105,12 +109,13 @@ export default function Activity() {
   const theme = useTheme();
   const { names: accountNames, colors: accountColors, keys } = useAccounts();
   const db = useSQLiteContext();
+  const swipe = useContext(TabSwipe);
   const [items, setItems] = useState<RecentTransaction[] | null>(null);
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState<MovementKind>('all');
   const [account, setAccount] = useState<AccountKey | null>(null);
 
-  useFocusEffect(
+  useLoad(
     useCallback(() => {
       getRecent(db, 500).then(setItems);
     }, [db]),
@@ -180,7 +185,12 @@ export default function Activity() {
                 </Pressable>
               )}
             </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+            <SideScroll
+              horizontal
+              block={swipe}
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chips}
+            >
               {(
                 [
                   ['all', s.all],
@@ -233,7 +243,7 @@ export default function Activity() {
                   </Pressable>
                 );
               })}
-            </ScrollView>
+            </SideScroll>
           </View>
         )}
         {items.length === 0 && (

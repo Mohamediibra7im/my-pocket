@@ -11,10 +11,10 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { AccountsProvider, useAccounts } from '../db/accounts';
 import { LockGate } from '../components/LockGate';
 import { configureNotifications, rescheduleNotifications } from '../db/notifications';
-import { syncSms } from '../db/smsSync';
+import { hearNewSms, syncSms } from '../db/smsSync';
 import { refreshWidgets } from '../db/widgets';
 import { notifyAppUpdate, registerUpdateCheck } from '../db/appUpdate';
-import { initializeDatabase } from '../db/schema';
+import { DATABASE, initializeDatabase } from '../db/schema';
 import { getThemeChoice, setThemeChoice, useTheme } from '../theme';
 import { isArabic, syncDirection } from '../i18n/lang';
 
@@ -87,6 +87,7 @@ function NotificationBridge() {
   }, [db, names, colors]);
   useEffect(() => {
     if (Platform.OS === 'web') return;
+    hearNewSms().catch(() => {});
     openFrom(Notifications.getLastNotificationResponse());
     const sub = Notifications.addNotificationResponseReceivedListener(openFrom);
     return () => sub.remove();
@@ -109,7 +110,7 @@ export default function RootLayout() {
     // Tablets and wide windows: the app stays a phone-width column in the middle, not stretched.
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.background }}>
       <View style={styles.column}>
-      <SQLiteProvider databaseName="mypocket.db" onInit={initializeDatabase}>
+      <SQLiteProvider databaseName={DATABASE} onInit={initializeDatabase}>
         <AccountsProvider>
           <NotificationBridge />
           <StatusBar style={theme.dark ? 'light' : 'dark'} />

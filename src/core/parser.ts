@@ -18,16 +18,19 @@ const L = 'A-Za-z\\u0600-\\u06FF';
 /**
  * Reads an SMS or app notification. Bank-agnostic: a message counts if it mentions one of the
  * user's source identifiers, or (wallets) comes from that wallet's sender: a wallet's "sent"
- * message names the other person's number, never yours. Anything unclear is left null so the
- * transaction lands in "Review" instead of being guessed.
+ * message names the other person's number, never yours; ads from that sender are skipped. Anything
+ * unclear is left null so the transaction lands in "Review" instead of being guessed.
  */
 export function parseMessage(rawText: string, sources: SourceKey[], from: string | null = null): ParsedMessage | null {
   const text = normalizeDigits(rawText);
   if (notDone.test(text)) return null;
-  const source = sources.find((s) => identifierRegex(s.identifier).test(text)) ?? walletBySender(from, sources);
+  const named = sources.find((s) => identifierRegex(s.identifier).test(text));
+  const source = named ?? walletBySender(from, sources);
   if (!source) return null;
+  // Wallets also text ads from the same sender: without your number, it has to read like a payment.
+  if (!named && (isAd(text) || !mentionsPayment(text))) return null;
   const amountPiasters = findAmount(text);
-  const direction = findDirection(text);
+  const direction = mentionsCode.test(text) || isAd(text) ? null : findDirection(text);
   return {
     sourceId: source.sourceId,
     amountPiasters,
@@ -45,9 +48,27 @@ function normalizeDigits(text: string): string {
     .replace(/٬/g, ','); // Arabic thousands separator
 }
 
-// Failed or pending operations: no money moved, so they never count.
+// Failed, pending or only due: no money moved, so they never count.
 const notDone =
-  /لا يوجد رصيد|enough balance|غير صحيح|تم رفض|طلب سحب|للتأكيد|declined|insufficient|\bOTP\b|رمز التحقق/i;
+  /لا يوجد رصيد|رصيد غير كاف|enough balance|غير صحيح|تم رفض|مرفوضة|لم تتم العملية|لم تكتمل|فشلت|تعذر|طلب (?:سحب|تحويل|دفع)|للتأكيد|declined|insufficient|unsuccessful|\bfailed\b|payment request|\bOTP\b|رمز التحقق|(?<!(?:سداد|دفع) المبلغ ال)مستحق|الحد الأدنى للسداد|كشف حساب|\bdue (?:on|by|date)\b|minimum payment|e-?statement/i;
+
+// A code to approve a payment (not made yet), or a real payment that ends with "never share your
+// code". Can't tell which, so its direction stays unknown and it waits for review.
+const mentionsCode =
+  /verification code|one.?time (?:password|code|pin)|passcode|كود التفعيل|كود التحقق|رمز التفعيل|رمز التأكيد/i;
+
+// Gifts, offers and prize draws. "خصم" is also a discount and "سحب" a draw, so these outrank the payment words.
+const adWords =
+  /مبروك|كسبت|[إا]كسب|هديتك|هدايا|[إا]ستمتع|مستنياك|عروض|بمناسبة|سحب على|خصم\s*(?:\d+\s*[%٪]|يصل|حتى|لحد)|[%٪]\s*خصم|congratulations|you(?:'ve| have)? won|win up to|\d\s*% (?:off|discount)/i;
+// What only a real operation has: its number, or your balance after it.
+const receipt = /رقم (?:العملية|المعاملة)|رصيد(?:ك| حسابك)|\bref(?:erence)?\b|transaction (?:id|no|number)|current .{0,30}balance/i;
+const isAd = (text: string) => adWords.test(text) && !receipt.test(text);
+
+/** An ad from the wallet's sender. Earlier versions put these in Review. */
+export const isWalletAd = (rawText: string, identifier: string) => {
+  const text = normalizeDigits(rawText);
+  return isAd(text) && !identifierRegex(identifier).test(text);
+};
 
 // Wallet SMS senders and the mobile prefix of the wallets they belong to.
 const walletSenders: { sender: RegExp; prefix: string }[] = [
@@ -106,44 +127,130 @@ function toPiasters(num: string): number {
   return Number(pounds) * 100 + Number(fraction.padEnd(2, '0'));
 }
 
+// Words that say which way the money went. The strong ones win: "refunded for your purchase" is money in.
 const strongOut = [
   'debited',
-  'خصم',
-  'سحب',
+  'deducted',
   'withdraw',
+  'withdrawal',
+  'withdrawn',
+  'withdrew',
+  'cash out',
+  'transfer sent', // QNB InstaPay
+  'outgoing transfer',
+  'transferred to', // Vodafone Cash in English
+  'transferred from your',
+  'successful transaction', // QNB card: "had a Successful transaction of EGP …"
+  'recharged',
+  'خصم',
+  'الخصم',
+  'سحب',
+  'السحب',
+  'سحبت',
   'تحويل صادر',
+  'حوالة صادرة',
   'تم تحويل', // Vodafone Cash: "تم تحويل … لرقم …"
   'تنفيذ تحويل', // Banque du Caire: "تم تنفيذ تحويل لحظي من حسابكم …"
+  'تم إرسال',
+  'تم ارسال',
+  'من حسابك',
   'من حسابكم',
-  'transfer sent', // QNB InstaPay
-  'successful transaction', // QNB card: "had a Successful transaction of EGP …"
-  'transferred to', // Vodafone Cash in English
-  'recharged',
+  'من محفظتك',
+  'من بطاقتك',
   'تم شحن', // mobile top-up paid from the wallet
 ];
 const strongIn = [
   'credited',
-  'إيداع',
-  'ايداع',
-  'استلام',
-  'إستلام',
-  'استقبال',
-  'إستقبال', // Banque du Caire: "تم إستقبال تحويل لحظي إلى حسابكم …"
-  'إلى حسابكم',
-  'الى حسابكم',
   'received',
   'deposit',
+  'deposited',
+  'incoming transfer',
+  'refund',
+  'refunded',
+  'reversed',
+  'reversal',
+  'إيداع',
+  'ايداع',
+  'الإيداع',
+  'الايداع',
+  'استلام',
+  'إستلام',
+  'استلمت',
+  'استقبال',
+  'إستقبال', // Banque du Caire: "تم إستقبال تحويل لحظي إلى حسابكم …"
+  'إلى حسابك',
+  'الى حسابك',
+  'إلى حسابكم',
+  'الى حسابكم',
+  'لحسابك',
+  'لحسابكم',
+  'إلى محفظتك',
+  'الى محفظتك',
   'تحويل وارد',
+  'حوالة واردة',
+  'استرداد',
+  'استرجاع',
 ];
-const weakOut = ['purchase', 'spent', 'paid', 'sent', 'شراء', 'دفع', 'مدين'];
-const weakIn = ['credit', 'إضافة', 'اضافة', 'دائن'];
+const weakOut = [
+  'purchase',
+  'purchased',
+  'spent',
+  'paid',
+  'sent',
+  'charged',
+  'used at',
+  'successful payment',
+  'payment successful',
+  'شراء',
+  'الشراء',
+  'اشتريت',
+  'مشتريات',
+  'دفع',
+  'تم الدفع',
+  'دفعت',
+  'سداد فاتورة',
+  'مدين',
+];
+const weakIn = ['credit', 'salary', 'payroll', 'إضافة', 'اضافة', 'أضيف', 'اضيف', 'راتب', 'الراتب', 'مرتب', 'دائن'];
+// A payment, but not which way: it waits for review.
+const unclear = [
+  'transaction',
+  'transfer',
+  'transferred',
+  'payment',
+  'instapay',
+  'ipn',
+  'pos',
+  'atm',
+  'installment',
+  'top up',
+  'top-up',
+  'cashback',
+  'تحويل',
+  'التحويل',
+  'حوالة',
+  'الدفع',
+  'سداد',
+  'السداد',
+  'تسديد',
+  'قسط',
+  'فاتورة',
+  'انستاباي',
+  'إنستاباي',
+  'كاش باك',
+];
 
+/** Whole words only, though Arabic may join "and" to the front: "وخصم". */
 function hasWord(text: string, words: string[]): boolean {
-  return words.some((w) => new RegExp(`(?<![${L}])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![${L}])`).test(text));
+  return words.some((w) => new RegExp(`(?<![${L}])و?${w}(?![${L}])`).test(text));
 }
 
+const mentionsPayment = (text: string) =>
+  hasWord(text.toLowerCase(), [...strongOut, ...strongIn, ...weakOut, ...weakIn, ...unclear]);
+
 function findDirection(text: string): Direction | null {
-  const lower = text.toLowerCase();
+  // The card's type isn't a direction: "credit card purchase".
+  const lower = text.toLowerCase().replace(/\b(?:credit|debit) card/g, 'card');
   return (
     decide(hasWord(lower, strongOut), hasWord(lower, strongIn)) ??
     decide(hasWord(lower, weakOut), hasWord(lower, weakIn))

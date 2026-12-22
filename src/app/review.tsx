@@ -1,4 +1,4 @@
-import { router, useFocusEffect } from 'expo-router';
+import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { ArrowDownLeft, ArrowLeftRight, CreditCard, MessageSquareText, Wallet, type LucideIcon } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
@@ -10,8 +10,10 @@ import { PAGE_PADDING, SubHeader, SPACE, CARD_RADIUS } from '../components/ui';
 import type { AccountKey } from '../core/budget';
 import { formatEgp, toInputAmount } from '../core/money';
 import { reviewLook, type ReviewKind } from '../core/reviewLook';
+import { cardAccount } from '../core/smsImport';
 import { useAccounts } from '../db/accounts';
-import { confirmSpendReview, getReviewItems, getSources, ignoreReview, type ReviewItem } from '../db/repo';
+import { useLoad } from '../db/changes';
+import { confirmSpendReview, getReviewItems, getSources, ignoreReview, type ReviewItem, type Source } from '../db/repo';
 import { fonts, useTheme } from '../theme';
 import { defineStrings, isArabic } from '../i18n/lang';
 import { plural } from '../i18n/common';
@@ -52,23 +54,19 @@ const when = (ms: number) =>
 export default function ReviewScreen() {
   const theme = useTheme();
   const db = useSQLiteContext();
-  const { names, colors, spendKeys } = useAccounts();
+  const { names, colors, spendKeys, main } = useAccounts();
   const [items, setItems] = useState<ReviewItem[] | null>(null);
   // The account you picked for each spending, before adding it.
   const [picked, setPicked] = useState<Record<number, AccountKey>>({});
 
-  // Each message's card or wallet number, to tell a wallet transfer from a card payment.
-  const [identifiers, setIdentifiers] = useState<Record<number, { identifier: string; name: string }>>({});
+  // Each message's card or wallet: tells a wallet transfer from a card payment, and which accounts it's for.
+  const [cards, setCards] = useState<Record<number, Source>>({});
   const load = useCallback(async () => {
     const [list, sources] = await Promise.all([getReviewItems(db), getSources(db)]);
-    setIdentifiers(Object.fromEntries(sources.map((src) => [src.id, { identifier: src.identifier, name: src.name }])));
+    setCards(Object.fromEntries(sources.map((src) => [src.id, src])));
     setItems(list);
   }, [db]);
-  useFocusEffect(
-    useCallback(() => {
-      load();
-    }, [load]),
-  );
+  useLoad(load);
 
   if (!items) return null;
 
@@ -86,8 +84,10 @@ export default function ReviewScreen() {
         )}
         {items.map((item, i) => {
           const suggested = item.account_key && spendKeys.includes(item.account_key) ? item.account_key : null;
-          const account = picked[item.id] ?? suggested ?? 'daily';
-          const source = item.source_id !== null ? identifiers[item.source_id] : undefined;
+          const source = item.source_id !== null ? cards[item.source_id] : undefined;
+          const cardKeys = source?.accounts ?? [];
+          // Worked out again here, so changing a card's accounts also changes what's already waiting.
+          const account = picked[item.id] ?? cardAccount(cardKeys, suggested, main ?? 'daily').account;
           const look = reviewLook(item, source?.identifier ?? null, source?.name ?? null);
           const title = look.title;
           const KindIcon = kindIcons[look.kind];
@@ -123,7 +123,8 @@ export default function ReviewScreen() {
 
               {item.kind === 'spend' && (
                 <View style={styles.chips}>
-                  {spendKeys.map((key) => {
+                  {/* The card's own accounts first. */}
+                  {[...spendKeys.filter((k) => cardKeys.includes(k)), ...spendKeys.filter((k) => !cardKeys.includes(k))].map((key) => {
                     const selected = key === account;
                     return (
                       <Pressable
@@ -139,7 +140,7 @@ export default function ReviewScreen() {
                           },
                         ]}
                       >
-                        <Text style={[styles.chipText, { color: selected ? theme.background : theme.text }]}>
+                        <Text style={[styles.chipText, { color: selected && theme.dark ? theme.background : theme.text }]}>
                           {names[key]}
                         </Text>
                       </Pressable>

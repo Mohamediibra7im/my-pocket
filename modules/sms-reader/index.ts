@@ -4,6 +4,8 @@ export type Sms = { from: string | null; body: string | null; date: number };
 
 type Native = {
   hasPermission(): boolean;
+  /** Whether Android wakes the app when a message arrives. Missing in APKs from before 22 December 2026, which can't. */
+  hearsNewMessages?(): boolean;
   requestPermission(): Promise<boolean>;
   readSince(sinceMs: number, limit: number): Promise<Sms[]>;
 };

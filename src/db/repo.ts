@@ -3,6 +3,8 @@ import Storage from 'expo-sqlite/kv-store';
 import { removeFromPlan, splitIncome, type AccountKey, type ExtraKey, type Plan } from '../core/budget';
 import type { Debt, DebtDirection } from '../core/debts';
 import type { IncomeType } from '../core/incomeTypes';
+import { isWalletAd } from '../core/parser';
+import type { ImportItem } from '../core/smsImport';
 import { nextRenewal, type Cycle, type Subscription } from '../core/subscriptions';
 import { defineStrings } from '../i18n/lang';
 import type { ScheduleKey } from './schema';
@@ -200,27 +202,36 @@ export async function getRecent(db: SQLiteDatabase, limit = 10): Promise<RecentT
   );
 }
 
-export type Source = { id: number; name: string; identifier: string; kind: 'main' | 'savings' | 'buffer' | 'cash' };
+/** `accounts`: the ones this card or wallet pays from; none means any (see cardAccount). */
+export type Source = { id: number; name: string; identifier: string; accounts: AccountKey[] };
 
-export function getSources(db: SQLiteDatabase): Promise<Source[]> {
-  return db.getAllAsync<Source>('SELECT * FROM sources ORDER BY id');
+export async function getSources(db: SQLiteDatabase): Promise<Source[]> {
+  const rows = await db.getAllAsync<{ id: number; name: string; identifier: string; accounts: string }>(
+    'SELECT id, name, identifier, accounts FROM sources ORDER BY id',
+  );
+  // A deleted account no longer pays for anything.
+  const inUse = await db.getAllAsync<{ key: AccountKey }>('SELECT key FROM accounts WHERE archived_at IS NULL');
+  return rows.map((r) => {
+    const linked = r.accounts.split(',');
+    return { ...r, accounts: inUse.map((a) => a.key).filter((key) => linked.includes(key)) };
+  });
 }
 
 export async function addSource(db: SQLiteDatabase, source: Omit<Source, 'id'>) {
   await db.runAsync(
-    'INSERT INTO sources (name, identifier, kind) VALUES (?, ?, ?)',
+    "INSERT INTO sources (name, identifier, kind, accounts) VALUES (?, ?, 'main', ?)",
     source.name,
     source.identifier,
-    source.kind,
+    source.accounts.join(','),
   );
 }
 
 export async function updateSource(db: SQLiteDatabase, id: number, source: Omit<Source, 'id'>) {
   await db.runAsync(
-    'UPDATE sources SET name = ?, identifier = ?, kind = ? WHERE id = ?',
+    'UPDATE sources SET name = ?, identifier = ?, accounts = ? WHERE id = ?',
     source.name,
     source.identifier,
-    source.kind,
+    source.accounts.join(','),
     id,
   );
 }
@@ -510,11 +521,15 @@ export async function updateSpend(
  */
 export async function deleteTransaction(db: SQLiteDatabase, id: number) {
   await db.withTransactionAsync(async () => {
-    const row = await db.getFirstAsync<{ created_at: number; amount: number | null; kind: string }>(
-      'SELECT created_at, amount, kind FROM transactions WHERE id = ?',
-      id,
-    );
+    const row = await db.getFirstAsync<{
+      created_at: number;
+      amount: number | null;
+      kind: string;
+      raw_text: string | null;
+    }>('SELECT created_at, amount, kind, raw_text FROM transactions WHERE id = ?', id);
     if (!row) return;
+    // From a bank message: reading the inbox again must not bring it back.
+    if (row.raw_text) await markHandled(row.created_at, row.raw_text);
     if (row.kind === 'spend' && row.amount !== null) {
       // A subscription payment: take it out of the pot and put the renewal date back.
       const move = await db.getFirstAsync<{
@@ -757,6 +772,21 @@ export async function removeDuplicateReviews(db: SQLiteDatabase) {
   );
 }
 
+/** Drops wallet ads that an older parser put in Review. Returns how many. */
+export async function removeAdReviews(db: SQLiteDatabase) {
+  let removed = 0;
+  const rows = await db.getAllAsync<{ id: number; raw_text: string; identifier: string }>(
+    `SELECT t.id, t.raw_text, s.identifier FROM transactions t JOIN sources s ON s.id = t.source_id
+      WHERE t.status = 'review' AND t.raw_text IS NOT NULL`,
+  );
+  for (const row of rows) {
+    if (!isWalletAd(row.raw_text, row.identifier)) continue;
+    await db.runAsync('DELETE FROM transactions WHERE id = ?', row.id);
+    removed++;
+  }
+  return removed;
+}
+
 /** Bank messages you ignored or recorded as income, so reading them again never brings them back. */
 const HANDLED = 'sms-handled';
 const messageKey = (createdAt: number, raw: string) => `${createdAt}:${raw.length}`;
@@ -771,32 +801,32 @@ function wasHandled(handled: Set<string>, createdAt: number, raw: string) {
   return false;
 }
 
+async function markHandled(createdAt: number, raw: string) {
+  const keys = [...(await handledMessages()), messageKey(createdAt, raw)];
+  await Storage.setItem(HANDLED, JSON.stringify(keys.slice(-500)));
+}
+
 export async function ignoreReview(db: SQLiteDatabase, id: number) {
   const row = await db.getFirstAsync<{ created_at: number; raw_text: string | null }>(
     "SELECT created_at, raw_text FROM transactions WHERE id = ? AND status = 'review'",
     id,
   );
-  if (row?.raw_text) {
-    const keys = [...(await handledMessages()), messageKey(row.created_at, row.raw_text)];
-    await Storage.setItem(HANDLED, JSON.stringify(keys.slice(-500)));
-  }
+  if (row?.raw_text) await markHandled(row.created_at, row.raw_text);
   await db.runAsync("DELETE FROM transactions WHERE id = ? AND status = 'review'", id);
 }
 
-/** Adds bank-message items to review, skipping any already added (same text at the same time). */
-export async function addReviewItems(
-  db: SQLiteDatabase,
-  items: {
-    createdAt: number;
-    kind: 'spend' | 'extra';
-    amount: number | null;
-    merchant: string | null;
-    account: AccountKey | null;
-    sourceId: number;
-    raw: string;
-  }[],
-) {
-  let added = 0;
+/** Spending typed in by hand within this many ms of a message for the same amount is likely the same one. */
+const HAND_ENTERED_WINDOW = 2 * 3_600_000;
+
+export type AutoRecorded = { id: number; amount: number; merchant: string | null; account: AccountKey };
+
+/**
+ * Adds bank-message items, skipping any already added (same text at the same time). Items marked
+ * `auto` count right away; the rest wait for review.
+ */
+export async function addMessageItems(db: SQLiteDatabase, items: (ImportItem & { auto: boolean })[]) {
+  const recorded: AutoRecorded[] = [];
+  let toReview = 0;
   const handled = await handledMessages();
   for (const it of items) {
     if (wasHandled(handled, it.createdAt, it.raw)) continue;
@@ -808,9 +838,19 @@ export async function addReviewItems(
       SAME_MESSAGE_WINDOW,
     );
     if (seen) continue;
-    await db.runAsync(
+    // You may have added it yourself already: ask instead of counting it twice.
+    const typed =
+      it.auto &&
+      (await db.getFirstAsync(
+        "SELECT 1 AS x FROM transactions WHERE raw_text IS NULL AND kind = 'spend' AND amount = ? AND ABS(created_at - ?) < ?",
+        it.amount,
+        it.createdAt,
+        HAND_ENTERED_WINDOW,
+      ));
+    const auto = it.auto && !typed;
+    const { lastInsertRowId } = await db.runAsync(
       `INSERT INTO transactions (created_at, kind, direction, amount, account_key, source_id, merchant, status, raw_text)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'review', ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       it.createdAt,
       it.kind,
       it.kind === 'spend' ? 'out' : 'in',
@@ -818,11 +858,13 @@ export async function addReviewItems(
       it.account,
       it.sourceId,
       it.merchant,
+      auto ? 'confirmed' : 'review',
       it.raw,
     );
-    added++;
+    if (auto) recorded.push({ id: lastInsertRowId, amount: it.amount!, merchant: it.merchant, account: it.account! });
+    else toReview++;
   }
-  return added;
+  return { recorded, toReview };
 }
 
 // Debts

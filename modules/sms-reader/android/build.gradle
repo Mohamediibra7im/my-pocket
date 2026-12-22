@@ -13,3 +13,8 @@ android {
     versionName '1.0.0'
   }
 }
+
+dependencies {
+  // HeadlessJsTaskService, to read a new message with the app closed.
+  compileOnly 'com.facebook.react:react-android'
+}

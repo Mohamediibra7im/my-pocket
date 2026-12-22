@@ -1,4 +1,4 @@
-import { router, useFocusEffect } from 'expo-router';
+import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
 import { dueLabel } from '../../core/expected';
@@ -22,6 +22,7 @@ import { Donut } from '../../components/Donut';
 import { PAGE_PADDING, ScreenTitle, Section, SPACE, CARD_RADIUS } from '../../components/ui';
 import { ProgressBar } from '../../components/ProgressBar';
 import { formatEgp } from '../../core/money';
+import { useLoad } from '../../db/changes';
 import { useBalances } from '../../db/useBalances';
 import { fonts, useTheme } from '../../theme';
 import { useAccounts } from '../../db/accounts';
@@ -111,7 +112,7 @@ export default function Home() {
   const [expected, setExpected] = useState<Expected[]>([]);
   const [toReview, setToReview] = useState(0);
   const [debts, setDebts] = useState({ owe: 0, owed: 0 });
-  useFocusEffect(
+  useLoad(
     useCallback(() => {
       getExpected(db).then(setExpected);
       countReviewItems(db).then(setToReview);

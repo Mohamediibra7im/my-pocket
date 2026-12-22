@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { BACKUP_TABLES, type Backup, type BackupTable } from '../core/backup';
-import { convertToShares, SCHEMA_VERSION } from './schema';
+import { convertToShares, fillCardAccounts, SCHEMA_VERSION } from './schema';
 
 export async function exportBackup(db: SQLiteDatabase): Promise<Backup> {
   const tables = {} as Backup['tables'];
@@ -57,6 +57,7 @@ export async function restoreBackup(db: SQLiteDatabase, backup: Backup) {
       }
     }
   });
+  await fillCardAccounts(db);
   // A backup from before shares existed has only fixed amounts: split them the new way.
   if (backup.tables.accounts.length > 0 && !backup.tables.accounts.some((r) => 'share' in r)) {
     await convertToShares(db);

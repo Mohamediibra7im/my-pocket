@@ -18,7 +18,8 @@ import {
   SunMoon,
 } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Toggle } from '../../components/Toggle';
 import { Appear } from '../../components/motion';
 import { Card, PAGE_PADDING, ScreenTitle, Section, SPACE } from '../../components/ui';
 import { fixedTotal } from '../../core/budget';
@@ -30,7 +31,7 @@ import { isLockOn, lockUnavailable, setLock } from '../../db/lock';
 import { getPayType } from '../../db/flags';
 import { refreshWidgets } from '../../db/widgets';
 import { findAppUpdate, SITE } from '../../db/appUpdate';
-import { isSmsOn, smsSupported, turnOffSms, turnOnSms } from '../../db/smsSync';
+import { hearsNewSms, isSmsOn, smsSupported, turnOffSms, turnOnSms } from '../../db/smsSync';
 import { fonts, getThemeChoice, setThemeChoice, useTheme, type ThemeChoice } from '../../theme';
 import { common, plural } from '../../i18n/common';
 import { defineStrings, flipX, isArabic, lang, setLang, type Lang } from '../../i18n/lang';
@@ -61,7 +62,8 @@ const s = defineStrings({
     backupSummary: 'Save or restore your data',
     sms: 'Bank messages',
     installedOnly: 'Works in the installed app',
-    smsOn: 'Reads new ones when you open the app',
+    smsOn: 'Reads each new one as it arrives',
+    smsOnOpen: 'Reads new ones when you open the app',
     off: 'Off',
     allowSms: 'Allow SMS in Android settings to use this.',
     lock: 'Fingerprint lock',
@@ -109,7 +111,8 @@ const s = defineStrings({
     backupSummary: 'احفظ بياناتك أو استرجعها',
     sms: 'رسائل البنك',
     installedOnly: 'يعمل في التطبيق المثبّت فقط',
-    smsOn: 'يقرأ الرسائل الجديدة عند فتح التطبيق',
+    smsOn: 'يقرأ كل رسالة جديدة فور وصولها',
+    smsOnOpen: 'يقرأ الرسائل الجديدة عند فتح التطبيق',
     off: 'متوقف',
     allowSms: 'اسمح بقراءة الرسائل من إعدادات أندرويد لتفعيله.',
     lock: 'قفل البصمة',
@@ -304,10 +307,10 @@ function SmsRow() {
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={[styles.title, { color: theme.text }]}>{s.sms}</Text>
         <Text style={[styles.summary, { color: note ? theme.warning : theme.muted }]}>
-          {note ?? (!supported ? s.installedOnly : on ? s.smsOn : s.off)}
+          {note ?? (!supported ? s.installedOnly : !on ? s.off : hearsNewSms() ? s.smsOn : s.smsOnOpen)}
         </Text>
       </View>
-      <Switch
+      <Toggle
         value={on}
         disabled={!supported}
         onValueChange={async (value) => {
@@ -319,8 +322,6 @@ function SmsRow() {
           if (await turnOnSms(db)) setOn(true);
           else setNote(s.allowSms);
         }}
-        trackColor={{ false: theme.raised, true: theme.success }}
-        thumbColor={supported ? theme.text : theme.muted}
         accessibilityLabel={s.sms}
       />
     </View>
@@ -350,7 +351,7 @@ function LockRow() {
           {note ?? (on ? s.lockOn : s.off)}
         </Text>
       </View>
-      <Switch
+      <Toggle
         value={on}
         onValueChange={async (value) => {
           setNote(null);
@@ -361,8 +362,6 @@ function LockRow() {
           if (await setLock(value)) setOn(value);
           else setNote(s.lockFailed);
         }}
-        trackColor={{ false: theme.raised, true: theme.success }}
-        thumbColor={theme.text}
         accessibilityLabel={s.lock}
       />
     </View>
@@ -544,7 +543,7 @@ const styles = StyleSheet.create({
   choiceText: { fontFamily: fonts.medium, fontSize: 12.5 },
   page: { paddingBottom: SPACE.bottom },
   body: { paddingHorizontal: PAGE_PADDING },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, paddingVertical: 10 },
   icon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   title: { fontFamily: fonts.medium, fontSize: 15 },
   summary: { fontFamily: fonts.regular, fontSize: 12.5 },

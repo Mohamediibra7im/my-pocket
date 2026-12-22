@@ -1,4 +1,3 @@
-import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
 import { weeklyAllowance } from '../core/budget';
@@ -17,6 +16,7 @@ import {
   type AccountBalance,
   type RecentTransaction,
 } from './repo';
+import { useLoad } from './changes';
 import { cycleDay, getPayType } from './flags';
 
 export type Weekly = { allowance: number; perWeek: number; week: number; weeks: number; daysLeft: number };
@@ -82,7 +82,7 @@ export async function getHomeData(db: SQLiteDatabase): Promise<HomeData> {
   return { balances, cycleStart, recent, pot: { saved: pot.saved, target }, weekly, sweep };
 }
 
-/** The home screen's data, reloaded whenever the screen gets focus. */
+/** The home screen's data, reloaded when it gets focus or a bank message changes it. */
 export function useBalances() {
   const db = useSQLiteContext();
   const [state, setState] = useState<HomeData | null>(null);
@@ -91,11 +91,7 @@ export function useBalances() {
     setState(await getHomeData(db));
   }, [db]);
 
-  useFocusEffect(
-    useCallback(() => {
-      reload();
-    }, [reload]),
-  );
+  useLoad(reload);
 
   return { ...state, reload };
 }

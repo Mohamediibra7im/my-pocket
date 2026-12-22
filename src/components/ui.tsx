@@ -176,7 +176,7 @@ const styles = StyleSheet.create({
   titleLine: { flex: 1, lineHeight: 34 },
   title: { fontFamily: fonts.bold, fontSize: 28 },
   subtitle: { fontFamily: fonts.regular, fontSize: 14 },
-  section: { gap: 8, marginTop: SPACE.block },
+  section: { gap: 10, marginTop: SPACE.block },
   sectionHead: { gap: 2 },
   sectionTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   sectionTitle: { fontFamily: fonts.bold, fontSize: 17 },

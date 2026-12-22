@@ -224,7 +224,7 @@ export default function TransactionScreen() {
                       ]}
                     >
                       {!selected && <View style={[styles.chipDot, { backgroundColor: accountColors[key] }]} />}
-                      <Text style={[styles.chipText, { color: selected ? theme.background : theme.text }]}>
+                      <Text style={[styles.chipText, { color: selected && theme.dark ? theme.background : theme.text }]}>
                         {accountNames[key]}
                       </Text>
                     </Pressable>

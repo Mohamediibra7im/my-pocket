@@ -22,13 +22,23 @@ class SmsReaderModule : Module() {
 
     Function("hasPermission") { granted() }
 
+    /** Whether Android tells the app about new messages. Installs from before this was asked only have reading. */
+    Function("hearsNewMessages") {
+      ContextCompat.checkSelfPermission(context, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
+    }
+
     AsyncFunction("requestPermission") { promise: Promise ->
       val permissions = appContext.permissions
       if (permissions == null) {
         promise.resolve(granted())
         return@AsyncFunction
       }
-      permissions.askForPermissions({ promise.resolve(granted()) }, Manifest.permission.READ_SMS)
+      // One prompt for both: they belong to the same Android permission group.
+      permissions.askForPermissions(
+        { promise.resolve(granted()) },
+        Manifest.permission.READ_SMS,
+        Manifest.permission.RECEIVE_SMS,
+      )
     }
 
     /** Inbox messages received after `sinceMs`, oldest first, at most `limit`. */

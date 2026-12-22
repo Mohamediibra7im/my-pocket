@@ -104,7 +104,7 @@ export default function Transfer() {
             ]}
           >
             {!selected && <View style={[styles.dot, { backgroundColor: accountColors[key] }]} />}
-            <Text style={[styles.chipText, { color: selected ? theme.background : theme.text }]}>
+            <Text style={[styles.chipText, { color: selected && theme.dark ? theme.background : theme.text }]}>
               {accountNames[key]}
             </Text>
           </Pressable>

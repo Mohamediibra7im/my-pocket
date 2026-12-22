@@ -1,7 +1,7 @@
-import type { AccountKey } from './budget';
 import { parseMessage } from './parser';
+import type { SmsSource } from './smsImport';
 
-type PasteSource = { id: number; name: string; identifier: string; kind: 'main' | 'savings' | 'buffer' | 'cash' };
+type PasteSource = SmsSource & { name: string };
 
 export type PasteResult =
   | { kind: 'no-sources' }
@@ -12,8 +12,6 @@ export type PasteResult =
       amount: number | null;
       merchant: string | null;
       source: PasteSource;
-      /** A savings or buffer card spends from that account. */
-      account: AccountKey | null;
       /** The message didn't say clearly whether money went out. */
       unsure: boolean;
     };
@@ -33,7 +31,6 @@ export function readBankMessage(text: string, sources: PasteSource[]): PasteResu
     amount: parsed.amountPiasters,
     merchant: parsed.merchant,
     source,
-    account: source.kind === 'savings' ? 'savings' : source.kind === 'buffer' ? 'buffer' : null,
     unsure: parsed.direction === null,
   };
 }

@@ -5,7 +5,7 @@
 // values. It never touches layout, so nothing can overlap while a page is still loading.
 // (Reanimated's entering/exiting layout animations misplace items in the web preview, so the
 // list animations below run on phones only.)
-import { useEffect, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, type ReactNode } from 'react';
 import { Platform, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
   FadeIn,
@@ -22,6 +22,9 @@ const STEP = 40; // ms between items in a list
 const MAX_STAGGER = 8; // later items don't wait longer than this many steps
 const native = Platform.OS !== 'web';
 
+/** True where content swaps in place (Spending / Income): blocks show at once instead of rising in. */
+export const Still = createContext(false);
+
 /** A block that fades in while rising 10px. `index` staggers items in a list. */
 export function Appear({
   index = 0,
@@ -36,7 +39,8 @@ export function Appear({
   exiting?: typeof exit;
   layout?: typeof reflow;
 }) {
-  const progress = useSharedValue(0);
+  const still = useContext(Still);
+  const progress = useSharedValue(still ? 1 : 0);
   useEffect(() => {
     progress.value = withDelay(Math.min(index, MAX_STAGGER) * STEP, withTiming(1, { duration: 260 }));
   }, [index, progress]);

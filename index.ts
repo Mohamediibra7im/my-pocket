@@ -1,5 +1,5 @@
-// App entry: register the home screen widgets' handler (Android only), then start Expo Router.
-import { Platform } from 'react-native';
+// App entry: register what Android runs without a screen (widgets, a new SMS), then start Expo Router.
+import { AppRegistry, Platform } from 'react-native';
 import 'expo-router/entry';
 
 if (Platform.OS === 'android') {
@@ -12,6 +12,8 @@ if (Platform.OS === 'android') {
   } catch {
     // Expo Go has no widget module: the app runs without widgets.
   }
+  // Started by modules/sms-reader when an SMS arrives. Loaded only then.
+  AppRegistry.registerHeadlessTask('SmsArrived', () => async () => (await import('./src/db/smsSync')).smsArrived());
   try {
     // Defines the background update check, so Android can run it while the app is closed.
     // eslint-disable-next-line @typescript-eslint/no-require-imports

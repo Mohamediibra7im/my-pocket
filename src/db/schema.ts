@@ -2,6 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { defaultPlan, sharesFromAmounts, type AccountKey, type BuiltInKey } from '../core/budget';
 import { defineStrings } from '../i18n/lang';
 
+export const DATABASE = 'mypocket.db';
 export const SCHEMA_VERSION = 10;
 const LATEST = SCHEMA_VERSION;
 
@@ -44,7 +45,15 @@ export const accountNames: Record<BuiltInKey, string> = defineStrings({
  * - A salary or extra deposit is one row with no account, plus one "allocation" row per account.
  * - Spending is an "out" row on one account.
  */
-export async function initializeDatabase(db: SQLiteDatabase) {
+export function initializeDatabase(db: SQLiteDatabase): Promise<void> {
+  // The app opening while a new SMS is being read: one upgrade at a time, the second finds it done.
+  const run = setup.then(() => prepare(db));
+  setup = run.catch(() => {});
+  return run;
+}
+let setup: Promise<unknown> = Promise.resolve();
+
+async function prepare(db: SQLiteDatabase) {
   await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
 
   const version = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
@@ -85,12 +94,23 @@ export async function ensureColumns(db: SQLiteDatabase) {
   if (!txColumns.includes('to_account')) await db.execAsync('ALTER TABLE transactions ADD COLUMN to_account TEXT');
   // What kind of money came in (core/incomeTypes); null on rows from before types existed.
   if (!txColumns.includes('income_type')) await db.execAsync('ALTER TABLE transactions ADD COLUMN income_type TEXT');
+  // The accounts each card or wallet pays from, as "daily,acc-1" (empty: any).
+  const sourceColumns = (await db.getAllAsync<{ name: string }>('PRAGMA table_info(sources)')).map((c) => c.name);
+  if (!sourceColumns.includes('accounts')) await db.execAsync('ALTER TABLE sources ADD COLUMN accounts TEXT');
+  await fillCardAccounts(db);
   const columns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(accounts)');
   // When you deleted an account (null: in use). Its past movements keep showing its name.
   if (!columns.some((c) => c.name === 'archived_at')) await db.execAsync('ALTER TABLE accounts ADD COLUMN archived_at INTEGER');
   if (columns.some((c) => c.name === 'share')) return;
   await db.execAsync('ALTER TABLE accounts ADD COLUMN share INTEGER');
   await convertToShares(db);
+}
+
+/** Cards from before they had accounts (this phone's, or an old backup's): Savings and Buffer cards keep theirs. */
+export async function fillCardAccounts(db: SQLiteDatabase) {
+  await db.execAsync(
+    "UPDATE sources SET accounts = CASE WHEN kind IN ('savings', 'buffer') THEN kind ELSE '' END WHERE accounts IS NULL",
+  );
 }
 
 /**
@@ -121,7 +141,7 @@ async function migrate(db: SQLiteDatabase, from: number) {
           id INTEGER PRIMARY KEY NOT NULL,
           name TEXT NOT NULL,
           identifier TEXT NOT NULL,           -- last 4 card digits or wallet number
-          kind TEXT NOT NULL CHECK (kind IN ('main', 'savings', 'buffer', 'cash'))
+          kind TEXT NOT NULL CHECK (kind IN ('main', 'savings', 'buffer', 'cash'))  -- replaced by accounts
         );
         CREATE TABLE accounts (
           key TEXT PRIMARY KEY NOT NULL,

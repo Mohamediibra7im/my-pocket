@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { fonts, useTheme } from '../theme';
 import { defineStrings } from '../i18n/lang';
@@ -8,15 +7,17 @@ const s = defineStrings({
   ar: { spending: 'مصروف', income: 'دخل' },
 });
 
-/** Spending / Income switch at the top of the add screens. */
-export function ModeSwitch({ mode }: { mode: 'spending' | 'income' }) {
+export type Mode = 'spending' | 'income';
+
+/** Spending / Income switch at the top of the add screen. */
+export function ModeSwitch({ mode, onChange }: { mode: Mode; onChange: (mode: Mode) => void }) {
   const theme = useTheme();
-  const item = (key: 'spending' | 'income', label: string) => {
+  const item = (key: Mode, label: string) => {
     const selected = key === mode;
     return (
       <Pressable
         key={key}
-        onPress={() => !selected && router.replace(key === 'income' ? '/income' : '/add')}
+        onPress={() => !selected && onChange(key)}
         accessibilityRole="tab"
         accessibilityState={{ selected }}
         style={[styles.item, selected && { backgroundColor: theme.text }]}

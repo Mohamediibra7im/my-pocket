@@ -2,7 +2,7 @@ import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { BellRing, Send } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { Linking, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAccounts } from '../db/accounts';
 import {
   notificationState,
@@ -12,6 +12,7 @@ import {
   type NotificationState,
 } from '../db/notifications';
 import { fonts, useTheme } from '../theme';
+import { Toggle } from './Toggle';
 import { Logo } from './Logo';
 import { Card, Section } from './ui';
 import { formatEgp } from '../core/money';
@@ -21,7 +22,7 @@ import { defineStrings } from '../i18n/lang';
 const s = defineStrings({
   en: {
     title: 'Notifications',
-    hint: 'On your days, a day before renewals, and when money is due.',
+    hint: 'On your days, a day before renewals, when money is due, and for bank messages.',
     now: 'now',
     previewTitle: (name: string) => `Move ${withCurrency(formatEgp(200000))} to ${name}`,
     previewBody: 'Pay yourself first: move it before it gets spent.',
@@ -36,7 +37,7 @@ const s = defineStrings({
   },
   ar: {
     title: 'الإشعارات',
-    hint: 'في أيامك، وقبل التجديد بيوم، وعندما يحين موعد مبلغ.',
+    hint: 'في أيامك، وقبل التجديد بيوم، وعندما يحين موعد مبلغ، ومع رسائل البنك.',
     now: 'الآن',
     previewTitle: (name: string) => `انقل ${withCurrency(formatEgp(200000))} إلى ${name}`,
     previewBody: 'ادفع لنفسك أولًا: انقله قبل أن يُصرف.',
@@ -126,12 +127,9 @@ export function NotificationsCard() {
               <Text style={[styles.smallText, { color: theme.warning }]}>{s.openSettings}</Text>
             </Pressable>
           ) : (
-            <Switch
+            <Toggle
               value={on}
               onValueChange={toggle}
-              trackColor={{ false: theme.raised, true: theme.success }}
-              ios_backgroundColor={theme.raised}
-              thumbColor={theme.dark ? theme.text : theme.card}
               accessibilityLabel={s.reminders}
             />
           )}

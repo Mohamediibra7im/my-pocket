@@ -1,4 +1,20 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <!-- Reads your bank and wallet messages, on the phone only; nothing leaves the device. -->
   <uses-permission android:name="android.permission.READ_SMS" />
+  <!-- To know the moment one arrives, so its payment is recorded and notified right away. -->
+  <uses-permission android:name="android.permission.RECEIVE_SMS" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+  <application>
+    <!-- Only Android itself holds BROADCAST_SMS, so no other app can fake an arrival. -->
+    <receiver
+      android:name=".SmsReceiver"
+      android:exported="true"
+      android:permission="android.permission.BROADCAST_SMS">
+      <intent-filter>
+        <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+      </intent-filter>
+    </receiver>
+    <service android:name=".SmsTaskService" android:exported="false" />
+  </application>
 </manifest>

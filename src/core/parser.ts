@@ -30,7 +30,7 @@ export function parseMessage(rawText: string, sources: SourceKey[], from: string
   // Wallets also text ads from the same sender: without your number, it has to read like a payment.
   if (!named && (isAd(text) || !mentionsPayment(text))) return null;
   const amountPiasters = findAmount(text);
-  const direction = mentionsCode.test(text) || isAd(text) ? null : findDirection(text);
+  const direction = mentionsCode.test(text) || maybeNotPaid.test(text) || isAd(text) ? null : findDirection(text);
   return {
     sourceId: source.sourceId,
     amountPiasters,
@@ -48,14 +48,18 @@ function normalizeDigits(text: string): string {
     .replace(/٬/g, ','); // Arabic thousands separator
 }
 
-// Failed, pending or only due: no money moved, so they never count.
+// Failed or pending operations: no money moved, so they never count.
 const notDone =
-  /لا يوجد رصيد|رصيد غير كاف|enough balance|غير صحيح|تم رفض|مرفوضة|لم تتم العملية|لم تكتمل|فشلت|تعذر|طلب (?:سحب|تحويل|دفع)|للتأكيد|declined|insufficient|unsuccessful|\bfailed\b|payment request|\bOTP\b|رمز التحقق|(?<!(?:سداد|دفع) المبلغ ال)مستحق|الحد الأدنى للسداد|كشف حساب|\bdue (?:on|by|date)\b|minimum payment|e-?statement/i;
+  /لا يوجد رصيد|رصيد غير كاف|enough balance|غير صحيح|تم رفض|مرفوضة|لم تتم العملية|لم تكتمل|فشلت|تعذر|طلب سحب|للتأكيد|declined|insufficient|unsuccessful|\bfailed\b|\bOTP\b|رمز التحقق/i;
 
 // A code to approve a payment (not made yet), or a real payment that ends with "never share your
 // code". Can't tell which, so its direction stays unknown and it waits for review.
 const mentionsCode =
   /verification code|one.?time (?:password|code|pin)|passcode|كود التفعيل|كود التحقق|رمز التفعيل|رمز التأكيد/i;
+
+// A request, or a bill that's only due: maybe nothing moved, maybe it's the footer of a real payment. Review decides.
+const maybeNotPaid =
+  /طلب (?:تحويل|دفع)|payment request|مستحق|الحد الأدنى للسداد|كشف حساب|\bdue (?:on|by|date)\b|minimum payment|e-?statement/i;
 
 // Gifts, offers and prize draws. "خصم" is also a discount and "سحب" a draw, so these outrank the payment words.
 const adWords =
@@ -251,10 +255,11 @@ const mentionsPayment = (text: string) =>
 function findDirection(text: string): Direction | null {
   // The card's type isn't a direction: "credit card purchase".
   const lower = text.toLowerCase().replace(/\b(?:credit|debit) card/g, 'card');
-  return (
-    decide(hasWord(lower, strongOut), hasWord(lower, strongIn)) ??
-    decide(hasWord(lower, weakOut), hasWord(lower, weakIn))
-  );
+  const out = hasWord(lower, strongOut);
+  const inbound = hasWord(lower, strongIn);
+  // Strong words on both sides: unclear, and the weak ones don't get to settle it.
+  if (out || inbound) return decide(out, inbound);
+  return decide(hasWord(lower, weakOut), hasWord(lower, weakIn));
 }
 
 function decide(out: boolean, inbound: boolean): Direction | null {

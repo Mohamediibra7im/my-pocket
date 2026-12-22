@@ -229,8 +229,17 @@ describe('wallet ads and payment words', () => {
     expect(m?.amountPiasters ?? null).toBeNull();
   });
 
-  test('a bill that is only due is not a payment', () => {
-    expect(parseMessage('Card 3906: payment of EGP 500 is due on 28/12', sources)).toBeNull();
-    expect(parseMessage('المبلغ المستحق على البطاقة 3906 هو 500 جنيه', sources)).toBeNull();
+  test('a bill that is only due, or a request, is never counted by itself', () => {
+    for (const text of [
+      'Card 3906: payment of EGP 500 is due on 28/12',
+      'المبلغ المستحق على البطاقة 3906 هو 500 جنيه',
+      'طلب دفع بمبلغ 100 جنيه من البطاقة 3906',
+    ]) {
+      expect(parseMessage(text, sources)).toMatchObject({ direction: null, needsReview: true });
+    }
+  });
+
+  test('money out and money in named together wait for review', () => {
+    expect(parseMessage('Card 3906 debited EGP 50, deposit received', sources)!.direction).toBeNull();
   });
 });

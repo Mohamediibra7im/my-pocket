@@ -69,7 +69,7 @@
   },
   "sms": {
     "title": "Your bank already tells you what you spent.",
-    "lead": "My Pocket reads the messages your bank and wallet send, on your phone, and records the payment in the right account. Messages it isn't sure about wait in a Review list for you.",
+    "lead": "My Pocket reads the messages your bank and wallet send, on your phone, records the payment in the right account, and tells you with a notification. Messages it isn't sure about wait in a Review list for you.",
     "stepArrive": "A message arrives",
     "stepRead": "Amount and place are read",
     "stepLand": "It lands in Daily",
@@ -92,7 +92,7 @@
       },
       {
         "title": "Add your cards and wallets",
-        "body": "Tell it the last digits of your cards and your wallet numbers, and allow it to read SMS."
+        "body": "Tell it the last digits of your cards and your wallet numbers, choose which accounts each one pays from, and allow it to read SMS."
       },
       {
         "title": "Spend as usual",
@@ -159,8 +159,8 @@
       },
       {
         "icon": "bell",
-        "title": "Reminders",
-        "body": "Payday, family transfer, renewals and month's end."
+        "title": "Notifications",
+        "body": "Each payment as it's recorded, plus payday, family transfer, renewals and month's end."
       },
       {
         "icon": "languages",
@@ -315,7 +315,7 @@
   },
   "privacyPage": {
     "title": "Privacy policy",
-    "updated": "Last updated: 19 December 2026",
+    "updated": "Last updated: 22 December 2026",
     "intro": "My Pocket is a budgeting app for Android. It was built so your money stays your business: everything you enter, and everything it reads, is kept on your phone. This page explains exactly what that means.",
     "sections": [
       {
@@ -329,6 +329,7 @@
         "title": "Text messages (SMS)",
         "body": [
           "If you allow it, My Pocket reads the SMS on your phone to find messages from banks and wallets, and turns them into payments in your accounts.",
+          "Android also tells the app when a new message arrives, even while the app is closed, so a payment is recorded and shown in a notification right away.",
           "Messages are read on the phone. Messages that aren't from a bank or wallet are ignored and not stored. Messages are never uploaded, shared or sold.",
           "You can refuse or remove the SMS permission at any time in Android settings and add payments by hand instead."
         ]
@@ -343,7 +344,7 @@
       {
         "title": "Notifications, widgets and the fingerprint lock",
         "body": [
-          "Reminders are scheduled on the phone. Widgets show your numbers on your home screen only.",
+          "Reminders and payment notifications are made on the phone. Widgets show your numbers on your home screen only.",
           "The fingerprint lock uses Android's own check. The app never sees or stores your fingerprint."
         ]
       },

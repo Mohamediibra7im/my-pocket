@@ -161,8 +161,14 @@ export async function smsArrived(message?: Partial<Sms>) {
   const db = await openDatabaseAsync(DATABASE);
   await initializeDatabase(db);
   const arrived = message?.body ? { from: message.from ?? null, body: message.body, date: message.date ?? Date.now() } : undefined;
-  const done = await syncSms(db, false, arrived);
-  console.log(`SmsArrived: ${done.recorded.length} recorded, ${done.toReview} to review`);
+  // An APK from before 23 December 2026 wakes the app without the message. The phone's SMS app saves it
+  // at about the same moment, so look again a few times until it's there.
+  for (const wait of arrived ? [0] : [1000, 2000, 4000, 8000]) {
+    if (wait) await new Promise((later) => setTimeout(later, wait));
+    const done = await syncSms(db, false, arrived);
+    console.log(`SmsArrived: ${done.recorded.length} recorded, ${done.toReview} to review`);
+    if (done.recorded.length || done.toReview) return;
+  }
 }
 
 /** Reads this month again, after a card or wallet is added or changed. Handled messages stay handled. */

@@ -209,6 +209,14 @@ test('a message is recorded the moment it arrives, before the inbox has it, and 
   expect(await left(db, 'daily')).toBe(-15000);
 });
 
+test('an older APK wakes the app without the message: it is read from the inbox a moment later', async () => {
+  await setMainAccount('daily');
+  arrive(paid(150), Date.now() + 1000);
+  await smsArrived();
+  expect(await left(db, 'daily')).toBe(-15000);
+  expect(mockShown).toEqual(['1 recorded, 0 to review']);
+});
+
 // A move between two of your own accounts, as BDC and QNB texted it on 22 December 2026, and the way back.
 const bdcSent = 'تم تنفيذ تحويل لحظي من حسابكم 4410 بمبلغ 5.00 جم في 19:56 يوم 12/22/26 رقم المعاملة a1b2c3d4 للمزيد أتصل ب 16990';
 const qnbGot = 'IPN transfer received with amount of EGP 5.00 on 6603 on 22/12 at 07:56 PM. Ref# a1b2c3d4. For more details call 16607.';

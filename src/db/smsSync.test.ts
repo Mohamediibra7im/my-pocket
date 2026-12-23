@@ -4,18 +4,20 @@ import { setMainAccount } from './flags';
 import {
   addSource,
   archiveAccount,
+  confirmMoveReview,
   confirmSpendReview,
   deleteTransaction,
   getBalances,
   getRecent,
   getReviewItems,
   getSources,
+  ignoreReview,
   recordSpend,
   updateSource,
 } from './repo';
 import { exportBackup, restoreBackup } from './backup';
 import { initializeDatabase } from './schema';
-import { rereadSms, syncSms, turnOnSms } from './smsSync';
+import { rereadSms, smsArrived, syncSms, turnOnSms } from './smsSync';
 
 const mockStore = new Map<string, string>();
 jest.mock('expo-sqlite/kv-store', () => ({
@@ -37,7 +39,8 @@ jest.mock('../../modules/sms-reader', () => ({
   },
 }));
 // The app's own screens and database driver aren't needed: the test brings its own database.
-jest.mock('expo-sqlite', () => ({ openDatabaseAsync: async () => null, useSQLiteContext: () => null }));
+const mockOpen: { db: unknown } = { db: null };
+jest.mock('expo-sqlite', () => ({ openDatabaseAsync: async () => mockOpen.db, useSQLiteContext: () => null }));
 jest.mock('expo-router', () => ({ useFocusEffect: () => {} }));
 jest.mock('./widgets', () => ({ refreshWidgets: async () => {} }));
 
@@ -87,6 +90,7 @@ beforeEach(async () => {
   mockInbox.length = 0;
   mockShown.length = 0;
   db = openDb();
+  mockOpen.db = db;
   await initializeDatabase(db);
   await addSource(db, { name: 'CIB', identifier: '3906', accounts: [] });
   await turnOnSms(db);
@@ -189,4 +193,161 @@ test('wallet ads an older version put in Review go away; real messages stay', as
   mockStore.delete('sms-parser');
   await syncSms(db);
   expect((await getReviewItems(db)).map((r) => r.raw_text)).toEqual(['Card 3906: EGP 60.00 at NOON']);
+});
+
+test('a message is recorded the moment it arrives, before the inbox has it, and only once', async () => {
+  await setMainAccount('daily');
+  const message = { from: 'CIB', body: paid(150), date: Date.now() + 1000 };
+  // No waiting for the inbox: the phone may freeze the app again a few seconds after waking it.
+  await smsArrived(message);
+  expect(await left(db, 'daily')).toBe(-15000);
+  expect(mockShown).toEqual(['1 recorded, 0 to review']);
+  // The phone's SMS app saves it a moment later, at its own time.
+  arrive(message.body, message.date + 300);
+  await syncSms(db);
+  await smsArrived(message);
+  expect(await left(db, 'daily')).toBe(-15000);
+});
+
+// A move between two of your own accounts, as BDC and QNB texted it on 22 December 2026, and the way back.
+const bdcSent = 'تم تنفيذ تحويل لحظي من حسابكم 4410 بمبلغ 5.00 جم في 19:56 يوم 12/22/26 رقم المعاملة a1b2c3d4 للمزيد أتصل ب 16990';
+const qnbGot = 'IPN transfer received with amount of EGP 5.00 on 6603 on 22/12 at 07:56 PM. Ref# a1b2c3d4. For more details call 16607.';
+const qnbSent = 'IPN transfer sent with amount of EGP 4.50 from 6603 on 22/12 at 07:59 PM. Ref# e5f6a7b8. For more details call 16607.';
+const bdcGot = 'تم إستقبال تحويل لحظي إلى حسابكم 4410 بمبلغ 4.50 جم من AHMED ALI HASSAN في 19:59 يوم 12/22/26 رقم المعاملة e5f6a7b8 للمزيد أتصل ب 16990';
+const twoCards = async (bdc: string[], qnb: string[]) => {
+  await addSource(db, { name: 'BDC', identifier: '4410', accounts: bdc as never });
+  await addSource(db, { name: 'QNB', identifier: '6603', accounts: qnb as never });
+};
+// The phone it was found on: each card pays from two accounts, and QNB texts about an account number (6603) nobody added.
+const phone = async () => {
+  await setMainAccount('daily');
+  await addSource(db, { name: 'Telda Card', identifier: '4410', accounts: ['daily', 'personal'] });
+  await addSource(db, { name: 'QNB Card', identifier: '9027', accounts: ['family', 'growth'] });
+};
+
+test('money moved to an account number you never added is one move to review, not spending', async () => {
+  await phone();
+  const at = Date.now() + 1000;
+  // Until the other bank texts, it's a payment: the 5.00 and InstaPay's 0.50 for sending it.
+  await smsArrived({ from: 'BDC', body: bdcSent, date: at });
+  expect(await left(db, 'daily')).toBe(-550);
+  await smsArrived({ from: 'QNB EGYPT', body: qnbGot, date: at + 600 });
+  expect(await left(db, 'daily')).toBe(0);
+  expect(await getRecent(db)).toHaveLength(0);
+  expect(mockShown.at(-1)).toBe('0 recorded, 1 to review');
+  const moves = await getReviewItems(db);
+  expect(moves).toHaveLength(1);
+  expect(moves[0]).toMatchObject({ kind: 'transfer', amount: 550, to_amount: 500, account_key: 'daily', to_source: null, merchant: 'QNB EGYPT' });
+  // You say where it landed: 5.50 left Daily, 5.00 reached Family.
+  await confirmMoveReview(db, moves[0].id, 'daily', 'family');
+  expect(await left(db, 'daily')).toBe(-550);
+  expect(await left(db, 'family')).toBe(500);
+  expect((await getRecent(db)).map((r) => [r.kind, r.amount])).toEqual([['transfer', 550]]);
+  // The inbox has both by now; reading it, or the whole month again, brings neither back.
+  arrive(bdcSent, at + 150);
+  mockInbox.push({ from: 'QNB EGYPT', body: qnbGot, date: at + 900 });
+  await syncSms(db);
+  await rereadSms(db);
+  expect(await getReviewItems(db)).toHaveLength(0);
+  expect(await left(db, 'daily')).toBe(-550);
+});
+
+test('money back from that account is not income, even when its message came first and was passed over', async () => {
+  await phone();
+  const at = Date.now() + 1000;
+  // Nothing says this one is yours yet; the next read of the inbox goes past it.
+  await smsArrived({ from: 'QNB EGYPT', body: qnbSent, date: at });
+  mockInbox.push({ from: 'QNB EGYPT', body: qnbSent, date: at + 100 });
+  await syncSms(db);
+  expect(await getReviewItems(db)).toHaveLength(0);
+  await smsArrived({ from: 'BDC', body: bdcGot, date: at + 5000 });
+  const moves = await getReviewItems(db);
+  expect(moves).toHaveLength(1);
+  // The sending side paid the fee, whichever account that was.
+  expect(moves[0]).toMatchObject({ kind: 'transfer', amount: 500, to_amount: 450, source_id: null, account_key: null, to_key: 'daily' });
+  await confirmMoveReview(db, moves[0].id, 'growth', 'daily');
+  expect(await left(db, 'growth')).toBe(-500);
+  expect(await left(db, 'daily')).toBe(450);
+});
+
+test('a move you ignore is gone for good, both sides of it', async () => {
+  await phone();
+  arrive(bdcSent, Date.now() + 1000);
+  mockInbox.push({ from: 'QNB EGYPT', body: qnbGot, date: Date.now() + 1600 });
+  await syncSms(db);
+  await ignoreReview(db, (await getReviewItems(db))[0].id);
+  await rereadSms(db);
+  expect(await getReviewItems(db)).toHaveLength(0);
+  expect(await getRecent(db)).toHaveLength(0);
+  expect(await db.getAllAsync('SELECT id FROM transactions')).toHaveLength(0);
+});
+
+test('moves an older version counted as spending are pulled back for you to place', async () => {
+  await phone();
+  const at = Date.now() - 3_600_000;
+  await db.runAsync(
+    "INSERT INTO transactions (created_at, kind, direction, amount, account_key, source_id, status, raw_text) VALUES (?, 'spend', 'out', 500, 'daily', 2, 'confirmed', ?)",
+    at,
+    bdcSent,
+  );
+  mockInbox.push({ from: 'BDC', body: bdcSent, date: at }, { from: 'QNB EGYPT', body: qnbGot, date: at + 9000 });
+  // Both are behind what was read already; a newer parser goes back over the month.
+  mockStore.set('sms-read-since', String(Date.now()));
+  mockStore.set('sms-parser', '3');
+  await syncSms(db);
+  expect(await left(db, 'daily')).toBe(0);
+  expect((await getReviewItems(db)).map((r) => [r.kind, r.amount, r.to_amount])).toEqual([['transfer', 550, 500]]);
+});
+
+test('between two cards on one account nothing moves: only the InstaPay fee is spent', async () => {
+  await setMainAccount('daily');
+  await twoCards([], []);
+  const at = Date.now() + 1000;
+  await smsArrived({ from: 'BDC', body: bdcSent, date: at });
+  expect(await left(db, 'daily')).toBe(-550);
+  await smsArrived({ from: 'QNB EGYPT', body: qnbGot, date: at + 600 });
+  expect(await left(db, 'daily')).toBe(-50);
+  expect((await getRecent(db)).map((r) => [r.kind, r.amount, r.merchant])).toEqual([['spend', 50, 'InstaPay']]);
+  expect(await getReviewItems(db)).toHaveLength(0);
+  mockInbox.push({ from: 'BDC', body: bdcSent, date: at + 150 }, { from: 'QNB EGYPT', body: qnbGot, date: at + 900 });
+  await syncSms(db);
+  await rereadSms(db);
+  expect(await left(db, 'daily')).toBe(-50);
+  expect(await getReviewItems(db)).toHaveLength(0);
+});
+
+test('between cards that each have one account it is saved as a move at once, whichever message comes first', async () => {
+  await twoCards(['savings'], ['daily']);
+  mockInbox.push({ from: 'QNB EGYPT', body: qnbGot, date: Date.now() + 1000 }, { from: 'BDC', body: bdcSent, date: Date.now() + 1600 });
+  await syncSms(db);
+  expect(await left(db, 'savings')).toBe(-550);
+  expect(await left(db, 'daily')).toBe(500);
+  expect((await getRecent(db)).map((r) => r.kind)).toEqual(['transfer']);
+  expect(await getReviewItems(db)).toHaveLength(0);
+  // Deleted, it stays deleted.
+  await deleteTransaction(db, (await getRecent(db))[0].id);
+  await rereadSms(db);
+  expect(await left(db, 'daily')).toBe(0);
+  expect(await left(db, 'savings')).toBe(0);
+  expect(await getReviewItems(db)).toHaveLength(0);
+});
+
+test('a move from a card with several accounts waits as one item: only you know which account', async () => {
+  await setMainAccount('daily');
+  await twoCards(['savings', 'buffer'], ['daily']);
+  mockInbox.push({ from: 'BDC', body: bdcSent, date: Date.now() + 1000 }, { from: 'QNB EGYPT', body: qnbGot, date: Date.now() + 1600 });
+  await syncSms(db);
+  expect((await getReviewItems(db)).map((r) => [r.kind, r.source_id, r.to_source, r.to_key])).toEqual([['transfer', 2, 3, 'daily']]);
+  expect(await getRecent(db)).toHaveLength(0);
+});
+
+test("money sent to someone else is spending, with InstaPay's fee inside the amount", async () => {
+  await setMainAccount('daily');
+  await twoCards([], []);
+  mockInbox.push({ from: 'BDC', body: bdcSent, date: Date.now() + 1000 });
+  mockInbox.push({ from: 'QNB EGYPT', body: qnbGot.replace('a1b2c3d4', 'e5f6a7b8'), date: Date.now() + 1600 });
+  await syncSms(db);
+  expect(await left(db, 'daily')).toBe(-550);
+  expect((await getRecent(db)).map((r) => [r.kind, r.amount])).toEqual([['spend', 550]]);
+  expect(await getReviewItems(db)).toHaveLength(1);
 });

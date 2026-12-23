@@ -1,24 +1,27 @@
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { ArrowRight, PenLine, Trash2, X } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, HandCoins, PenLine, Trash2, X } from 'lucide-react-native';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { AmountCard } from '../../components/AmountCard';
-import { incomeTitle } from '../../core/incomeTypes';
+import { incomeIcons } from '../../components/incomeIcons';
+import { incomeTitle, typeOf } from '../../core/incomeTypes';
 import { payTypeSync } from '../../db/flags';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKeyboardScroll } from '../../components/useKeyboardScroll';
 import { useBottomInset } from '../../components/useBottomInset';
 import { FieldError } from '../../components/FieldError';
-import { Card, SPACE } from '../../components/ui';
+import { Card, CARD_RADIUS, SPACE } from '../../components/ui';
 import { fixedTotal, splitIncome, type AccountKey, type Plan } from '../../core/budget';
 import { formatEgp, toInputAmount } from '../../core/money';
+import { feeInside } from '../../core/parser';
 import { checkAmount, checkName } from '../../core/validation';
 import {
   deleteTransaction,
   getPlan,
   getTransaction,
+  shownNote,
   updateIncome,
   updateSpend,
   type TransactionDetail,
@@ -27,7 +30,7 @@ import { fonts, useTheme } from '../../theme';
 import { useAccounts } from '../../db/accounts';
 import { Appear } from '../../components/motion';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { defineStrings, flipX, isArabic } from '../../i18n/lang';
+import { defineStrings, isArabic } from '../../i18n/lang';
 import { common, withCurrency } from '../../i18n/common';
 
 const s = defineStrings({
@@ -47,6 +50,15 @@ const s = defineStrings({
       `Changing the amount keeps all of it in ${account}. Spending you already recorded stays.`,
     splitNote: 'Changing the amount splits it again with your current split. Spending you already recorded stays.',
     transferNote: 'To change a transfer, delete it and move the money again.',
+    withFee: (fee: string) => `Includes the InstaPay fee, ${fee}`,
+    account: 'Account',
+    paidWith: 'Paid with',
+    to: 'To',
+    sent: 'Sent',
+    arrived: 'Arrived',
+    fee: 'InstaPay fee',
+    bankMessage: 'Bank message',
+    needsReview: 'Needs review',
     deleteTitle: { salary: 'Delete this salary?', extra: 'Delete this money in?', transfer: 'Delete this move?', spend: 'Delete this spending?' },
     deleteIncome: 'It and its split across your accounts are removed for good.',
     deleteTransfer: 'Both sides of the move are undone: the money goes back where it came from.',
@@ -67,6 +79,15 @@ const s = defineStrings({
     oneAccountNote: (account: string) => `تعديل المبلغ يُبقيه كله في ${account}. المصروفات التي سجلتها تبقى كما هي.`,
     splitNote: 'تعديل المبلغ يعيد تقسيمه حسب تقسيمك الحالي. المصروفات التي سجلتها تبقى كما هي.',
     transferNote: 'لتعديل التحويل، احذفه وانقل المال من جديد.',
+    withFee: (fee: string) => `شامل رسوم InstaPay: ${fee}`,
+    account: 'الحساب',
+    paidWith: 'وسيلة الدفع',
+    to: 'إلى',
+    sent: 'المبلغ المُرسَل',
+    arrived: 'المبلغ الواصل',
+    fee: 'رسوم InstaPay',
+    bankMessage: 'رسالة البنك',
+    needsReview: 'يحتاج مراجعة',
     deleteTitle: { salary: 'حذف هذا الراتب؟', extra: 'حذف هذا الدخل؟', transfer: 'حذف هذا التحويل؟', spend: 'حذف هذا المصروف؟' },
     deleteIncome: 'سيُحذف نهائيًا مع تقسيمه على حساباتك.',
     deleteTransfer: 'يُلغى التحويل من الطرفين: يعود المال إلى حيث كان.',
@@ -87,6 +108,8 @@ export default function TransactionScreen() {
   const [account, setAccount] = useState<AccountKey>('daily');
   const [place, setPlace] = useState('');
   const [confirming, setConfirming] = useState(false);
+  // It opens as a receipt of what happened; Edit turns it into the form.
+  const [editing, setEditing] = useState(false);
   const [plan, setPlan] = useState<Plan | null>(null);
 
   useEffect(() => {
@@ -167,17 +190,87 @@ export default function TransactionScreen() {
     minute: '2-digit',
   });
 
+  function cancel() {
+    setAmountText(t!.amount === null ? '' : toInputAmount(t!.amount));
+    if (t!.account_key) setAccount(t!.account_key);
+    setPlace(t!.merchant ?? '');
+    setEditing(false);
+  }
+
+  const varies = payTypeSync() === 'varies';
+  const moved = t.kind === 'transfer';
+  const into = moved ? t.children[0] : undefined;
+  const message = t.raw_text ?? t.children.find((c) => c.raw_text)?.raw_text ?? null;
+  // The sender's fee: inside a payment's amount; for a move, the gap between what left and what arrived.
+  const fee = moved
+    ? Math.max(0, (t.amount ?? 0) - (into?.amount ?? t.amount ?? 0))
+    : t.kind === 'spend'
+      ? feeInside(t.raw_text, t.amount)
+      : 0;
+  const kindTitle =
+    t.kind === 'salary' || t.kind === 'extra' ? incomeTitle(t.kind, t.income_type ?? null, null, varies) : s.kind[t.kind];
+  // The same name and icon as its row in Activity. A move read from bank messages keeps the other bank in its note.
+  const title =
+    t.kind === 'salary' || t.kind === 'extra'
+      ? incomeTitle(t.kind, t.income_type ?? null, t.merchant, varies)
+      : moved
+        ? ((message ? null : shownNote(t.merchant)) ?? kindTitle)
+        : (t.merchant ?? kindTitle);
+  const incomeType =
+    t.kind === 'salary' || t.kind === 'extra' ? (t.debt_id ? 'payback' : typeOf(t.kind, t.income_type ?? null)) : null;
+  const Icon = incomeType
+    ? incomeIcons[incomeType]
+    : t.debt_id
+      ? HandCoins
+      : moved
+        ? ArrowLeftRight
+        : t.direction === 'out'
+          ? ArrowUpRight
+          : ArrowDownLeft;
+  const tint = isIncome ? theme.success : t.debt_id ? theme.warning : t.account_key ? accountColors[t.account_key] : theme.muted;
+
+  // What the receipt lists under the amount.
+  const rows: ReactNode[] = [];
+  if (t.kind === 'spend') {
+    if (t.account_key) {
+      rows.push(<Row key="account" label={s.account} value={accountNames[t.account_key]} dot={accountColors[t.account_key]} />);
+    }
+    if (t.source_name) rows.push(<Row key="card" label={s.paidWith} value={t.source_name} />);
+    if (fee > 0) {
+      rows.push(<Row key="sent" label={s.sent} value={formatEgp((t.amount ?? 0) - fee)} />);
+      rows.push(<Row key="fee" label={s.fee} value={formatEgp(fee)} />);
+    }
+  } else if (moved) {
+    // Each side's card, or the bank that texted about a side with no card of yours.
+    const fromCard = t.source_name ?? (message ? t.merchant : null);
+    const toCard = into?.source_name ?? (message && t.source_name ? t.merchant : null);
+    if (t.account_key) {
+      rows.push(<Row key="from" label={s.from} value={accountNames[t.account_key]} dot={accountColors[t.account_key]} sub={fromCard} />);
+    }
+    if (into) {
+      rows.push(<Row key="to" label={s.to} value={accountNames[into.account_key]} dot={accountColors[into.account_key]} sub={toCard} />);
+    }
+    if (fee > 0 && into) {
+      rows.push(<Row key="arrived" label={s.arrived} value={formatEgp(into.amount)} />);
+      rows.push(<Row key="fee" label={s.fee} value={formatEgp(fee)} />);
+    }
+  } else {
+    for (const c of t.children.filter((part) => part.amount > 0)) {
+      rows.push(<Row key={c.account_key} label={accountNames[c.account_key]} lead={accountColors[c.account_key]} value={formatEgp(c.amount)} />);
+    }
+  }
+
   return (
     <View style={[styles.sheet, { backgroundColor: theme.background, paddingTop: insets.top }]}>
       <ScrollView {...keyboard.scrollProps} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
-          <View>
-            <Text style={[styles.title, { color: theme.text }]}>
-              {t.kind === 'salary' || t.kind === 'extra'
-                ? incomeTitle(t.kind, t.income_type ?? null, null, payTypeSync() === 'varies')
-                : s.kind[t.kind]}
-            </Text>
-            <Text style={[styles.when, { color: theme.muted }]}>{when}</Text>
+          <View style={{ flex: 1 }}>
+            {editing && (
+              <>
+                <Text style={[styles.title, { color: theme.text }]}>{kindTitle}</Text>
+                <Text style={[styles.when, { color: theme.muted }]}>{when}</Text>
+              </>
+            )}
           </View>
           <Pressable
             onPress={close}
@@ -190,7 +283,56 @@ export default function TransactionScreen() {
           </Pressable>
         </View>
 
-        {t.kind === 'spend' ? (
+        {!editing ? (
+          <>
+            <Appear index={0}>
+              <View style={[styles.receipt, { backgroundColor: theme.card, borderColor: theme.line }]}>
+                <View style={styles.hero}>
+                  <View style={[styles.heroIcon, { backgroundColor: theme.raised }]}>
+                    <Icon size={24} color={tint} />
+                  </View>
+                  <Text style={[styles.heroTitle, { color: theme.text }]} numberOfLines={2}>
+                    {title}
+                  </Text>
+                  <Text
+                    style={[styles.bigAmount, { color: isIncome ? theme.success : theme.text }]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                  >
+                    {/* A message whose amount couldn't be read: no number to show until it's entered. */}
+                    {t.amount === null ? (
+                      '—'
+                    ) : (
+                      <>
+                        {isArabic ? '\u200E' : ''}
+                        {moved ? '' : t.direction === 'out' ? '−' : '+'}
+                        {formatEgp(t.amount)} <Text style={[styles.currency, { color: theme.muted }]}>{common.currency}</Text>
+                      </>
+                    )}
+                  </Text>
+                  <Text style={[styles.when, { color: theme.muted }]}>{when}</Text>
+                  {t.status === 'review' && <Text style={[styles.when, { color: theme.warning }]}>{s.needsReview}</Text>}
+                </View>
+                {rows.length > 0 && (
+                  <>
+                    <Dashes />
+                    <View style={styles.rows}>{rows}</View>
+                  </>
+                )}
+              </View>
+            </Appear>
+
+            {message && (
+              <View style={{ gap: 10 }}>
+                <Text style={[styles.label, { color: theme.muted }]}>{s.bankMessage}</Text>
+                <Text selectable style={[styles.message, { color: theme.muted, backgroundColor: theme.card, borderColor: theme.line }]}>
+                  {message.trim()}
+                </Text>
+              </View>
+            )}
+            {moved && <Text style={[styles.note, { color: theme.muted }]}>{s.transferNote}</Text>}
+          </>
+        ) : t.kind === 'spend' ? (
           <>
             <Appear index={0}>
               <AmountCard
@@ -200,6 +342,11 @@ export default function TransactionScreen() {
                 onChangeText={setAmountText}
                 onFocus={keyboard.onFocus}
                 error={amountCheck.ok ? null : (amountCheck.error ?? s.enterAmount)}
+                note={
+                  fee > 0 && (
+                    <Text style={[styles.feeNote, { color: theme.muted }]}>{s.withFee(withCurrency(formatEgp(fee)))}</Text>
+                  )
+                }
               />
             </Appear>
 
@@ -251,7 +398,7 @@ export default function TransactionScreen() {
               <FieldError message={placeCheck.ok ? null : placeCheck.error} />
             </View>
           </>
-        ) : isIncome ? (
+        ) : (
           <>
             <Appear index={0}>
               <AmountCard
@@ -292,56 +439,57 @@ export default function TransactionScreen() {
                   : s.splitNote}
             </Text>
           </>
-        ) : (
-          <Appear index={0} style={{ gap: 16 }}>
-            <Text style={[styles.bigAmount, { color: t.direction === 'in' ? theme.success : theme.text }]}>
-              {t.direction === 'out' ? '−' : '+'}
-              {formatEgp(t.amount ?? 0)} <Text style={[styles.currency, { color: theme.muted }]}>{common.currency}</Text>
-            </Text>
-            {t.kind === 'transfer' && t.account_key && t.children[0] && (
-              <View style={styles.transferRow}>
-                <AccountTag keyName={t.account_key} />
-                <ArrowRight color={theme.muted} size={18} style={flipX} />
-                <AccountTag keyName={t.children[0].account_key} />
-              </View>
-            )}
-            <Text style={[styles.note, { color: theme.muted }]}>
-              {s.transferNote}
-            </Text>
-          </Appear>
         )}
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: Math.max(bottomInset, 16), borderTopColor: theme.line }]}>
-        <Pressable
-          onPress={() => setConfirming(true)}
-          accessibilityRole="button"
-          style={({ pressed }) => [
-            styles.deleteButton,
-            !editable && { flex: 1 },
-            {
-              borderColor: theme.danger,
-              opacity: pressed ? 0.8 : 1,
-            },
-          ]}
-        >
-          <Trash2 color={theme.danger} size={16} />
-          <Text style={[styles.deleteText, { color: theme.danger }]}>{common.delete}</Text>
-        </Pressable>
-        {editable && (
-          <Pressable
-            onPress={save}
-            disabled={!changed}
-            accessibilityRole="button"
-            style={({ pressed }) => [
-              styles.button,
-              { flex: 1, backgroundColor: changed ? theme.text : theme.raised, opacity: pressed ? 0.85 : 1 },
-            ]}
-          >
-            <Text style={[styles.buttonText, { color: changed ? theme.background : theme.muted }]}>
-              {changed ? common.saveChanges : common.noChanges}
-            </Text>
-          </Pressable>
+        {editing ? (
+          <>
+            <Pressable
+              onPress={cancel}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.outlineButton, { borderColor: theme.line, opacity: pressed ? 0.8 : 1 }]}
+            >
+              <Text style={[styles.outlineText, { color: theme.text }]}>{common.cancel}</Text>
+            </Pressable>
+            <Pressable
+              onPress={save}
+              disabled={!changed}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                styles.button,
+                { flex: 1, backgroundColor: changed ? theme.text : theme.raised, opacity: pressed ? 0.85 : 1 },
+              ]}
+            >
+              <Text style={[styles.buttonText, { color: changed ? theme.background : theme.muted }]}>
+                {changed ? common.saveChanges : common.noChanges}
+              </Text>
+            </Pressable>
+          </>
+        ) : (
+          <>
+            <Pressable
+              onPress={() => setConfirming(true)}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                styles.outlineButton,
+                !editable && { flex: 1 },
+                { borderColor: theme.danger, opacity: pressed ? 0.8 : 1 },
+              ]}
+            >
+              <Trash2 color={theme.danger} size={16} />
+              <Text style={[styles.outlineText, { color: theme.danger }]}>{common.delete}</Text>
+            </Pressable>
+            {editable && (
+              <Pressable
+                onPress={() => setEditing(true)}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.button, { flex: 1, backgroundColor: theme.text, opacity: pressed ? 0.85 : 1 }]}
+              >
+                <Text style={[styles.buttonText, { color: theme.background }]}>{common.edit}</Text>
+              </Pressable>
+            )}
+          </>
         )}
       </View>
       <ConfirmDialog
@@ -363,13 +511,43 @@ export default function TransactionScreen() {
   );
 }
 
-function AccountTag({ keyName }: { keyName: AccountKey }) {
+/**
+ * One line of the receipt: what it is on one side, its value on the other.
+ * `lead`: an account's colour before the label; `dot`: before the value. `sub`: a quieter second line under the value.
+ */
+function Row({ label, value, sub, dot, lead }: { label: string; value: string; sub?: string | null; dot?: string; lead?: string }) {
   const theme = useTheme();
-  const { names: accountNames, colors: accountColors } = useAccounts();
   return (
-    <View style={[styles.tag, { backgroundColor: theme.card, borderColor: theme.line }]}>
-      <View style={[styles.chipDot, { backgroundColor: accountColors[keyName] }]} />
-      <Text style={[styles.chipText, { color: theme.text }]}>{accountNames[keyName]}</Text>
+    <View style={styles.row}>
+      <View style={styles.rowSide}>
+        {lead && <View style={[styles.chipDot, { backgroundColor: lead }]} />}
+        <Text style={[styles.rowLabel, { color: lead ? theme.text : theme.muted }]}>{label}</Text>
+      </View>
+      <View style={styles.rowValue}>
+        <View style={styles.rowSide}>
+          {dot && <View style={[styles.chipDot, { backgroundColor: dot }]} />}
+          <Text style={[styles.rowText, { color: theme.text }]} numberOfLines={1}>
+            {value}
+          </Text>
+        </View>
+        {sub ? (
+          <Text style={[styles.rowSub, { color: theme.muted }]} numberOfLines={1}>
+            {sub}
+          </Text>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+/** A receipt's dashed rule. Drawn as pieces: a dashed border on one side isn't dependable on Android. */
+function Dashes() {
+  const theme = useTheme();
+  return (
+    <View style={styles.dashes} accessible={false}>
+      {Array.from({ length: 36 }, (_, i) => (
+        <View key={i} style={[styles.dash, { backgroundColor: theme.line }]} />
+      ))}
     </View>
   );
 }
@@ -382,10 +560,21 @@ const styles = StyleSheet.create({
   title: { fontFamily: fonts.bold, fontSize: 20 },
   when: { fontFamily: fonts.regular, fontSize: 13, marginTop: 2 },
   close: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
-  amountBlock: { alignItems: 'center', gap: 8 },
-  amountRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 8 },
-  amountInput: { fontFamily: fonts.bold, fontSize: 48, padding: 0, textAlign: 'center' },
-  bigAmount: { fontFamily: fonts.bold, fontSize: 44, textAlign: 'center' },
+  receipt: { borderWidth: 1, borderRadius: CARD_RADIUS, padding: SPACE.inner, gap: SPACE.inner },
+  hero: { alignItems: 'center', gap: 4, paddingTop: 10, paddingBottom: 6 },
+  heroIcon: { width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
+  heroTitle: { fontFamily: fonts.medium, fontSize: 16, textAlign: 'center' },
+  bigAmount: { fontFamily: fonts.bold, fontSize: 42, textAlign: 'center', alignSelf: 'stretch' },
+  dashes: { flexDirection: 'row', gap: 4 },
+  dash: { flex: 1, height: 1.5, borderRadius: 1 },
+  rows: { gap: 14, paddingBottom: 2 },
+  row: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 },
+  rowSide: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  rowLabel: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 21 },
+  rowValue: { flexShrink: 1, alignItems: 'flex-end', gap: 2 },
+  rowText: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 21 },
+  rowSub: { fontFamily: fonts.regular, fontSize: 12.5 },
+  message: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 20, borderWidth: 1, borderRadius: 14, padding: 14 },
   currency: { fontFamily: fonts.medium, fontSize: 18 },
   label: { fontFamily: fonts.medium, fontSize: 13 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
@@ -409,22 +598,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   placeInput: { flex: 1, minWidth: 0, paddingVertical: 13, fontFamily: fonts.regular, fontSize: 15, borderWidth: 0 },
-  transferRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
-  tag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-  },
   splitRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 },
   splitName: { flex: 1, fontFamily: fonts.medium, fontSize: 15 },
   splitAmount: { fontFamily: fonts.bold, fontSize: 15 },
   note: { fontFamily: fonts.regular, fontSize: 13, textAlign: 'center', lineHeight: 19 },
+  feeNote: { fontFamily: fonts.regular, fontSize: 13 },
   footer: { flexDirection: 'row', gap: 10, paddingHorizontal: SPACE.page, paddingTop: 12, borderTopWidth: 1 },
-  deleteButton: {
+  outlineButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -434,7 +614,7 @@ const styles = StyleSheet.create({
     paddingVertical: 15,
     paddingHorizontal: 18,
   },
-  deleteText: { fontFamily: fonts.bold, fontSize: 15 },
+  outlineText: { fontFamily: fonts.bold, fontSize: 15 },
   button: { borderRadius: 16, paddingVertical: 16, alignItems: 'center' },
   buttonText: { fontFamily: fonts.bold, fontSize: 16 },
 });

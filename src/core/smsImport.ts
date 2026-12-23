@@ -1,5 +1,5 @@
 import type { AccountKey } from './budget';
-import { parseMessage } from './parser';
+import { parseMessage, transferLeg } from './parser';
 
 /** `accounts`: the ones this card or wallet pays from; none means whatever fits (usual place, then main). */
 export type SmsSource = { id: number; identifier: string; accounts: AccountKey[] };
@@ -32,9 +32,9 @@ export function cardAccount(accounts: AccountKey[], usual: AccountKey | null | u
 
 /**
  * Bank and wallet messages that mention one of your cards or wallets, as items to review.
- * Money out becomes spending from the card's account (see cardAccount); money in becomes extra money
- * to record. With an amount but no clear direction it counts as
- * spending we're not sure of; with neither, the message is skipped.
+ * Money out becomes spending from the card's account (see cardAccount), with the sender's fee inside
+ * the amount when the bank's message leaves it out; money in becomes extra money to record. With an
+ * amount but no clear direction it counts as spending we're not sure of; with neither, the message is skipped.
  */
 export function smsToItems(
   messages: { body: string | null; date: number; from?: string | null }[],
@@ -55,7 +55,7 @@ export function smsToItems(
     items.push({
       createdAt: m.date,
       kind: moneyIn ? 'extra' : 'spend',
-      amount: parsed.amountPiasters,
+      amount: parsed.amountPiasters === null ? null : parsed.amountPiasters + parsed.feePiasters,
       merchant: parsed.merchant,
       account: moneyIn ? null : from.account,
       sourceId: source.id,
@@ -73,4 +73,47 @@ export function smsToItems(
  */
 export function canAutoRecord(item: ImportItem, { main, autoFrom }: { main: AccountKey | null; autoFrom: number }) {
   return main !== null && item.kind === 'spend' && item.sure && !!item.amount && item.createdAt >= autoFrom;
+}
+
+/** A bank message already saved, about one of your cards or wallets. */
+export type Leg = { id: number; sourceId: number; createdAt: number; raw: string };
+
+/** One side of a transfer that names no card of yours: its reference alone can show it's yours. The text isn't kept. */
+export type Stray = { ref: string; amount: number; fee: number; direction: 'in' | 'out'; from: string | null };
+
+export function strayLegs(messages: { body: string | null; from?: string | null }[], sources: SmsSource[]): Stray[] {
+  const keys = sources.map((s) => ({ sourceId: s.id, identifier: s.identifier }));
+  return messages.flatMap((m) => {
+    const leg = m.body && !parseMessage(m.body, keys, m.from ?? null) ? transferLeg(m.body) : null;
+    return leg ? [{ ...leg, from: m.from ?? null }] : [];
+  });
+}
+
+/** `fee`: what the sending side paid on top. `other`: who texted about the side that isn't a card of yours. */
+export type OwnTransfer = { ref: string; amount: number; fee: number; out?: Leg; into?: Leg; other: string | null };
+
+/**
+ * Moves between two accounts of your own. Each bank texts you about its side: money out of one, the
+ * same amount into another, with one reference. Both texts reaching your phone is what makes both
+ * sides yours, even when one names an account number you never added. No money left you, so neither
+ * side is spending or income. At least one side is a saved message.
+ */
+export function ownTransfers(rows: Leg[], strays: Stray[] = []): OwnTransfer[] {
+  type Side = Omit<Stray, 'ref' | 'from'> & { row?: Leg; from?: string | null };
+  const byRef = new Map<string, Side[]>();
+  const put = (ref: string, side: Side) => byRef.set(ref, [...(byRef.get(ref) ?? []), side]);
+  for (const row of rows) {
+    const leg = transferLeg(row.raw);
+    if (leg) put(leg.ref, { ...leg, row });
+  }
+  for (const stray of strays) put(stray.ref, stray);
+  const moves: OwnTransfer[] = [];
+  for (const [ref, sides] of byRef) {
+    const out = sides.find((s) => s.direction === 'out');
+    const into =
+      out && sides.find((s) => s.direction === 'in' && s.amount === out.amount && (!s.row || s.row.sourceId !== out.row?.sourceId));
+    if (!out || !into || (!out.row && !into.row)) continue;
+    moves.push({ ref, amount: out.amount, fee: out.fee, out: out.row, into: into.row, other: (out.row ? into.from : out.from) ?? null });
+  }
+  return moves;
 }

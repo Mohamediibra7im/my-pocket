@@ -59,7 +59,8 @@ export function AmountCard({
         placeholderTextColor={theme.line}
         keyboardType="decimal-pad"
         maxLength={12}
-        style={[styles.input, { color: value ? accent : theme.text, fontSize: size, lineHeight: size * 1.2 }]}
+        // No lineHeight: a box shorter than the font's own line lets the number slide up and down inside it (Android).
+        style={[styles.input, { color: value ? accent : theme.text, fontSize: size }]}
         accessibilityLabel={s.amountIn(label)}
       />
       <FieldError message={error ?? null} />

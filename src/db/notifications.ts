@@ -180,13 +180,23 @@ export async function rescheduleNotifications(db: SQLiteDatabase, names: Record<
   }
 }
 
-/** After reading bank messages: what was recorded, and how many wait for you. One of each at most. */
+const REVIEW = 'sms-review';
+const paymentId = (transactionId: number) => `payment-${transactionId}`;
+
+/**
+ * After reading bank messages: what was recorded, and how many wait for you. One of each at most.
+ * `settled`: rows that stopped being a payment or something to review.
+ */
 export async function notifyMessages(
   db: SQLiteDatabase,
   { recorded, toReview }: { recorded: AutoRecorded[]; toReview: number },
   names: Record<AccountKey, string>,
+  settled: number[] = [],
 ) {
   if ((await notificationState()) !== 'on') return;
+  // A payment that turned out to be a move between your own cards: what was said about it goes.
+  for (const id of settled) await Notifications.dismissNotificationAsync(paymentId(id)).catch(() => {});
+  if (settled.length && (await countReviewItems(db)) === 0) await Notifications.dismissNotificationAsync(REVIEW).catch(() => {});
   await createChannels();
   const egp = (piasters: number) => withCurrency(formatEgp(piasters));
   // Shown at once rather than after a second: rescheduling the reminders cancels anything still waiting.
@@ -199,12 +209,12 @@ export async function notifyMessages(
   if (recorded.length === 1) {
     const [t] = recorded;
     const left = (await getBalances(db)).find((b) => b.key === t.account)?.left ?? 0;
-    await show(s.paid(egp(t.amount), t.merchant), s.paidBody(names[t.account], egp(left)), `/transaction/${t.id}`);
+    await show(s.paid(egp(t.amount), t.merchant), s.paidBody(names[t.account], egp(left)), `/transaction/${t.id}`, paymentId(t.id));
   } else if (recorded.length > 1) {
     await show(s.paidMany(recorded.length, egp(recorded.reduce((sum, t) => sum + t.amount, 0))), s.paidManyBody, '/activity');
   }
   // The same id each time, so a new count replaces the old one.
-  if (toReview > 0) await show(s.review(await countReviewItems(db)), s.reviewBody, '/review', 'sms-review');
+  if (toReview > 0) await show(s.review(await countReviewItems(db)), s.reviewBody, '/review', REVIEW);
 }
 
 /** Shows one right away, so you can see how they look. */

@@ -9,11 +9,20 @@ import { ServiceIcon } from '../components/ServiceIcon';
 import { PAGE_PADDING, SubHeader, SPACE, CARD_RADIUS } from '../components/ui';
 import type { AccountKey } from '../core/budget';
 import { formatEgp, toInputAmount } from '../core/money';
+import { feeInside } from '../core/parser';
 import { reviewLook, type ReviewKind } from '../core/reviewLook';
 import { cardAccount } from '../core/smsImport';
 import { useAccounts } from '../db/accounts';
 import { useLoad } from '../db/changes';
-import { confirmSpendReview, getReviewItems, getSources, ignoreReview, type ReviewItem, type Source } from '../db/repo';
+import {
+  confirmMoveReview,
+  confirmSpendReview,
+  getReviewItems,
+  getSources,
+  ignoreReview,
+  type ReviewItem,
+  type Source,
+} from '../db/repo';
 import { fonts, useTheme } from '../theme';
 import { defineStrings, isArabic } from '../i18n/lang';
 import { plural } from '../i18n/common';
@@ -28,6 +37,13 @@ const s = defineStrings({
     noAmount: 'No amount found',
     recordIncome: 'Record as income',
     addTo: (account: string) => `Add to ${account}`,
+    moved: 'Moved between your cards',
+    from: (card: string) => `From ${card}`,
+    to: (card: string) => `To ${card}`,
+    yours: 'another card of yours',
+    saveMove: 'Save the move',
+    withFee: (fee: string) => `Includes the InstaPay fee, ${fee}`,
+    plusFee: (fee: string) => `The InstaPay fee, ${fee}, comes out with it`,
   },
   ar: {
     title: 'من رسائلك',
@@ -38,6 +54,13 @@ const s = defineStrings({
     noAmount: 'لم نجد المبلغ',
     recordIncome: 'سجّلها كدخل',
     addTo: (account: string) => `أضف إلى ${account}`,
+    moved: 'تحويل بين بطاقاتك',
+    from: (card: string) => `من ${card}`,
+    to: (card: string) => `إلى ${card}`,
+    yours: 'بطاقة أخرى لك',
+    saveMove: 'سجّل التحويل',
+    withFee: (fee: string) => `شامل رسوم InstaPay: ${fee}`,
+    plusFee: (fee: string) => `رسوم InstaPay ${fee} تُخصم معه`,
   },
 });
 const toReview = (n: number) =>
@@ -56,8 +79,10 @@ export default function ReviewScreen() {
   const db = useSQLiteContext();
   const { names, colors, spendKeys, main } = useAccounts();
   const [items, setItems] = useState<ReviewItem[] | null>(null);
-  // The account you picked for each spending, before adding it.
+  // The account you picked for each spending (for a move: where it left from), before adding it.
   const [picked, setPicked] = useState<Record<number, AccountKey>>({});
+  // For a move: the account it went to.
+  const [pickedTo, setPickedTo] = useState<Record<number, AccountKey>>({});
 
   // Each message's card or wallet: tells a wallet transfer from a card payment, and which accounts it's for.
   const [cards, setCards] = useState<Record<number, Source>>({});
@@ -88,9 +113,45 @@ export default function ReviewScreen() {
           const cardKeys = source?.accounts ?? [];
           // Worked out again here, so changing a card's accounts also changes what's already waiting.
           const account = picked[item.id] ?? cardAccount(cardKeys, suggested, main ?? 'daily').account;
-          const look = reviewLook(item, source?.identifier ?? null, source?.name ?? null);
+          const move = item.kind === 'transfer';
+          // A move's other side: its card and the account it lands in.
+          const toCard = item.to_source !== null ? cards[item.to_source] : undefined;
+          const toKeys = toCard?.accounts ?? [];
+          // A side with no card of yours has nothing to go by: you say which account before it can be saved.
+          const moveFrom = move && !source && !picked[item.id] ? null : account;
+          const moveTo = pickedTo[item.id] ?? (toCard ? cardAccount(toKeys, item.to_key, main ?? 'daily').account : null);
+          const blocked = item.amount === null || (move && (moveFrom === null || moveTo === null));
+          const look = move
+            ? { title: s.moved, kind: 'instapay' as const, iconKey: null }
+            : reviewLook({ ...item, kind: item.kind as 'spend' | 'extra' }, source?.identifier ?? null, source?.name ?? null);
           const title = look.title;
           const KindIcon = kindIcons[look.kind];
+          // The sender's fee: inside a payment's amount, on top of what a move delivers.
+          const fee = move ? (item.amount ?? 0) - (item.to_amount ?? 0) : feeInside(item.raw_text, item.amount);
+          const chips = (keys: AccountKey[], selected: AccountKey | null, pick: (key: AccountKey) => void) => (
+            <View style={styles.chips}>
+              {/* The card's own accounts first. */}
+              {[...spendKeys.filter((k) => keys.includes(k)), ...spendKeys.filter((k) => !keys.includes(k))].map((key) => (
+                <Pressable
+                  key={key}
+                  onPress={() => pick(key)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: key === selected }}
+                  style={[
+                    styles.chip,
+                    {
+                      borderColor: key === selected ? colors[key] : theme.line,
+                      backgroundColor: key === selected ? colors[key] : 'transparent',
+                    },
+                  ]}
+                >
+                  <Text style={[styles.chipText, { color: key === selected && theme.dark ? theme.background : theme.text }]}>
+                    {names[key]}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          );
           return (
             <Appear
               key={item.id}
@@ -112,7 +173,11 @@ export default function ReviewScreen() {
                   <Text style={[styles.meta, { color: theme.muted }]}>{when(item.created_at)}</Text>
                 </View>
                 <Text style={[styles.amount, { color: item.kind === 'extra' ? theme.success : theme.text }]}>
-                  {item.amount === null ? '—' : `${item.kind === 'extra' ? '+' : '−'}${formatEgp(item.amount)}`}
+                  {item.amount === null
+                    ? '—'
+                    : move
+                      ? formatEgp(item.to_amount ?? item.amount)
+                      : `${item.kind === 'extra' ? '+' : '−'}${formatEgp(item.amount)}`}
                 </Text>
               </View>
               {item.raw_text && (
@@ -121,32 +186,20 @@ export default function ReviewScreen() {
                 </Text>
               )}
 
-              {item.kind === 'spend' && (
-                <View style={styles.chips}>
-                  {/* The card's own accounts first. */}
-                  {[...spendKeys.filter((k) => cardKeys.includes(k)), ...spendKeys.filter((k) => !cardKeys.includes(k))].map((key) => {
-                    const selected = key === account;
-                    return (
-                      <Pressable
-                        key={key}
-                        onPress={() => setPicked({ ...picked, [item.id]: key })}
-                        accessibilityRole="radio"
-                        accessibilityState={{ selected }}
-                        style={[
-                          styles.chip,
-                          {
-                            borderColor: selected ? colors[key] : theme.line,
-                            backgroundColor: selected ? colors[key] : 'transparent',
-                          },
-                        ]}
-                      >
-                        <Text style={[styles.chipText, { color: selected && theme.dark ? theme.background : theme.text }]}>
-                          {names[key]}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+              {fee > 0 && (
+                <Text style={[styles.meta, { color: theme.muted }]}>
+                  {(move ? s.plusFee : s.withFee)(formatEgp(fee))}
+                </Text>
+              )}
+
+              {item.kind === 'spend' && chips(cardKeys, account, (key) => setPicked({ ...picked, [item.id]: key }))}
+              {move && (
+                <>
+                  <Text style={[styles.meta, { color: theme.muted }]}>{s.from(source?.name ?? item.merchant ?? s.yours)}</Text>
+                  {chips(cardKeys, moveFrom, (key) => setPicked({ ...picked, [item.id]: key }))}
+                  <Text style={[styles.meta, { color: theme.muted }]}>{s.to(toCard?.name ?? item.merchant ?? s.yours)}</Text>
+                  {chips(toKeys, moveTo, (key) => setPickedTo({ ...pickedTo, [item.id]: key }))}
+                </>
               )}
 
               <View style={styles.actions}>
@@ -161,9 +214,15 @@ export default function ReviewScreen() {
                   <Text style={[styles.buttonText, { color: theme.muted }]}>{s.ignore}</Text>
                 </Pressable>
                 <Pressable
-                  disabled={item.amount === null}
+                  disabled={blocked}
                   onPress={async () => {
                     if (item.amount === null) return;
+                    if (move) {
+                      if (moveFrom === null || moveTo === null) return;
+                      await confirmMoveReview(db, item.id, moveFrom, moveTo);
+                      await load();
+                      return;
+                    }
                     if (item.kind === 'extra') {
                       const params = new URLSearchParams({
                         type: 'extra',
@@ -182,18 +241,20 @@ export default function ReviewScreen() {
                     styles.button,
                     styles.primary,
                     {
-                      backgroundColor: item.amount === null ? theme.raised : theme.text,
-                      borderColor: item.amount === null ? theme.raised : theme.text,
+                      backgroundColor: blocked ? theme.raised : theme.text,
+                      borderColor: blocked ? theme.raised : theme.text,
                       opacity: pressed ? 0.85 : 1,
                     },
                   ]}
                 >
-                  <Text style={[styles.buttonText, { color: item.amount === null ? theme.muted : theme.background }]}>
+                  <Text style={[styles.buttonText, { color: blocked ? theme.muted : theme.background }]}>
                     {item.amount === null
                       ? s.noAmount
-                      : item.kind === 'extra'
-                        ? s.recordIncome
-                        : s.addTo(names[account])}
+                      : move
+                        ? s.saveMove
+                        : item.kind === 'extra'
+                          ? s.recordIncome
+                          : s.addTo(names[account])}
                   </Text>
                 </Pressable>
               </View>

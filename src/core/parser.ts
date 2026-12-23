@@ -8,6 +8,8 @@ export type ParsedMessage = {
   /** Money is kept in piasters (whole numbers) so sums never drift. */
   amountPiasters: number | null;
   direction: Direction | null;
+  /** What sending it cost on top of the amount, when the bank's message leaves that out (see instapayFee); else 0. */
+  feePiasters: number;
   merchant: string | null;
   needsReview: boolean;
 };
@@ -29,15 +31,53 @@ export function parseMessage(rawText: string, sources: SourceKey[], from: string
   if (!source) return null;
   // Wallets also text ads from the same sender: without your number, it has to read like a payment.
   if (!named && (isAd(text) || !mentionsPayment(text))) return null;
-  const amountPiasters = findAmount(text);
-  const direction = mentionsCode.test(text) || maybeNotPaid.test(text) || isAd(text) ? null : findDirection(text);
+  const { amountPiasters, direction, feePiasters } = readMoney(text);
   return {
     sourceId: source.sourceId,
     amountPiasters,
     direction,
+    feePiasters,
     merchant: findMerchant(text),
     needsReview: amountPiasters === null || direction === null,
   };
+}
+
+/** The amount, which way it went, and the fee the message leaves out. Unclear parts stay null. */
+function readMoney(text: string) {
+  const amountPiasters = findAmount(text);
+  const direction = mentionsCode.test(text) || maybeNotPaid.test(text) || isAd(text) ? null : findDirection(text);
+  const charged = direction === 'out' && amountPiasters !== null && instapay.test(text) && !saysFee.test(text);
+  return { amountPiasters, direction, feePiasters: charged ? instapayFee(amountPiasters) : 0 };
+}
+
+// InstaPay, by any of its names: "IPN transfer sent", "تحويل لحظي".
+const instapay = /\bIPN\b|instapay|تحويل لحظي|[إا]نستاباي/i;
+export const isInstapay = (rawText: string | null) => instapay.test(rawText ?? '');
+// The message already says what it cost.
+const saysFee = /رسوم|مصاريف|عمولة|\bfees?\b|\bcharges?\b|commission/i;
+
+/**
+ * What InstaPay charges whoever sends a transfer: 0.1% of it, never under 0.50 EGP or over 20 EGP
+ * (announced 25 March 2025, in force since 1 April 2025). Banks' messages give the amount without it.
+ */
+export const instapayFee = (amountPiasters: number) => Math.min(2000, Math.max(50, Math.round(amountPiasters / 1000)));
+
+/**
+ * One side of a transfer between banks, whoever's account it names: its reference, the amount moved,
+ * which way, and the sender's fee. Null unless all of it is clear.
+ */
+export function transferLeg(rawText: string) {
+  const text = normalizeDigits(rawText);
+  const ref = messageRef(rawText);
+  if (!ref || notDone.test(text)) return null;
+  const { amountPiasters, direction, feePiasters } = readMoney(text);
+  return amountPiasters !== null && direction ? { ref, amount: amountPiasters, direction, fee: feePiasters } : null;
+}
+
+/** The fee inside a saved amount: 0 when the message has none, or the amount was saved without it. */
+export function feeInside(rawText: string | null, amountPiasters: number | null): number {
+  const { amountPiasters: sent, feePiasters } = readMoney(normalizeDigits(rawText ?? ''));
+  return sent !== null && feePiasters > 0 && amountPiasters === sent + feePiasters ? feePiasters : 0;
 }
 
 function normalizeDigits(text: string): string {
@@ -73,6 +113,17 @@ export const isWalletAd = (rawText: string, identifier: string) => {
   const text = normalizeDigits(rawText);
   return isAd(text) && !identifierRegex(identifier).test(text);
 };
+
+// The number a bank gives one operation. A move between two of your cards has the same one in both banks' messages.
+const refRegex =
+  /(?:\bref(?:erence)?\b\.?(?:\s?(?:no|number|id)\b\.?)?|transaction (?:id|no|number)|رقم (?:العملية|المعاملة|المرجع))\s*[#:]?\s*([a-z0-9]{6,})/i;
+
+/** An operation's reference, in lower case; null when the message has none. */
+export function messageRef(rawText: string): string | null {
+  const ref = normalizeDigits(rawText).match(refRegex)?.[1];
+  // Letters alone are a word ("Ref: your request"), not a number.
+  return ref && /\d/.test(ref) ? ref.toLowerCase() : null;
+}
 
 // Wallet SMS senders and the mobile prefix of the wallets they belong to.
 const walletSenders: { sender: RegExp; prefix: string }[] = [

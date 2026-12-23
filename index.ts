@@ -12,8 +12,8 @@ if (Platform.OS === 'android') {
   } catch {
     // Expo Go has no widget module: the app runs without widgets.
   }
-  // Started by modules/sms-reader when an SMS arrives. Loaded only then.
-  AppRegistry.registerHeadlessTask('SmsArrived', () => async () => (await import('./src/db/smsSync')).smsArrived());
+  // Started by modules/sms-reader when an SMS arrives, with the message. Loaded only then.
+  AppRegistry.registerHeadlessTask('SmsArrived', () => async (message) => (await import('./src/db/smsSync')).smsArrived(message));
   try {
     // Defines the background update check, so Android can run it while the app is closed.
     // eslint-disable-next-line @typescript-eslint/no-require-imports

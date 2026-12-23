@@ -3,8 +3,8 @@ import Storage from 'expo-sqlite/kv-store';
 import { removeFromPlan, splitIncome, type AccountKey, type ExtraKey, type Plan } from '../core/budget';
 import type { Debt, DebtDirection } from '../core/debts';
 import type { IncomeType } from '../core/incomeTypes';
-import { isWalletAd } from '../core/parser';
-import type { ImportItem } from '../core/smsImport';
+import { isWalletAd, messageRef } from '../core/parser';
+import { ownTransfers, type ImportItem, type Leg, type Stray } from '../core/smsImport';
 import { nextRenewal, type Cycle, type Subscription } from '../core/subscriptions';
 import { defineStrings } from '../i18n/lang';
 import type { ScheduleKey } from './schema';
@@ -460,18 +460,32 @@ export type TransactionDetail = RecentTransaction & {
   debt_id: number | null;
   /** Income that went whole into one account (sent there, or paid back on a debt); null when split. */
   one_account: AccountKey | null;
-  /** For a salary or extra money: how it was split. For a transfer: the receiving account. */
-  children: { account_key: AccountKey; amount: number }[];
+  /** For a salary or extra money: how it was split. For a transfer: the receiving account (with its card and bank message, if any). */
+  children: { account_key: AccountKey; amount: number; source_name?: string | null; raw_text?: string | null }[];
+  /** The bank message it was read from, if any. */
+  raw_text: string | null;
+  /** The card or wallet that message was about. */
+  source_name: string | null;
 };
 
 export async function getTransaction(db: SQLiteDatabase, id: number): Promise<TransactionDetail | null> {
-  const row = await db.getFirstAsync<RecentTransaction & { debt_id: number | null; to_account: AccountKey | null }>(
-    'SELECT id, created_at, kind, direction, amount, account_key, merchant, status, debt_id, to_account, income_type FROM transactions WHERE id = ?',
+  const row = await db.getFirstAsync<
+    RecentTransaction & {
+      debt_id: number | null;
+      to_account: AccountKey | null;
+      raw_text: string | null;
+      source_name: string | null;
+    }
+  >(
+    `SELECT id, created_at, kind, direction, amount, account_key, merchant, status, debt_id, to_account, income_type, raw_text,
+            (SELECT name FROM sources WHERE sources.id = transactions.source_id) AS source_name
+       FROM transactions WHERE id = ?`,
     id,
   );
   if (!row) return null;
-  const children = await db.getAllAsync<{ account_key: AccountKey; amount: number }>(
-    'SELECT account_key, amount FROM transactions WHERE parent_id = ? ORDER BY id',
+  const children = await db.getAllAsync<TransactionDetail['children'][number]>(
+    `SELECT account_key, amount, raw_text, (SELECT name FROM sources WHERE sources.id = transactions.source_id) AS source_name
+       FROM transactions WHERE parent_id = ? ORDER BY id`,
     id,
   );
   const { to_account, ...rest } = row;
@@ -724,24 +738,31 @@ export async function sweepToSavings(db: SQLiteDatabase, parts: Partial<Record<A
 export type ReviewItem = {
   id: number;
   created_at: number;
-  kind: 'spend' | 'extra';
+  /** `transfer`: a move between two accounts of your own (see settleOwnTransfers). */
+  kind: 'spend' | 'extra' | 'transfer';
   amount: number | null;
   account_key: AccountKey | null;
   merchant: string | null;
   raw_text: string | null;
   source_id: number | null;
+  /** A move's receiving side: the account guessed, its card, and what arrived (the amount without the sender's fee). */
+  to_key: AccountKey | null;
+  to_source: number | null;
+  to_amount: number | null;
 };
 
 /** Bank messages waiting for you to confirm or ignore, newest first. */
 export function getReviewItems(db: SQLiteDatabase): Promise<ReviewItem[]> {
   return db.getAllAsync<ReviewItem>(
-    `SELECT id, created_at, kind, amount, account_key, merchant, raw_text, source_id FROM transactions
-      WHERE status = 'review' ORDER BY created_at DESC, id DESC`,
+    `SELECT t.id, t.created_at, t.kind, t.amount, t.account_key, t.merchant, COALESCE(t.raw_text, c.raw_text) AS raw_text,
+            t.source_id, c.account_key AS to_key, c.source_id AS to_source, c.amount AS to_amount
+       FROM transactions t LEFT JOIN transactions c ON c.parent_id = t.id
+      WHERE t.status = 'review' AND t.parent_id IS NULL ORDER BY t.created_at DESC, t.id DESC`,
   );
 }
 
 export async function countReviewItems(db: SQLiteDatabase): Promise<number> {
-  const row = await db.getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM transactions WHERE status = 'review'");
+  const row = await db.getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM transactions WHERE status = 'review' AND parent_id IS NULL");
   return row?.n ?? 0;
 }
 
@@ -757,7 +778,41 @@ export async function confirmSpendReview(db: SQLiteDatabase, id: number, account
   if (row?.merchant) await rememberPlace(db, row.merchant, accountKey);
 }
 
-/** Drops a bank message you don't want counted (it was never in your balances). */
+/**
+ * Saves a move between your own accounts that was waiting in Review. Between an account and itself
+ * nothing moved: only the sender's fee, if any, was spent.
+ */
+export async function confirmMoveReview(db: SQLiteDatabase, id: number, from: AccountKey, to: AccountKey) {
+  await db.withTransactionAsync(async () => {
+    const move = await db.getFirstAsync<{ fee: number }>(
+      `SELECT t.amount - c.amount AS fee FROM transactions t JOIN transactions c ON c.parent_id = t.id
+        WHERE t.id = ? AND t.kind = 'transfer' AND t.status = 'review'`,
+      id,
+    );
+    if (!move) return;
+    if (from !== to) {
+      await db.runAsync(
+        "UPDATE transactions SET status = 'confirmed', account_key = CASE WHEN id = ? THEN ? ELSE ? END WHERE id = ? OR parent_id = ?",
+        id,
+        from,
+        to,
+        id,
+        id,
+      );
+      return;
+    }
+    await db.runAsync('DELETE FROM transactions WHERE parent_id = ?', id);
+    if (move.fee > 0) {
+      await db.runAsync(
+        "UPDATE transactions SET kind = 'spend', status = 'confirmed', amount = ?, account_key = ?, merchant = 'InstaPay' WHERE id = ?",
+        move.fee,
+        from,
+        id,
+      );
+    } else await db.runAsync('DELETE FROM transactions WHERE id = ?', id);
+  });
+}
+
 /** The same message text within this many ms is one message sent twice. */
 const SAME_MESSAGE_WINDOW = 10 * 60_000;
 
@@ -791,9 +846,11 @@ export async function removeAdReviews(db: SQLiteDatabase) {
 const HANDLED = 'sms-handled';
 const messageKey = (createdAt: number, raw: string) => `${createdAt}:${raw.length}`;
 const handledMessages = async () => new Set<string>(JSON.parse((await Storage.getItem(HANDLED)) ?? '[]'));
-/** Handled before, or a repeat (same length, within minutes) of one handled before. */
+const refKey = (ref: string) => `ref:${ref}`;
+/** Handled before, a repeat (same length, within minutes) of one handled before, or about an operation settled before. */
 function wasHandled(handled: Set<string>, createdAt: number, raw: string) {
-  if (handled.has(messageKey(createdAt, raw))) return true;
+  const ref = messageRef(raw);
+  if (handled.has(messageKey(createdAt, raw)) || (ref !== null && handled.has(refKey(ref)))) return true;
   for (const key of handled) {
     const [at, length] = key.split(':').map(Number);
     if (length === raw.length && Math.abs(at - createdAt) < SAME_MESSAGE_WINDOW) return true;
@@ -801,19 +858,24 @@ function wasHandled(handled: Set<string>, createdAt: number, raw: string) {
   return false;
 }
 
-async function markHandled(createdAt: number, raw: string) {
-  const keys = [...(await handledMessages()), messageKey(createdAt, raw)];
-  await Storage.setItem(HANDLED, JSON.stringify(keys.slice(-500)));
+async function remember(key: string) {
+  await Storage.setItem(HANDLED, JSON.stringify([...(await handledMessages()), key].slice(-500)));
 }
+const markHandled = (createdAt: number, raw: string) => remember(messageKey(createdAt, raw));
 
+/** Drops a bank message you don't want counted (it was never in your balances). */
 export async function ignoreReview(db: SQLiteDatabase, id: number) {
-  const row = await db.getFirstAsync<{ created_at: number; raw_text: string | null }>(
-    "SELECT created_at, raw_text FROM transactions WHERE id = ? AND status = 'review'",
+  const row = await db.getFirstAsync<{ created_at: number; raw_text: string | null; kind: string }>(
+    "SELECT created_at, raw_text, kind FROM transactions WHERE id = ? AND status = 'review'",
     id,
   );
-  if (row?.raw_text) await markHandled(row.created_at, row.raw_text);
-  await db.runAsync("DELETE FROM transactions WHERE id = ? AND status = 'review'", id);
+  // A move's reference is remembered already (settleOwnTransfers), and its other side goes with it.
+  if (row?.raw_text && row.kind !== 'transfer') await markHandled(row.created_at, row.raw_text);
+  await db.runAsync("DELETE FROM transactions WHERE (id = ? OR parent_id = ?) AND status = 'review'", id, id);
 }
+
+const spaced = (text: string) => text.replace(/\s+/g, ' ').trim();
+const sameText = (a: string, b: string) => spaced(a) === spaced(b);
 
 /** Spending typed in by hand within this many ms of a message for the same amount is likely the same one. */
 const HAND_ENTERED_WINDOW = 2 * 3_600_000;
@@ -830,14 +892,14 @@ export async function addMessageItems(db: SQLiteDatabase, items: (ImportItem & {
   const handled = await handledMessages();
   for (const it of items) {
     if (wasHandled(handled, it.createdAt, it.raw)) continue;
-    // Banks and wallets sometimes send the same message twice, seconds apart: one transaction.
-    const seen = await db.getFirstAsync(
-      'SELECT 1 AS x FROM transactions WHERE raw_text = ? AND ABS(created_at - ?) < ?',
-      it.raw,
+    // Banks and wallets sometimes send the same message twice, seconds apart: one transaction. So is
+    // a message read as it arrived and again from the inbox, where its spaces and time can differ a little.
+    const near = await db.getAllAsync<{ raw_text: string }>(
+      'SELECT raw_text FROM transactions WHERE raw_text IS NOT NULL AND ABS(created_at - ?) < ?',
       it.createdAt,
       SAME_MESSAGE_WINDOW,
     );
-    if (seen) continue;
+    if (near.some((row) => sameText(row.raw_text, it.raw))) continue;
     // You may have added it yourself already: ask instead of counting it twice.
     const typed =
       it.auto &&
@@ -865,6 +927,85 @@ export async function addMessageItems(db: SQLiteDatabase, items: (ImportItem & {
     else toReview++;
   }
   return { recorded, toReview };
+}
+
+/**
+ * Settles moves between your own accounts (see ownTransfers) among bank messages newer than `since`.
+ * Each becomes one move: an "out" row with the "in" row that belongs to it, the same shape as a
+ * transfer you enter yourself, with the sender's fee inside the "out" amount. It waits in Review for
+ * you to say which accounts, unless both cards already say (`cardOf` is sure): then it's saved right
+ * away, except when a message is older than `autoFrom` (you may have typed that move in).
+ * `strays`: sides that name no card of yours. Returns the rows that stopped being spending or income,
+ * and how many moves now wait for you.
+ */
+export async function settleOwnTransfers(
+  db: SQLiteDatabase,
+  cardOf: (sourceId: number) => { account: AccountKey; sure: boolean },
+  autoFrom: number,
+  since: number,
+  strays: Stray[] = [],
+) {
+  const rows = await db.getAllAsync<Leg>(
+    `SELECT id, source_id AS sourceId, created_at AS createdAt, raw_text AS raw FROM transactions
+      WHERE raw_text IS NOT NULL AND source_id IS NOT NULL AND parent_id IS NULL
+        AND kind IN ('spend', 'extra') AND created_at > ?`,
+    since,
+  );
+  const settled: number[] = [];
+  let toReview = 0;
+  for (const { ref, amount, fee, out, into, other } of ownTransfers(rows, strays)) {
+    const from = out && cardOf(out.sourceId);
+    const to = into && cardOf(into.sourceId);
+    const at = (out ?? into)!.createdAt;
+    let id = out?.id ?? 0;
+    await db.withTransactionAsync(async () => {
+      if (out) {
+        await db.runAsync(
+          "UPDATE transactions SET kind = 'transfer', direction = 'out', status = 'review', amount = ?, account_key = ?, merchant = ? WHERE id = ?",
+          amount + fee,
+          from!.account,
+          other,
+          id,
+        );
+      } else {
+        // The side with no card of yours has no message to keep: a row of its own stands in for it.
+        const added = await db.runAsync(
+          "INSERT INTO transactions (created_at, kind, direction, amount, merchant, status) VALUES (?, 'transfer', 'out', ?, ?, 'review')",
+          at,
+          amount + fee,
+          other,
+        );
+        id = added.lastInsertRowId;
+      }
+      if (into) {
+        await db.runAsync(
+          "UPDATE transactions SET kind = 'transfer', direction = 'in', status = 'review', amount = ?, account_key = ?, merchant = NULL, parent_id = ?, created_at = ? WHERE id = ?",
+          amount,
+          to!.account,
+          id,
+          at,
+          into.id,
+        );
+      } else {
+        await db.runAsync(
+          "INSERT INTO transactions (created_at, kind, direction, amount, parent_id, status) VALUES (?, 'transfer', 'in', ?, ?, 'review')",
+          at,
+          amount,
+          id,
+        );
+      }
+    });
+    // Either message read again (from the inbox, or the whole month) is this same move: it never comes back.
+    await remember(refKey(ref));
+    if (out) settled.push(out.id);
+    if (into) settled.push(into.id);
+    const old = Math.min(out?.createdAt ?? at, into?.createdAt ?? at) < autoFrom;
+    // One account on both sides with no fee changes nothing, whenever it happened.
+    if (from?.sure && to?.sure && (!old || (from.account === to.account && fee === 0))) {
+      await confirmMoveReview(db, id, from.account, to.account);
+    } else toReview++;
+  }
+  return { settled, toReview };
 }
 
 // Debts

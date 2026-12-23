@@ -1,4 +1,4 @@
-import { parseMessage, SourceKey } from './parser';
+import { feeInside, instapayFee, messageRef, parseMessage, SourceKey, transferLeg } from './parser';
 
 // Message shapes are illustrative. Replace with real (anonymised) samples from each bank/wallet.
 const sources: SourceKey[] = [
@@ -17,6 +17,7 @@ test('reads an Arabic card purchase', () => {
     sourceId: 1,
     amountPiasters: 15000,
     direction: 'out',
+    feePiasters: 0,
     merchant: 'CARREFOUR MAADI',
     needsReview: false,
   });
@@ -242,4 +243,49 @@ describe('wallet ads and payment words', () => {
   test('money out and money in named together wait for review', () => {
     expect(parseMessage('Card 3906 debited EGP 50, deposit received', sources)!.direction).toBeNull();
   });
+});
+
+test("finds an operation's reference, the same one in both banks' messages", () => {
+  expect(messageRef('IPN transfer received with amount of EGP 5.00 on 6603 on 22/12 at 07:56 PM. Ref# a1b2c3d4. For more details call 16607.')).toBe('a1b2c3d4');
+  expect(messageRef('تم تنفيذ تحويل لحظي من حسابكم 4410 بمبلغ 5.00 جم في 19:56 يوم 12/22/26 رقم المعاملة A1B2C3D4 للمزيد أتصل ب 16990')).toBe('a1b2c3d4');
+  expect(messageRef('Reference No: 40012345678')).toBe('40012345678');
+  // A refund is not a reference, and neither is a word or a short number after one.
+  expect(messageRef('Your refund of EGP 120.00 was credited to card 3906')).toBeNull();
+  expect(messageRef('Ref: your request, 3 items')).toBeNull();
+});
+
+test("InstaPay's fee for sending: 0.1% of the amount, from 0.50 to 20 EGP", () => {
+  expect(instapayFee(100)).toBe(50);
+  expect(instapayFee(50_000)).toBe(50);
+  expect(instapayFee(123_456)).toBe(123);
+  expect(instapayFee(2_000_000)).toBe(2000);
+  expect(instapayFee(7_000_000)).toBe(2000);
+});
+
+test('a sent InstaPay transfer carries the fee its message leaves out; other messages carry none', () => {
+  const mine: SourceKey[] = [{ sourceId: 1, identifier: '4410' }, { sourceId: 2, identifier: '6603' }];
+  const sent = 'تم تنفيذ تحويل لحظي من حسابكم 4410 بمبلغ 5.00 جم في 19:56 يوم 12/22/26 رقم المعاملة a1b2c3d4 للمزيد أتصل ب 16990';
+  expect(parseMessage(sent, mine)).toMatchObject({ amountPiasters: 500, direction: 'out', feePiasters: 50 });
+  expect(parseMessage('IPN transfer sent with amount of EGP 30,000.00 from 6603 on 22/12 at 07:59 PM. Ref# e5f6a7b8.', mine)).toMatchObject({ feePiasters: 2000 });
+  // Money in costs nothing, a card payment isn't InstaPay, and a message that states its fee is taken at its word.
+  expect(parseMessage('IPN transfer received with amount of EGP 5.00 on 6603 on 22/12 at 07:56 PM. Ref# a1b2c3d4.', mine)).toMatchObject({ feePiasters: 0 });
+  expect(parseMessage('Your card ending 6603 was debited with EGP 150.00 at CARREFOUR', mine)).toMatchObject({ feePiasters: 0 });
+  expect(parseMessage('IPN transfer sent with amount of EGP 5.00 from 6603. Fees EGP 0.50. Ref# e5f6a7b8.', mine)).toMatchObject({ feePiasters: 0 });
+  // Saved with the fee inside, or from before fees were counted.
+  expect(feeInside(sent, 550)).toBe(50);
+  expect(feeInside(sent, 500)).toBe(0);
+  expect(feeInside(null, 550)).toBe(0);
+});
+
+test('one side of a transfer is read whoever the account belongs to', () => {
+  expect(transferLeg('IPN transfer received with amount of EGP 5.00 on 6603 on 22/12 at 07:56 PM. Ref# a1b2c3d4. For more details call 16607.')).toEqual({
+    ref: 'a1b2c3d4',
+    amount: 500,
+    direction: 'in',
+    fee: 0,
+  });
+  expect(transferLeg('IPN transfer sent with amount of EGP 4.50 from 6603 on 22/12 at 07:59 PM. Ref# e5f6a7b8.')).toMatchObject({ direction: 'out', fee: 50 });
+  // No reference, or nothing moved.
+  expect(transferLeg('Your card ending 3906 was debited with EGP 150.00 at CARREFOUR')).toBeNull();
+  expect(transferLeg('IPN transfer declined. Ref# a1b2c3d4')).toBeNull();
 });

@@ -1,4 +1,5 @@
 import { sourceIconKey } from './banks';
+import { isInstapay } from './parser';
 import { matchService } from './services';
 import { defineStrings } from '../i18n/lang';
 
@@ -35,7 +36,7 @@ export function reviewLook(
 ): { title: string; kind: ReviewKind; iconKey: string | null } {
   const digits = identifier?.replace(/\D/g, '') ?? '';
   const wallet = digits.length >= 10;
-  const instapay = /\bIPN\b|instapay|تحويل لحظي/i.test(item.raw_text ?? '');
+  const instapay = isInstapay(item.raw_text);
   const merchant = item.merchant && !/^ipn$/i.test(item.merchant.trim()) ? item.merchant.trim() : null;
   const kind: ReviewKind = item.kind === 'extra' ? 'in' : wallet ? 'wallet' : instapay ? 'instapay' : 'card';
   const title =

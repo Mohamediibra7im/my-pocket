@@ -1,3 +1,4 @@
+import * as Application from 'expo-application';
 import * as BackgroundTask from 'expo-background-task';
 import * as Notifications from 'expo-notifications';
 import Storage from 'expo-sqlite/kv-store';
@@ -7,7 +8,7 @@ import { Platform } from 'react-native';
 import { common } from '../i18n/common';
 import { defineStrings } from '../i18n/lang';
 
-/** The website: it serves the latest APK and version.json ({ runtimeVersion, apk }) describing it. */
+/** The website: it serves the latest APK and version.json ({ runtimeVersion, versionCode, apk }) describing it. */
 export const SITE = 'https://my-pocket-eg.vercel.app';
 
 const s = defineStrings({
@@ -31,16 +32,18 @@ const s = defineStrings({
 
 /**
  * What's newer than this install. 'apk': native changes, so a new APK from the site (the site's
- * runtime differs from ours). 'ota': a code update EAS can deliver in place.
+ * runtime differs from ours, and its version isn't older: Android won't install that). 'ota': a code update EAS can deliver in place.
  */
 export type AppUpdate = { kind: 'apk'; apk: string; id: string } | { kind: 'ota'; id: string } | null;
 
 export async function findAppUpdate(): Promise<AppUpdate> {
   if (Platform.OS === 'web' || !Updates.isEnabled) return null;
   const latest = await fetch(`${SITE}/version.json`, { cache: 'no-store' })
-    .then((r) => (r.ok ? (r.json() as Promise<{ runtimeVersion?: string; apk?: string }>) : null))
+    .then((r) => (r.ok ? (r.json() as Promise<{ runtimeVersion?: string; versionCode?: number; apk?: string }>) : null))
     .catch(() => null);
-  if (latest?.runtimeVersion && Updates.runtimeVersion && latest.runtimeVersion !== Updates.runtimeVersion) {
+  // A phone can be ahead of the site: a build under test, before its release.
+  const older = !!latest?.versionCode && latest.versionCode <= Number(Application.nativeBuildVersion);
+  if (latest?.runtimeVersion && Updates.runtimeVersion && latest.runtimeVersion !== Updates.runtimeVersion && !older) {
     return { kind: 'apk', apk: latest.apk ?? `${SITE}/my-pocket.apk`, id: latest.runtimeVersion };
   }
   const result = await Updates.checkForUpdateAsync();

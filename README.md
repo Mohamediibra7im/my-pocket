@@ -12,7 +12,7 @@ To install, open the APK on your Android phone and allow installing from your br
 
 - **Setup in a minute.** On first run you choose the language, how your income comes in (a monthly salary on a set day, or income that varies), what goes to family and daily needs, and turn on bank messages.
 - **Monthly split.** Fixed amounts are paid first (Family, Daily). The rest is shared out by percent (Personal, Savings, Buffer, Growth). You can rename, recolour, add or delete accounts. Extra income such as raises, freelance work or gifts has its own split.
-- **Bank and wallet messages.** It reads SMS from banks and wallets (NBE, Banque Misr, CIB, QNB, InstaPay, Vodafone Cash, Fawry, Telda and more), in Arabic or English, and shows a notification for each one, even with the app closed. Mark one account as **main** (Settings → Accounts) and clear payments are recorded right away; unclear ones and money coming in wait in **Review**. Each card or wallet can pay from one account or several (Settings → Cards & wallets). You can also paste a message, or add spending by hand.
+- **Bank and wallet messages.** It reads SMS from banks and wallets (NBE, Banque Misr, CIB, QNB, InstaPay, Vodafone Cash, Fawry, Telda and more), in Arabic or English, and shows a notification for each one, even with the app closed. Some banks (Telda, for card payments) announce a payment only in their own app: turn on **Bank app notifications** in Settings to read those too, from the apps of the banks your cards are named after and no others. A payment announced both ways counts once. Mark one account as **main** (Settings → Accounts) and clear payments are recorded right away; unclear ones and money coming in wait in **Review**. Each card or wallet can pay from one account or several (Settings → Cards & wallets). You can also paste a message, or add spending by hand.
 - **This week.** Your personal money spread over the weeks of the month, so you know what you can spend now.
 - **Subscriptions.** Renewals and free trials, with a pot that saves for them.
 - **Debts, goals, expected money and transfers** between accounts.
@@ -90,7 +90,7 @@ npm test
 | `src/i18n/` | `lang.ts` (current language, `defineStrings`, right-to-left switch) and `common.ts` (shared words, plurals, currency). |
 | `src/theme.ts` | Dark and light palettes, `useTheme()`, fonts per language. |
 | `src/widgets/` | Android home-screen widgets. |
-| `modules/sms-reader/` | Local Expo module (Kotlin) that reads the SMS inbox and wakes the app when a message arrives. |
+| `modules/sms-reader/` | Local Expo module (Kotlin) that reads the SMS inbox and bank apps' notifications, and wakes the app when one arrives. |
 | `website/` | The Next.js site (English at `/`, Arabic at `/ar`), privacy policy, the APK and `version.json`. See [website/README.md](website/README.md). |
 
 **Money** is stored in piasters (whole numbers), so sums never drift. A balance is never stored: it is summed from transactions.
@@ -108,7 +108,7 @@ The Arabic object must have exactly the English shape, so a missing translation 
 
 ## Privacy
 
-Everything stays on the phone: the SQLite database, settings and backups (files you save yourself). SMS are read on the device only to find bank and wallet messages. The app has no analytics and no server. Policy: `/privacy` on the website.
+Everything stays on the phone: the SQLite database, settings and backups (files you save yourself). SMS and bank apps' notifications are read on the device only to find payments; other apps' notifications are dropped unread. The app has no analytics and no server. Policy: `/privacy` on the website.
 
 ## Credits
 

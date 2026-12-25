@@ -20,6 +20,7 @@ test('reads an Arabic card purchase', () => {
     feePiasters: 0,
     merchant: 'CARREFOUR MAADI',
     needsReview: false,
+    guessed: false,
   });
 });
 
@@ -200,6 +201,25 @@ describe('wallet ads and payment words', () => {
     ]) {
       expect(read(text)).toBeNull();
     }
+  });
+
+  test('an offer about using your wallet is not a payment, with or without an amount', () => {
+    for (const text of [
+      'هنرجعلك الرسوم!\nدلوقتي تقدر تسحب لحد 20,000 من محفظتك من أي ماكينة وهيرجعلك %100 من الرسوم. للاستمتاع بعرض السحب كلم #111#',
+      'انت الأن تستمتع ب25 جنيه دقائق، الهدية صالحة لمدة 4 ايام. كل ما تدفع أونلاين هيجيلك كاش باك',
+      'اسحب من محفظتك من أي ماكينة ATM قريبة منك',
+      'Your current Vodafone Cash balance is 130.79 LE Trx ID 0123456. You will also get cashback up to 100 EGP.',
+    ]) {
+      const m = read(text);
+      expect(m && (m.amountPiasters ?? m.direction)).toBeNull();
+    }
+  });
+
+  test("an offer's \"up to\" amount at the end isn't what you paid", () => {
+    expect(read('تم شحن رصيد موبايلك ب 50 بنجاح وخصم 71.40 من محفظتك; رصيد حسابك الحالي 41.79. وكمان هيجيلك لحد 100ج كاش باك.')).toMatchObject({
+      amountPiasters: 7140,
+      direction: 'out',
+    });
   });
 
   test('a real operation still counts when an ad is added to it', () => {

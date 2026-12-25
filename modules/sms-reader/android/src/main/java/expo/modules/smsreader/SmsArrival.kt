@@ -45,7 +45,10 @@ class SmsReceiver : BroadcastReceiver() {
   }
 }
 
-/** Runs the "SmsArrived" task registered in index.ts, with no screen, and hands it the message. */
+/**
+ * Runs the "SmsArrived" task registered in index.ts, with no screen, and hands it the message. For a
+ * bank app's notification it only says so: those wait in AppNotifications.
+ */
 class SmsTaskService : HeadlessJsTaskService() {
   override fun getTaskConfig(intent: Intent?): HeadlessJsTaskConfig {
     val message = Arguments.createMap()
@@ -56,6 +59,7 @@ class SmsTaskService : HeadlessJsTaskService() {
       message.putString("body", body)
       message.putDouble("date", intent.getLongExtra("date", System.currentTimeMillis()).toDouble())
     }
+    if (intent?.getBooleanExtra("app", false) == true) message.putBoolean("app", true)
     return HeadlessJsTaskConfig("SmsArrived", message, 60_000, true)
   }
 

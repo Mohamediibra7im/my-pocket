@@ -1,8 +1,8 @@
 import { canAutoRecord, cardAccount, smsToItems, type SmsSource } from './smsImport';
 
 const sources: SmsSource[] = [
-  { id: 1, identifier: '3906', accounts: [] },
-  { id: 2, identifier: '6152', accounts: ['savings'] },
+  { id: 1, name: 'One', identifier: '3906', accounts: [] },
+  { id: 2, name: 'Two', identifier: '6152', accounts: ['savings'] },
 ];
 
 test('a card purchase becomes spending to review, from the place’s usual account', () => {
@@ -19,6 +19,7 @@ test('a card purchase becomes spending to review, from the place’s usual accou
       merchant: 'CARREFOUR MAADI',
       account: 'personal',
       sourceId: 1,
+      app: false,
       sure: true,
       raw: 'تم خصم مبلغ 150.00 جنيه من البطاقة المنتهية بـ 3906 لدى CARREFOUR MAADI يوم 17/12',
     },

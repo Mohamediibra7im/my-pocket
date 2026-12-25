@@ -11,7 +11,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { AccountsProvider, useAccounts } from '../db/accounts';
 import { LockGate } from '../components/LockGate';
 import { configureNotifications, rescheduleNotifications } from '../db/notifications';
-import { hearNewSms, syncSms } from '../db/smsSync';
+import { chooseApps, hearNewSms, readsApps, syncSms } from '../db/smsSync';
 import { refreshWidgets } from '../db/widgets';
 import { notifyAppUpdate, registerUpdateCheck } from '../db/appUpdate';
 import { DATABASE, initializeDatabase } from '../db/schema';
@@ -72,6 +72,8 @@ function NotificationBridge() {
     if (Platform.OS === 'web') return;
     rescheduleNotifications(db, names);
     syncSms(db);
+    // A bank's app may have been installed since.
+    if (readsApps()) chooseApps(db).catch(() => {});
     refreshWidgets(db, names, colors);
     registerUpdateCheck();
     notifyAppUpdate().catch(() => {});

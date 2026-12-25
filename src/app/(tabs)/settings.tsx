@@ -3,6 +3,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import * as Updates from 'expo-updates';
 import {
   Bell,
+  BellRing,
   ChevronRight,
   CreditCard,
   DatabaseBackup,
@@ -18,7 +19,7 @@ import {
   SunMoon,
 } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Toggle } from '../../components/Toggle';
 import { Appear } from '../../components/motion';
 import { Card, PAGE_PADDING, ScreenTitle, Section, SPACE } from '../../components/ui';
@@ -31,7 +32,17 @@ import { isLockOn, lockUnavailable, setLock } from '../../db/lock';
 import { getPayType } from '../../db/flags';
 import { refreshWidgets } from '../../db/widgets';
 import { findAppUpdate, SITE } from '../../db/appUpdate';
-import { hearsNewSms, isSmsOn, smsSupported, turnOffSms, turnOnSms } from '../../db/smsSync';
+import {
+  appsSupported,
+  chooseApps,
+  hearsNewSms,
+  isSmsOn,
+  openAppAccess,
+  readsApps,
+  smsSupported,
+  turnOffSms,
+  turnOnSms,
+} from '../../db/smsSync';
 import { fonts, getThemeChoice, setThemeChoice, useTheme, type ThemeChoice } from '../../theme';
 import { common, plural } from '../../i18n/common';
 import { defineStrings, flipX, isArabic, lang, setLang, type Lang } from '../../i18n/lang';
@@ -66,6 +77,11 @@ const s = defineStrings({
     smsOnOpen: 'Reads new ones when you open the app',
     off: 'Off',
     allowSms: 'Allow SMS in Android settings to use this.',
+    apps: 'Bank app notifications',
+    appsOff: 'For payments your bank’s app shows but doesn’t text',
+    appsOn: (names: string) => `Reads only: ${names}`,
+    appsNone: 'No app matches yet. Name each card after its bank',
+    appsBlocked: 'Still off. If Android blocks it: App info → ⋮ → Allow restricted settings',
     lock: 'Fingerprint lock',
     lockOn: 'Asks for your fingerprint to open',
     lockFailed: 'Not turned on: the fingerprint didn’t match.',
@@ -115,6 +131,11 @@ const s = defineStrings({
     smsOnOpen: 'يقرأ الرسائل الجديدة عند فتح التطبيق',
     off: 'متوقف',
     allowSms: 'اسمح بقراءة الرسائل من إعدادات أندرويد لتفعيله.',
+    apps: 'إشعارات تطبيقات البنوك',
+    appsOff: 'للمدفوعات التي يعرضها تطبيق البنك ولا يرسل بها رسالة',
+    appsOn: (names: string) => `يقرأ فقط: ${names}`,
+    appsNone: 'لا يوجد تطبيق مطابق بعد. سمِّ كل بطاقة باسم بنكها',
+    appsBlocked: 'ما زال متوقفًا. إذا منعه أندرويد: معلومات التطبيق ← ⋮ ← السماح بالإعدادات المقيَّدة',
     lock: 'قفل البصمة',
     lockOn: 'يطلب بصمتك عند الفتح',
     lockFailed: 'لم يُفعَّل: البصمة غير مطابقة.',
@@ -267,6 +288,7 @@ export default function Settings() {
             {app.map((item, i) => row(item, money.length + i))}
             <LockRow />
             <SmsRow />
+            <AppsRow />
             <UpdateRow />
           </Card>
         </Section>
@@ -323,6 +345,50 @@ function SmsRow() {
           else setNote(s.allowSms);
         }}
         accessibilityLabel={s.sms}
+      />
+    </View>
+  );
+}
+
+/** Reading bank apps' notifications. Android itself holds the switch, so either way it opens Android's page. */
+function AppsRow() {
+  const theme = useTheme();
+  const db = useSQLiteContext();
+  const [on, setOn] = useState(readsApps);
+  const [names, setNames] = useState<string[] | null>(null);
+  // You went to Android's page to turn it on.
+  const [asked, setAsked] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      const look = () => {
+        setOn(readsApps());
+        if (readsApps()) chooseApps(db).then(setNames, () => {});
+      };
+      look();
+      const sub = AppState.addEventListener('change', (state) => state === 'active' && look());
+      return () => sub.remove();
+    }, [db]),
+  );
+  if (!appsSupported()) return null;
+  const blocked = asked && !on;
+  return (
+    <View style={styles.row}>
+      <View style={[styles.icon, { backgroundColor: theme.raised }]}>
+        <BellRing color={on ? theme.success : theme.text} size={18} />
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={[styles.title, { color: theme.text }]}>{s.apps}</Text>
+        <Text style={[styles.summary, { color: blocked || (on && names?.length === 0) ? theme.warning : theme.muted }]}>
+          {blocked ? s.appsBlocked : !on || !names ? s.appsOff : names.length ? s.appsOn(names.join(', ')) : s.appsNone}
+        </Text>
+      </View>
+      <Toggle
+        value={on}
+        onValueChange={async (value) => {
+          await openAppAccess(db);
+          setAsked(value);
+        }}
+        accessibilityLabel={s.apps}
       />
     </View>
   );

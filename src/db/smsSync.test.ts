@@ -17,7 +17,7 @@ import {
 } from './repo';
 import { exportBackup, restoreBackup } from './backup';
 import { initializeDatabase } from './schema';
-import { rereadSms, smsArrived, syncSms, turnOnSms } from './smsSync';
+import { chooseApps, rereadSms, smsArrived, syncSms, turnOffSms, turnOnSms } from './smsSync';
 
 const mockStore = new Map<string, string>();
 jest.mock('expo-sqlite/kv-store', () => ({
@@ -30,12 +30,24 @@ jest.mock('expo-sqlite/kv-store', () => ({
   },
 }));
 
+/** The phone's apps, and what the chosen ones have shown that we haven't read yet. */
+const mockApps = {
+  allowed: false,
+  installed: [] as { id: string; label: string }[],
+  chosen: [] as string[],
+  waiting: [] as { from: string; body: string; date: number }[],
+};
 const mockInbox: { from: string; body: string; date: number }[] = [];
 jest.mock('../../modules/sms-reader', () => ({
   SmsReader: {
     hasPermission: () => true,
     requestPermission: async () => true,
     readSince: async (since: number) => mockInbox.filter((m) => m.date > since),
+    readsApps: () => mockApps.allowed,
+    launcherApps: async () => mockApps.installed,
+    setApps: (ids: string[]) => void (mockApps.chosen = ids),
+    waitingFromApps: async () => [...mockApps.waiting],
+    dropFromApps: (count: number) => void mockApps.waiting.splice(0, count),
   },
 }));
 // The app's own screens and database driver aren't needed: the test brings its own database.
@@ -88,6 +100,7 @@ let db: SQLiteDatabase;
 beforeEach(async () => {
   mockStore.clear();
   mockInbox.length = 0;
+  Object.assign(mockApps, { allowed: false, installed: [], chosen: [], waiting: [] });
   mockShown.length = 0;
   db = openDb();
   mockOpen.db = db;
@@ -189,6 +202,7 @@ test('wallet ads an older version put in Review go away; real messages stay', as
   const add = (raw: string, source: number) =>
     db.runAsync("INSERT INTO transactions (created_at, kind, direction, amount, source_id, status, raw_text) VALUES (?, 'spend', 'out', 6000, ?, 'review', ?)", 1, source, raw);
   await add(ad, 2);
+  await add('هنرجعلك الرسوم! دلوقتي تقدر تسحب لحد 20,000 من محفظتك وهيرجعلك %100 من الرسوم. للاستمتاع بعرض السحب كلم #111#', 2);
   await add('Card 3906: EGP 60.00 at NOON', 1);
   mockStore.delete('sms-parser');
   await syncSms(db);
@@ -357,5 +371,153 @@ test("money sent to someone else is spending, with InstaPay's fee inside the amo
   await syncSms(db);
   expect(await left(db, 'daily')).toBe(-550);
   expect((await getRecent(db)).map((r) => [r.kind, r.amount])).toEqual([['spend', 550]]);
+  expect(await getReviewItems(db)).toHaveLength(1);
+});
+
+// Cards whose bank shows a notification in its own app, with or without an SMS as well. All texts here are made up.
+const spent = (amount: string, place = 'DiDi') => `Payment successful\nYou spent EGP ${amount} at ${place}`;
+const notify = async (body: string, date = Date.now() + 1000, from = 'Telda') => {
+  mockApps.waiting.push({ from, body, date });
+  await smsArrived({ app: true });
+};
+const teldaPhone = async () => {
+  mockApps.allowed = true;
+  await setMainAccount('daily');
+  await addSource(db, { name: 'Telda Card', identifier: '4410', accounts: ['daily'] });
+};
+
+test('a card payment that only the bank app announces is recorded, without the card number in it', async () => {
+  await teldaPhone();
+  await notify(spent('57.90'));
+  expect(await left(db, 'daily')).toBe(-5790);
+  expect((await getRecent(db)).map((r) => r.merchant)).toEqual(['DiDi']);
+  expect(mockApps.waiting).toHaveLength(0);
+});
+
+test('app notifications are read with SMS reading off', async () => {
+  await teldaPhone();
+  await turnOffSms();
+  arrive(paid(150));
+  await notify(spent('57.90'));
+  expect(await left(db, 'daily')).toBe(-5790);
+});
+
+test('nothing is read from apps once access is taken away', async () => {
+  await teldaPhone();
+  mockApps.allowed = false;
+  await notify(spent('57.90'));
+  expect(await left(db, 'daily')).toBe(0);
+});
+
+test('a bank that sends both an SMS and a notification counts once, whichever comes first', async () => {
+  await teldaPhone();
+  const at = Date.now() + 1000;
+  const sms = (amount: string) => ({ from: 'Telda', body: `Your card 4410 was debited with EGP ${amount} at NOON`, date: at + 4000 });
+  await notify(spent('80.00', 'NOON'), at);
+  await smsArrived(sms('80.00'));
+  await smsArrived(sms('35.00'));
+  await notify(spent('35.00', 'NOON'), at + 5000);
+  expect(await left(db, 'daily')).toBe(-11500);
+  expect(await getReviewItems(db)).toHaveLength(0);
+});
+
+test('two equal payments, each with an SMS and a notification, are two', async () => {
+  await teldaPhone();
+  const at = Date.now() + 1000;
+  const sms = (n: number, date: number) => ({ from: 'Telda', body: `Card 4410 debited with EGP 20.00 at METRO. Ref abc12${n}`, date });
+  await notify(spent('20.00', 'METRO'), at);
+  await smsArrived(sms(1, at + 1000));
+  await notify(spent('20.00', 'METRO'), at + 120_000);
+  await smsArrived(sms(2, at + 121_000));
+  expect(await left(db, 'daily')).toBe(-4000);
+});
+
+test('two equal payments that only the app announces: the second asks, it is never dropped', async () => {
+  await teldaPhone();
+  const at = Date.now() + 1000;
+  await notify(spent('20.00', 'METRO'), at);
+  await notify(spent('20.00', 'METRO'), at + 5000); // The app showing it again.
+  await notify(spent('20.00', 'METRO'), at + 180_000);
+  expect(await left(db, 'daily')).toBe(-2000);
+  expect(await getReviewItems(db)).toHaveLength(1);
+});
+
+test("a transfer's SMS takes over from its notification: its fee and reference count", async () => {
+  await phone();
+  mockApps.allowed = true;
+  const at = Date.now() + 1000;
+  await notify('You sent EGP 5.00 to AHMED', at);
+  await smsArrived({ from: 'BDC', body: bdcSent, date: at + 4000 });
+  expect(await left(db, 'daily')).toBe(-550);
+  await smsArrived({ from: 'QNB EGYPT', body: qnbGot, date: at + 5000 });
+  expect(await left(db, 'daily')).toBe(0);
+  expect(await getReviewItems(db)).toHaveLength(1);
+  // Settled as a move by now: a notification that comes last adds nothing.
+  await notify('You sent EGP 5.00 to AHMED ALI', at + 6000);
+  expect(await left(db, 'daily')).toBe(0);
+  expect(await getReviewItems(db)).toHaveLength(1);
+});
+
+test('offers and notifications with no amount: never recorded by themselves', async () => {
+  await teldaPhone();
+  await notify('Make your first deposit today and start investing');
+  expect(await getReviewItems(db)).toHaveLength(0);
+  await notify('Get EGP 20 back when you have spent on your next purchase');
+  await notify('Your payment of EGP 57.90 at DiDi was declined', Date.now() + 2000);
+  expect(await left(db, 'daily')).toBe(0);
+  expect((await getReviewItems(db)).map((r) => r.amount)).toEqual([2000]);
+});
+
+test('an amount in words we do not know waits for review instead of vanishing', async () => {
+  await teldaPhone();
+  await notify('DiDi\nEGP 57.90');
+  await notify('Try gold funds from less than EGP 100', Date.now() + 2000);
+  expect(await left(db, 'daily')).toBe(0);
+  expect((await getReviewItems(db)).map((r) => r.amount)).toEqual([5790]);
+});
+
+test('two cards at one bank and no number in the notification: you say which', async () => {
+  await teldaPhone();
+  await addSource(db, { name: 'Telda second', identifier: '6603', accounts: ['personal'] });
+  await notify(spent('57.90'));
+  expect(await left(db, 'daily')).toBe(0);
+  expect(await getReviewItems(db)).toHaveLength(1);
+});
+
+test("the phone is told to pass on only your cards' apps", async () => {
+  mockApps.installed = [
+    { id: 'io.telda.app', label: 'Telda' },
+    { id: 'com.whatsapp', label: 'WhatsApp' },
+  ];
+  await teldaPhone();
+  expect(await chooseApps(db)).toEqual(['Telda']);
+  expect(mockApps.chosen).toEqual(['io.telda.app']);
+});
+
+test('a backup keeps where a payment was read from', async () => {
+  await teldaPhone();
+  const at = Date.now() + 1000;
+  await notify(spent('80.00'), at);
+  await restoreBackup(db, await exportBackup(db));
+  await smsArrived({ from: 'Telda', body: 'Card 4410 debited with EGP 80.00 at DiDi', date: at + 4000 });
+  expect(await left(db, 'daily')).toBe(-8000);
+});
+
+test("a payment app and the bank behind it announce one payment: the second asks", async () => {
+  await teldaPhone();
+  await addSource(db, { name: 'Fawry Card', identifier: '6603', accounts: ['daily'] });
+  const at = Date.now() + 1000;
+  await notify('You paid EGP 90.00 at NOON', at, 'myFawry');
+  await smsArrived({ from: 'CIB', body: paid(90, 'NOON'), date: at + 3000 });
+  expect(await left(db, 'daily')).toBe(-9000);
+  expect(await getReviewItems(db)).toHaveLength(1);
+});
+
+test('an app that announces one payment in several steps records it once', async () => {
+  await teldaPhone();
+  const at = Date.now() + 1000;
+  await notify('You are paying EGP 79.10. Purchase approved', at);
+  await notify(spent('79.10'), at + 150_000);
+  expect(await left(db, 'daily')).toBe(-7910);
   expect(await getReviewItems(db)).toHaveLength(1);
 });

@@ -1,8 +1,12 @@
+import { cardsOfApp } from './bankApps';
 import type { AccountKey } from './budget';
 import { parseMessage, transferLeg } from './parser';
 
 /** `accounts`: the ones this card or wallet pays from; none means whatever fits (usual place, then main). */
-export type SmsSource = { id: number; identifier: string; accounts: AccountKey[] };
+export type SmsSource = { id: number; name: string; identifier: string; accounts: AccountKey[] };
+
+/** An SMS, or (`app`) a notification a bank's own app showed: `from` is then the app's name. */
+export type Message = { body: string | null; from?: string | null; app?: boolean };
 
 export type ImportItem = {
   createdAt: number;
@@ -14,6 +18,8 @@ export type ImportItem = {
   /** False when it's not clear whether money went out, or from which account: it can only be reviewed. */
   sure: boolean;
   raw: string;
+  /** Read from a notification of the bank's app, not an SMS. */
+  app: boolean;
 };
 
 const placeKey = (merchant: string) => merchant.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -37,7 +43,7 @@ export function cardAccount(accounts: AccountKey[], usual: AccountKey | null | u
  * amount but no clear direction it counts as spending we're not sure of; with neither, the message is skipped.
  */
 export function smsToItems(
-  messages: { body: string | null; date: number; from?: string | null }[],
+  messages: (Message & { date: number })[],
   sources: SmsSource[],
   placeRules: Record<string, AccountKey>,
   main: AccountKey = 'daily',
@@ -46,7 +52,14 @@ export function smsToItems(
   const items: ImportItem[] = [];
   for (const m of messages) {
     if (!m.body) continue;
-    const parsed = parseMessage(m.body, keys, m.from ?? null);
+    const appCards = m.app ? cardsOfApp(m.from ?? '', sources) : [];
+    if (m.app && appCards.length === 0) continue; // Its card was removed or renamed.
+    const parsed = parseMessage(
+      m.body,
+      keys,
+      m.from ?? null,
+      appCards.map((s) => ({ sourceId: s.id, identifier: s.identifier })),
+    );
     if (!parsed || (parsed.direction === null && parsed.amountPiasters === null)) continue;
     const moneyIn = parsed.direction === 'in';
     const source = sources.find((s) => s.id === parsed.sourceId)!;
@@ -59,8 +72,9 @@ export function smsToItems(
       merchant: parsed.merchant,
       account: moneyIn ? null : from.account,
       sourceId: source.id,
-      sure: parsed.direction !== null && (moneyIn || from.sure),
+      sure: parsed.direction !== null && !parsed.guessed && (moneyIn || from.sure),
       raw: m.body,
+      app: m.app ?? false,
     });
   }
   return items;
@@ -81,10 +95,10 @@ export type Leg = { id: number; sourceId: number; createdAt: number; raw: string
 /** One side of a transfer that names no card of yours: its reference alone can show it's yours. The text isn't kept. */
 export type Stray = { ref: string; amount: number; fee: number; direction: 'in' | 'out'; from: string | null };
 
-export function strayLegs(messages: { body: string | null; from?: string | null }[], sources: SmsSource[]): Stray[] {
+export function strayLegs(messages: Message[], sources: SmsSource[]): Stray[] {
   const keys = sources.map((s) => ({ sourceId: s.id, identifier: s.identifier }));
   return messages.flatMap((m) => {
-    const leg = m.body && !parseMessage(m.body, keys, m.from ?? null) ? transferLeg(m.body) : null;
+    const leg = m.body && !m.app && !parseMessage(m.body, keys, m.from ?? null) ? transferLeg(m.body) : null;
     return leg ? [{ ...leg, from: m.from ?? null }] : [];
   });
 }

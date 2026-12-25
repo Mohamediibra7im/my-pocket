@@ -3,7 +3,8 @@ import Storage from 'expo-sqlite/kv-store';
 import { removeFromPlan, splitIncome, type AccountKey, type ExtraKey, type Plan } from '../core/budget';
 import type { Debt, DebtDirection } from '../core/debts';
 import type { IncomeType } from '../core/incomeTypes';
-import { isWalletAd, messageRef } from '../core/parser';
+import { matchBank } from '../core/banks';
+import { feeInside, isWalletAd, messageRef } from '../core/parser';
 import { ownTransfers, type ImportItem, type Leg, type Stray } from '../core/smsImport';
 import { nextRenewal, type Cycle, type Subscription } from '../core/subscriptions';
 import { defineStrings } from '../i18n/lang';
@@ -816,10 +817,10 @@ export async function confirmMoveReview(db: SQLiteDatabase, id: number, from: Ac
 /** The same message text within this many ms is one message sent twice. */
 const SAME_MESSAGE_WINDOW = 10 * 60_000;
 
-/** Drops review items that repeat an earlier message (same text, sent again within minutes). */
+/** Drops review items that repeat an earlier SMS (same text, sent again within minutes). An app's are told apart when added. */
 export async function removeDuplicateReviews(db: SQLiteDatabase) {
   await db.runAsync(
-    `DELETE FROM transactions WHERE status = 'review' AND raw_text IS NOT NULL AND EXISTS (
+    `DELETE FROM transactions WHERE status = 'review' AND raw_text IS NOT NULL AND from_app = 0 AND EXISTS (
        SELECT 1 FROM transactions t2
         WHERE t2.raw_text = transactions.raw_text AND t2.id < transactions.id
           AND ABS(t2.created_at - transactions.created_at) < ?)`,
@@ -880,6 +881,51 @@ const sameText = (a: string, b: string) => spaced(a) === spaced(b);
 /** Spending typed in by hand within this many ms of a message for the same amount is likely the same one. */
 const HAND_ENTERED_WINDOW = 2 * 3_600_000;
 
+/** An app's notification with the same text within this many ms is the same one shown again. */
+const SHOWN_AGAIN_WINDOW = 60_000;
+
+/**
+ * The same payment, already read from the other channel: a bank can send an SMS and show a
+ * notification in its app for one payment. Same bank, amount and direction, within minutes; the
+ * amounts are compared without InstaPay's fee, which only one of the two may add. A payment settled
+ * as a move between your accounts still counts as read.
+ */
+async function otherChannel(db: SQLiteDatabase, it: ImportItem) {
+  if (it.amount === null) return null;
+  const rows = await db.getAllAsync<{
+    id: number;
+    kind: string;
+    status: string;
+    amount: number;
+    raw_text: string;
+    source_id: number;
+    name: string;
+    own: string;
+    split: number;
+  }>(
+    `SELECT t.id, t.kind, t.status, t.amount, t.raw_text, t.source_id, s.name,
+            (SELECT name FROM sources WHERE id = ?) AS own,
+            EXISTS (SELECT 1 FROM transactions c WHERE c.parent_id = t.id) AS split
+       FROM transactions t JOIN sources s ON s.id = t.source_id
+      WHERE t.raw_text IS NOT NULL AND t.amount IS NOT NULL AND t.from_app = ? AND t.direction = ? AND ABS(t.created_at - ?) < ?
+      ORDER BY ABS(t.created_at - ?)`,
+    it.sourceId,
+    it.app ? 0 : 1,
+    it.kind === 'spend' ? 'out' : 'in',
+    it.createdAt,
+    SAME_MESSAGE_WINDOW,
+    it.createdAt,
+  );
+  const moved = it.amount - feeInside(it.raw, it.amount);
+  return (
+    rows.find((row) => {
+      const bank = matchBank(row.name);
+      const sameBank = row.source_id === it.sourceId || (bank !== null && bank === matchBank(row.own));
+      return sameBank && row.amount - feeInside(row.raw_text, row.amount) === moved;
+    }) ?? null
+  );
+}
+
 export type AutoRecorded = { id: number; amount: number; merchant: string | null; account: AccountKey };
 
 /**
@@ -891,15 +937,33 @@ export async function addMessageItems(db: SQLiteDatabase, items: (ImportItem & {
   let toReview = 0;
   const handled = await handledMessages();
   for (const it of items) {
-    if (wasHandled(handled, it.createdAt, it.raw)) continue;
+    // A notification keeps its exact time, so only that one is a repeat; two can well have the same length.
+    if (it.app ? handled.has(messageKey(it.createdAt, it.raw)) : wasHandled(handled, it.createdAt, it.raw)) continue;
     // Banks and wallets sometimes send the same message twice, seconds apart: one transaction. So is
     // a message read as it arrived and again from the inbox, where its spaces and time can differ a little.
-    const near = await db.getAllAsync<{ raw_text: string }>(
-      'SELECT raw_text FROM transactions WHERE raw_text IS NOT NULL AND ABS(created_at - ?) < ?',
+    const near = await db.getAllAsync<{ id: number; raw_text: string; created_at: number; amount: number | null; from_app: number }>(
+      'SELECT id, raw_text, created_at, amount, from_app FROM transactions WHERE raw_text IS NOT NULL AND ABS(created_at - ?) < ?',
       it.createdAt,
       SAME_MESSAGE_WINDOW,
     );
-    if (near.some((row) => sameText(row.raw_text, it.raw))) continue;
+    const window = it.app ? SHOWN_AGAIN_WINDOW : SAME_MESSAGE_WINDOW;
+    if (near.some((row) => sameText(row.raw_text, it.raw) && Math.abs(row.created_at - it.createdAt) < window)) continue;
+    const twin = await otherChannel(db, it);
+    if (twin && it.app) continue;
+    if (twin && twin.status === 'review' && twin.kind !== 'transfer') {
+      // The SMS says more (the card, the reference): it takes the notification's place in Review.
+      await db.runAsync('DELETE FROM transactions WHERE id = ?', twin.id);
+    } else if (twin) {
+      await db.runAsync(
+        'UPDATE transactions SET raw_text = ?, from_app = 0, source_id = ?, amount = ? WHERE id = ?',
+        it.raw,
+        it.sourceId,
+        // With InstaPay's fee, if the SMS shows there was one. A payment split between accounts keeps its sum.
+        twin.kind === 'transfer' || twin.split ? twin.amount : it.amount,
+        twin.id,
+      );
+      continue;
+    }
     // You may have added it yourself already: ask instead of counting it twice.
     const typed =
       it.auto &&
@@ -909,10 +973,13 @@ export async function addMessageItems(db: SQLiteDatabase, items: (ImportItem & {
         it.createdAt,
         HAND_ENTERED_WINDOW,
       ));
-    const auto = it.auto && !typed;
+    // An app can announce one payment in steps, and a payment app's can be about another bank's card, which
+    // texts too. The same amount minutes apart is that, or a second payment: only you know.
+    const maybeAgain = near.some((row) => row.id !== twin?.id && row.amount === it.amount && (it.app || row.from_app));
+    const auto = it.auto && !typed && !maybeAgain;
     const { lastInsertRowId } = await db.runAsync(
-      `INSERT INTO transactions (created_at, kind, direction, amount, account_key, source_id, merchant, status, raw_text)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO transactions (created_at, kind, direction, amount, account_key, source_id, merchant, status, raw_text, from_app)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       it.createdAt,
       it.kind,
       it.kind === 'spend' ? 'out' : 'in',
@@ -922,6 +989,7 @@ export async function addMessageItems(db: SQLiteDatabase, items: (ImportItem & {
       it.merchant,
       auto ? 'confirmed' : 'review',
       it.raw,
+      it.app ? 1 : 0,
     );
     if (auto) recorded.push({ id: lastInsertRowId, amount: it.amount!, merchant: it.merchant, account: it.account! });
     else toReview++;

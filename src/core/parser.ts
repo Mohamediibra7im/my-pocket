@@ -12,6 +12,8 @@ export type ParsedMessage = {
   feePiasters: number;
   merchant: string | null;
   needsReview: boolean;
+  /** From a bank's app, and either the card or the payment itself is a guess: only you can confirm it. */
+  guessed: boolean;
 };
 
 // Letters we treat as word characters (Latin + Arabic), instead of \p{L}.
@@ -22,16 +24,27 @@ const L = 'A-Za-z\\u0600-\\u06FF';
  * user's source identifiers, or (wallets) comes from that wallet's sender: a wallet's "sent"
  * message names the other person's number, never yours; ads from that sender are skipped. Anything
  * unclear is left null so the transaction lands in "Review" instead of being guessed.
+ * `appCards`: for a notification from a bank's own app, your cards at that bank. It rarely names the card.
  */
-export function parseMessage(rawText: string, sources: SourceKey[], from: string | null = null): ParsedMessage | null {
+export function parseMessage(
+  rawText: string,
+  sources: SourceKey[],
+  from: string | null = null,
+  appCards: SourceKey[] = [],
+): ParsedMessage | null {
   const text = normalizeDigits(rawText);
   if (notDone.test(text)) return null;
   const named = sources.find((s) => identifierRegex(s.identifier).test(text));
-  const source = named ?? walletBySender(from, sources);
+  const source = named ?? appCards[0] ?? walletBySender(from, sources);
   if (!source) return null;
   // Wallets also text ads from the same sender: without your number, it has to read like a payment.
-  if (!named && (isAd(text) || !mentionsPayment(text))) return null;
+  // Your bank's own app may use words we don't know: unless it's an offer, that waits for review.
+  const unknown = !mentionsPayment(text) && (appCards.length === 0 || maybeOffer.test(text));
+  if (!named && (isAd(text) || unknown)) return null;
   const { amountPiasters, direction, feePiasters } = readMoney(text);
+  // Bank apps and wallets also announce offers and news. With no amount, only an operation's number or
+  // your new balance shows it was a payment; an app's always has its amount.
+  if (!named && amountPiasters === null && (appCards.length > 0 || !receipt.test(text))) return null;
   return {
     sourceId: source.sourceId,
     amountPiasters,
@@ -39,6 +52,7 @@ export function parseMessage(rawText: string, sources: SourceKey[], from: string
     feePiasters,
     merchant: findMerchant(text),
     needsReview: amountPiasters === null || direction === null,
+    guessed: !named && appCards.length > 0 && (appCards.length > 1 || maybeOffer.test(text)),
   };
 }
 
@@ -103,7 +117,11 @@ const maybeNotPaid =
 
 // Gifts, offers and prize draws. "خصم" is also a discount and "سحب" a draw, so these outrank the payment words.
 const adWords =
-  /مبروك|كسبت|[إا]كسب|هديتك|هدايا|[إا]ستمتع|مستنياك|عروض|بمناسبة|سحب على|خصم\s*(?:\d+\s*[%٪]|يصل|حتى|لحد)|[%٪]\s*خصم|congratulations|you(?:'ve| have)? won|win up to|\d\s*% (?:off|discount)/i;
+  /مبروك|كسبت|[إا]كسب|هديتك|هدايا|ستمتع|ستمتاع|[بل]عرض|ه[ينت]رجعلك|مستنياك|عروض|بمناسبة|سحب على|خصم\s*(?:\d+\s*[%٪]|يصل|حتى|لحد)|[%٪]\s*خصم|congratulations|you(?:'ve| have)? won|win up to|\d\s*% (?:off|discount)/i;
+// An app's offer can use a payment's words ("when you've spent", "your next purchase"), but so can a real
+// payment ("you earned 5 points"). Review decides.
+const maybeOffer =
+  /\b(?:get|earn(?:ed)?|win|invite|offers?|up to|less than|when you|if you|every time|don'?t miss|(?:first|next) (?:deposit|purchase|payment|order|transfer))\b|(?<![\u0600-\u06FF])(?:احصل|وفر|لحد|[إا]دعو|عرض)(?![\u0600-\u06FF])/i;
 // What only a real operation has: its number, or your balance after it.
 const receipt = /رقم (?:العملية|المعاملة)|رصيد(?:ك| حسابك)|\bref(?:erence)?\b|transaction (?:id|no|number)|current .{0,30}balance/i;
 const isAd = (text: string) => adWords.test(text) && !receipt.test(text);
@@ -159,9 +177,12 @@ const balanceWords = ['رصيد', 'المتاح', 'balance', 'available'];
 // No currency next to it: "… وخصم 25.50 من محفظتك", "بمبلغ 300".
 const bareAmount = new RegExp(`(?:خصم|مبلغ|بمبلغ)\\s*${NUM}`);
 
+// The most an offer gives ("cashback up to 100 EGP"), often at the end of a real payment's message.
+const upTo = /(?:لحد|حتى|يصل [إا]لى|\bup to)\s*$/i;
+
 function findAmount(text: string): number | null {
   for (const m of text.matchAll(amountRegex)) {
-    if (!isBalance(text, m.index!)) return toPiasters(m[1] ?? m[2]);
+    if (!isBalance(text, m.index!) && !upTo.test(text.slice(0, m.index!))) return toPiasters(m[1] ?? m[2]);
   }
   const bare = text.match(bareAmount);
   return bare ? toPiasters(bare[1]) : null;

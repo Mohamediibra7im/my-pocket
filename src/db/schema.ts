@@ -94,6 +94,10 @@ export async function ensureColumns(db: SQLiteDatabase) {
   if (!txColumns.includes('to_account')) await db.execAsync('ALTER TABLE transactions ADD COLUMN to_account TEXT');
   // What kind of money came in (core/incomeTypes); null on rows from before types existed.
   if (!txColumns.includes('income_type')) await db.execAsync('ALTER TABLE transactions ADD COLUMN income_type TEXT');
+  // 1: read from a notification of the bank's app, so an SMS about the same payment can take its place.
+  if (!txColumns.includes('from_app')) {
+    await db.execAsync('ALTER TABLE transactions ADD COLUMN from_app INTEGER NOT NULL DEFAULT 0');
+  }
   // The accounts each card or wallet pays from, as "daily,acc-1" (empty: any).
   const sourceColumns = (await db.getAllAsync<{ name: string }>('PRAGMA table_info(sources)')).map((c) => c.name);
   if (!sourceColumns.includes('accounts')) await db.execAsync('ALTER TABLE sources ADD COLUMN accounts TEXT');

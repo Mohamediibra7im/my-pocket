@@ -5,6 +5,14 @@
   <uses-permission android:name="android.permission.RECEIVE_SMS" />
   <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+  <!-- To find your banks' apps by name, among those that can be opened. -->
+  <queries>
+    <intent>
+      <action android:name="android.intent.action.MAIN" />
+      <category android:name="android.intent.category.LAUNCHER" />
+    </intent>
+  </queries>
+
   <application>
     <!-- Only Android itself holds BROADCAST_SMS, so no other app can fake an arrival. -->
     <receiver
@@ -16,5 +24,14 @@
       </intent-filter>
     </receiver>
     <service android:name=".SmsTaskService" android:exported="false" />
+    <!-- Bank apps' notifications, for cards that send no SMS. Off until you allow it in Android's settings. -->
+    <service
+      android:name=".AppNotificationListener"
+      android:exported="false"
+      android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+      <intent-filter>
+        <action android:name="android.service.notification.NotificationListenerService" />
+      </intent-filter>
+    </service>
   </application>
 </manifest>

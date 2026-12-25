@@ -315,7 +315,7 @@
   },
   "privacyPage": {
     "title": "Privacy policy",
-    "updated": "Last updated: 22 December 2026",
+    "updated": "Last updated: 25 December 2026",
     "intro": "My Pocket is a budgeting app for Android. It was built so your money stays your business: everything you enter, and everything it reads, is kept on your phone. This page explains exactly what that means.",
     "sections": [
       {
@@ -332,6 +332,14 @@
           "Android also tells the app when a new message arrives, even while the app is closed, so a payment is recorded and shown in a notification right away.",
           "Messages are read on the phone. Messages that aren't from a bank or wallet are ignored and not stored. Messages are never uploaded, shared or sold.",
           "You can refuse or remove the SMS permission at any time in Android settings and add payments by hand instead."
+        ]
+      },
+      {
+        "title": "Notifications from bank apps",
+        "body": [
+          "Some banks announce a payment only in their own app. If you turn this on in Android settings, My Pocket reads the notifications of the bank apps that match the cards you added, and turns them into payments.",
+          "Android's permission covers the notifications of every app, but My Pocket checks which app each one is from first and drops all others without reading, storing or sharing them.",
+          "It is off until you turn it on, and you can turn it off at any time in Android settings. What it reads stays on the phone."
         ]
       },
       {

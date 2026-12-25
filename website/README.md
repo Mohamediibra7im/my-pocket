@@ -35,11 +35,11 @@ Text lives in `messages/ar.json` and `messages/en.json`. Site URL and author are
 
 ## Releasing a new APK
 
-The app's Settings → App updates, and a background check about twice a day, read `public/version.json`. When its `runtimeVersion` differs from the installed app's, the app tells the user a new version is out and links to the APK.
+The app's Settings → App updates, and a background check about twice a day, read `public/version.json`. When its `runtimeVersion` differs from the installed app's and its `versionCode` is higher, the app tells the user a new version is out and links to the APK.
 
 1. Build it from the app folder: `npx eas-cli@latest build --platform android --profile preview`.
 2. Download the APK to `public/my-pocket.apk` (it's committed, so every deploy serves it).
-3. Set `runtimeVersion` in `public/version.json` to the build's runtime version (shown by `npx eas-cli@latest build:view <id>`).
+3. Set `runtimeVersion` and `versionCode` in `public/version.json` to the build's (shown by `npx eas-cli@latest build:view <id>`).
 4. Commit and push to `main`: Vercel builds and deploys the site.
 
 Code-only changes don't need a new APK: publish them with `npx eas-cli@latest update --channel preview` from the app folder.

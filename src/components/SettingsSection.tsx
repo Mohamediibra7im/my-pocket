@@ -60,7 +60,7 @@ const s = defineStrings({
       'Each shop uses the account you last chose for it. A new shop uses your main account if it’s one of these; if not, it waits for review.',
     kept: {
       daily: 'Used for your daily spending',
-      personal: 'Used for your weekly allowance',
+      personal: 'Used for your subscriptions',
       savings: 'Used for your goals',
     } as Record<string, string>,
     titles: {
@@ -150,7 +150,7 @@ const s = defineStrings({
       'كل متجر يستخدم آخر حساب اخترته له. المتجر الجديد يستخدم حسابك الرئيسي إن كان من بينها، وإلا ينتظر مراجعتك.',
     kept: {
       daily: 'يُستخدم لمصروفك اليومي',
-      personal: 'يُستخدم لمصروفك الأسبوعي',
+      personal: 'يُستخدم لاشتراكاتك',
       savings: 'يُستخدم لأهدافك',
     },
     titles: {

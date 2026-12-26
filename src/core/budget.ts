@@ -1,6 +1,6 @@
 // All money is in piasters (1 EGP = 100).
 
-/** The six accounts every install starts with; some have jobs (Daily spends, Personal's weekly money, Savings). */
+/** The six accounts every install starts with; some have jobs (Daily spends, Personal's subscriptions pot, Savings). */
 export type BuiltInKey = 'family' | 'daily' | 'personal' | 'growth' | 'savings' | 'buffer';
 /** A built-in key, or one you added ("acc-…"). */
 export type AccountKey = string;
@@ -118,24 +118,6 @@ export function splitExtra<K extends string>(amount: number, percents: Record<K,
   const biggest = keys.reduce((a, b) => (percents[b] > percents[a] ? b : a));
   parts[biggest] += amount - keys.reduce((sum, k) => sum + parts[k], 0);
   return parts;
-}
-
-/**
- * How much personal money is available this week. Unspent money rolls over,
- * so this is "budget up to and including this week" minus everything spent so far.
- */
-export function weeklyAllowance(input: {
-  personal: number;
-  subscriptionsTarget: number;
-  weeks: number;
-  /** 0-based week of the cycle. */
-  week: number;
-  /** Personal spending so far this cycle (subscriptions excluded). */
-  spent: number;
-}): number {
-  // Whole pounds, rounded down, so the week never shows more than there is.
-  const perWeek = Math.floor((input.personal - input.subscriptionsTarget) / input.weeks / 100) * 100;
-  return perWeek * (input.week + 1) - input.spent;
 }
 
 /** Where income goes: all of it to one account, or a salary by the plan and extra money by the extra percentages. */

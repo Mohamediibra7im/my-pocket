@@ -11,8 +11,6 @@ import { currentTheme, fonts as F, type Theme } from '../theme';
 const s = defineStrings({
   en: {
     leftThisMonth: 'Left this month',
-    thisWeek: (amount: string) => `This week · ${amount} ${common.currency}`,
-    overWeek: (amount: string) => `Over this week by ${amount}`,
     recordYourSalary: 'Record your salary',
     monthStarts: 'Your month starts when it lands',
     accountsLater: "What's left in each account shows here after your first salary.",
@@ -21,8 +19,6 @@ const s = defineStrings({
   },
   ar: {
     leftThisMonth: 'المتبقي هذا الشهر',
-    thisWeek: (amount: string) => `هذا الأسبوع · ${amount} ${common.currency}`,
-    overWeek: (amount: string) => `تجاوزت هذا الأسبوع بـ ${amount}`,
     recordYourSalary: 'سجّل راتبك',
     monthStarts: 'يبدأ شهرك عند وصول الراتب',
     accountsLater: 'المتبقي في كل حساب يظهر هنا بعد أول راتب.',
@@ -73,12 +69,11 @@ function Header({ title, C, t }: { title: string; C: C; t: Theme }) {
 
 const SALARY = 'mypocket://income?type=salary';
 
-/** The month's total, a thin bar of how much is left, and this week's spending money. */
+/** The month's total and a thin bar of how much is left. */
 function Month({ summary, width, C }: { summary: WidgetSummary; width: number; C: C }) {
   const left = summary.left ?? 0;
   const share = summary.allocated > 0 ? Math.max(0, Math.min(1, left / summary.allocated)) : 0;
   const barWidth = Math.max(40, width);
-  const week = summary.week;
   return (
     <FlexWidget style={{ flexDirection: 'column', flexGap: 10, width: 'match_parent', alignItems: start }}>
       <FlexWidget style={{ flexDirection: 'row', alignItems: 'flex-end', flexGap: 4 }}>
@@ -115,14 +110,6 @@ function Month({ summary, width, C }: { summary: WidgetSummary; width: number; C
           }}
         />
       </FlexWidget>
-      {week && (
-        <TextWidget
-          text={week.allowance >= 0 ? s.thisWeek(formatEgp(week.allowance)) : s.overWeek(formatEgp(-week.allowance))}
-          maxLines={1}
-          truncate="END"
-          style={{ fontSize: 13, fontFamily: F.regular, color: week.allowance >= 0 ? C.muted : C.danger }}
-        />
-      )}
     </FlexWidget>
   );
 }
@@ -170,7 +157,7 @@ function Button({ label, uri, C }: { label: string; uri: string; C: C }) {
   );
 }
 
-/** Small: the month left and this week, the whole widget opens the app. */
+/** Small: the month left; the whole widget opens the app. */
 export function PocketSmall({ summary, width }: Props) {
   const t = currentTheme();
   const C = palette(t);

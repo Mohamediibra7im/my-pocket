@@ -24,9 +24,6 @@ export function payTypeSync(): PayType {
 }
 export const setPayType = (pay: PayType) => Storage.setItem(PAY, pay);
 
-/** The day the next month starts on: the salary day, or the 1st when income varies. */
-export const cycleDay = (pay: PayType, salaryDay: number) => (pay === 'varies' ? 1 : salaryDay);
-
 const MAIN = 'main-account';
 const AUTO_FROM = 'sms-auto-from';
 

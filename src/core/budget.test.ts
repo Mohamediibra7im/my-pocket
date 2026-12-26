@@ -6,7 +6,6 @@ import {
   splitExtra,
   splitIncome,
   splitSalary,
-  weeklyAllowance,
   type Plan,
 } from './budget';
 
@@ -101,32 +100,6 @@ describe('splitExtra', () => {
   test('odd amounts lose no piaster to rounding', () => {
     const parts = splitExtra(1_01, defaultPlan.extraPercents);
     expect(parts.savings + parts.growth + parts.personal).toBe(1_01);
-  });
-});
-
-describe('weeklyAllowance', () => {
-  test('personal money minus subscriptions, spread over the weeks', () => {
-    expect(weeklyAllowance({ personal: 2_000 * EGP, subscriptionsTarget: 0, weeks: 4, week: 0, spent: 0 })).toBe(
-      500 * EGP,
-    );
-  });
-
-  test('what is not spent in a week rolls into the next', () => {
-    expect(
-      weeklyAllowance({ personal: 2_000 * EGP, subscriptionsTarget: 0, weeks: 4, week: 1, spent: 180 * EGP }),
-    ).toBe(820 * EGP);
-  });
-
-  test('the subscriptions pot comes out first', () => {
-    expect(
-      weeklyAllowance({ personal: 2_000 * EGP, subscriptionsTarget: 400 * EGP, weeks: 4, week: 0, spent: 0 }),
-    ).toBe(400 * EGP);
-  });
-
-  test('overspending shows as a negative allowance', () => {
-    expect(
-      weeklyAllowance({ personal: 2_000 * EGP, subscriptionsTarget: 0, weeks: 4, week: 0, spent: 650 * EGP }),
-    ).toBe(-150 * EGP);
   });
 });
 

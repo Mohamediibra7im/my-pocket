@@ -12,15 +12,14 @@ const colors = { family: '#1', daily: '#2', personal: '#3', growth: '#4', saving
 const b = (key: string, left: number, allocated: number) => ({ key: key as never, left, allocated });
 
 test('before the first salary there is nothing to show yet', () => {
-  expect(widgetSummary({ cycleStart: null, balances: [], weekly: null }, names, colors)).toEqual({
+  expect(widgetSummary({ cycleStart: null, balances: [] }, names, colors)).toEqual({
     left: null,
     allocated: 0,
-    week: null,
     accounts: [],
   });
 });
 
-test('totals, the week, and the three biggest accounts', () => {
+test('totals and the three biggest accounts', () => {
   const s = widgetSummary(
     {
       cycleStart: 1,
@@ -32,13 +31,11 @@ test('totals, the week, and the three biggest accounts', () => {
         b('buffer', 80000, 100000),
         b('growth', 0, 0),
       ],
-      weekly: { allowance: 36000, week: 0, weeks: 5 },
     },
     names,
     colors,
   );
   expect(s.left).toBe(1272500);
   expect(s.allocated).toBe(1300000);
-  expect(s.week).toEqual({ allowance: 36000, label: 'Week 1 of 5' });
   expect(s.accounts.map((a) => a.name)).toEqual(['Family', 'Daily', 'Personal']);
 });

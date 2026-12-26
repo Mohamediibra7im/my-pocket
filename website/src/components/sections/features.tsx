@@ -2,12 +2,11 @@
 
 import { Archive, ArrowLeftRight, Bell, CalendarClock, FileText, Fingerprint, Languages, LayoutGrid, SunMoon, type LucideIcon } from "lucide-react";
 import { motion } from "motion/react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { SubsScreen } from "@/components/mock/subs-screen";
 import { Bar } from "@/components/motion/bar";
 import { CountUp } from "@/components/motion/count-up";
 import { Reveal, RevealText } from "@/components/motion/reveal";
-import { currency } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const icons: Record<string, LucideIcon> = {
@@ -33,7 +32,6 @@ function Tile({ className, children, delay = 0 }: { className?: string; children
 
 export function Features() {
   const t = useTranslations("features");
-  const locale = useLocale();
   const list = t.raw("list") as { icon: string; title: string; body: string }[];
 
   return (
@@ -45,29 +43,7 @@ export function Features() {
         </Reveal>
       </div>
 
-      <div className="mt-14 grid gap-4 lg:grid-cols-3 lg:grid-rows-[auto_auto]">
-        {/* Weekly money */}
-        <Tile className="lg:col-span-2">
-          <div className="grid gap-8 sm:grid-cols-2 sm:items-end">
-            <div>
-              <h3 className="text-xl font-semibold tracking-tight">{t("weekly.title")}</h3>
-              <p className="mt-2 max-w-sm leading-relaxed text-muted-foreground">{t("weekly.body")}</p>
-            </div>
-            <div>
-              <div className="text-sm text-muted-foreground">{t("weekly.label")}</div>
-              <div className="mt-1 text-5xl font-semibold tracking-tight">
-                <CountUp to={1240} /> <span className="text-lg font-normal text-muted-foreground">{currency(locale)}</span>
-              </div>
-              <div className="mt-4 flex gap-1.5" aria-hidden>
-                {[1, 0.42, 0, 0].map((fill, i) => (
-                  <Bar key={i} value={fill} className="h-2 flex-1" fillClassName="bg-personal" delay={0.3 + i * 0.5} duration={0.6} />
-                ))}
-              </div>
-              <div className="mt-2 text-xs text-muted-foreground">{t("weekly.line")}</div>
-            </div>
-          </div>
-        </Tile>
-
+      <div className="mt-14 grid gap-4 lg:grid-cols-2 lg:grid-rows-[auto_auto]">
         {/* Subscriptions */}
         <Tile className="lg:row-span-2" delay={0.1}>
           <h3 className="text-xl font-semibold tracking-tight">{t("subs.title")}</h3>

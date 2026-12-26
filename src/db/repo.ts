@@ -446,17 +446,6 @@ export async function markUnpaid(db: SQLiteDatabase, subscriptionId: number) {
   if (spend) await deleteTransaction(db, spend.id);
 }
 
-/** Personal money spent in the current cycle, subscription payments included. */
-export async function getPersonalSpent(db: SQLiteDatabase): Promise<number> {
-  const since = (await getCycleStart(db)) ?? 0;
-  const row = await db.getFirstAsync<{ spent: number }>(
-    `SELECT COALESCE(SUM(amount), 0) AS spent FROM transactions
-      WHERE account_key = 'personal' AND kind = 'spend' AND direction = 'out' AND status = 'confirmed' AND created_at >= ?`,
-    since,
-  );
-  return row?.spent ?? 0;
-}
-
 export type TransactionDetail = RecentTransaction & {
   /** The debt this movement pays, if any. */
   debt_id: number | null;

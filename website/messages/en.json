@@ -96,20 +96,13 @@
       },
       {
         "title": "Spend as usual",
-        "body": "Payments are recorded as the messages arrive. Open the app to see what's left this week."
+        "body": "Payments are recorded as the messages arrive. Open the app to see what's left."
       }
     ]
   },
   "features": {
     "title": "Everything a month needs.",
     "lead": "No bank connection and no sign-up. Just the tools to know where your money is.",
-    "weekly": {
-      "title": "What's left this week",
-      "body": "Your daily money divided into weeks, so you know what you can spend today without doing the maths.",
-      "label": "You can spend this week",
-      "amount": "1,240",
-      "line": "Week 2 of 4 · 5 days left"
-    },
     "subs": {
       "title": "Subscriptions and trials",
       "body": "See every renewal coming, save a little each month for the yearly ones, and get reminded before a free trial turns into a charge."
@@ -160,7 +153,7 @@
       {
         "icon": "bell",
         "title": "Notifications",
-        "body": "Each payment as it's recorded, plus payday, family transfer, renewals and month's end."
+        "body": "Each payment as it's recorded, plus payday, family transfer and renewals."
       },
       {
         "icon": "languages",
@@ -213,8 +206,6 @@
     "title": "My Pocket",
     "date": "Friday, 19 December",
     "leftMonth": "Left this month",
-    "canSpend": "You can spend this week",
-    "weekLine": "Week 2 of 4 · 5 days left",
     "accounts": "Accounts",
     "tabs": [
       "Home",

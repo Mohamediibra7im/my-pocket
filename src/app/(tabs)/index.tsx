@@ -3,16 +3,14 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
 import { dueLabel } from '../../core/expected';
 import { todayIso } from '../../core/subscriptions';
-import { countReviewItems, getDebts, getExpected, sweepToSavings, type Expected } from '../../db/repo';
+import { countReviewItems, getDebts, getExpected, type Expected } from '../../db/repo';
 import { debtTotals } from '../../core/debts';
-import type { SweepKey } from '../../core/sweep';
 import {
   ArrowDownLeft,
   ArrowLeftRight,
   BriefcaseBusiness,
   ChevronRight,
   MessageSquareText,
-  PiggyBank,
   HandCoins,
   TriangleAlert,
 } from 'lucide-react-native';
@@ -29,9 +27,6 @@ import { useAccounts } from '../../db/accounts';
 import { Appear } from '../../components/motion';
 import { common, plural, withCurrency } from '../../i18n/common';
 import { defineStrings, flipX, isArabic } from '../../i18n/lang';
-
-const days = (n: number) =>
-  plural(n, { one: 'day', many: 'days' }, { one: 'يوم واحد', two: 'يومين', few: 'أيام', many: 'يومًا' });
 
 const messages = (n: number) =>
   plural(
@@ -51,12 +46,6 @@ const s = defineStrings({
     addIncome: 'Add income',
     leftNow: 'Left now',
     leftMonth: 'Left this month',
-    canSpendWeek: 'You can spend this week',
-    overWeek: 'Over this week by',
-    weekLine: (week: number, weeks: number, daysLeft: number) => `Week ${week} of ${weeks} · ${days(daysLeft)} left`,
-    sweepTitle: 'Month’s end: move leftovers',
-    sweepBody: (savings: string) => `What’s left goes to ${savings}.`,
-    sweepButton: (amount: string, savings: string) => `Move ${withCurrency(amount)} to ${savings}`,
     toReview: (n: number) => `${messages(n)} to review`,
     nothingCounts: 'Nothing counts until you add it',
     overBy: (name: string, amount: string) => `${name} is over by ${withCurrency(amount)}`,
@@ -81,13 +70,6 @@ const s = defineStrings({
     addIncome: 'إضافة دخل',
     leftNow: 'المتبقي الآن',
     leftMonth: 'المتبقي هذا الشهر',
-    canSpendWeek: 'يمكنك صرف هذا الأسبوع',
-    overWeek: 'تجاوزت هذا الأسبوع بـ',
-    weekLine: (week: number, weeks: number, daysLeft: number) =>
-      `الأسبوع ${week} من ${weeks} · باقي ${days(daysLeft)}`,
-    sweepTitle: 'نهاية الشهر: انقل المتبقي',
-    sweepBody: (savings: string) => `ما تبقى يذهب إلى ${savings}.`,
-    sweepButton: (amount: string, savings: string) => `انقل ${withCurrency(amount)} إلى ${savings}`,
     toReview: (n: number) => `${messages(n)} للمراجعة`,
     nothingCounts: 'لا يُحتسب شيء حتى تضيفه',
     overBy: (name: string, amount: string) => `${name} تجاوز الميزانية بـ ${withCurrency(amount)}`,
@@ -107,7 +89,7 @@ const s = defineStrings({
 export default function Home() {
   const theme = useTheme();
   const { names: accountNames, colors: accountColors } = useAccounts();
-  const { balances, cycleStart, weekly, sweep, reload } = useBalances();
+  const { balances, cycleStart } = useBalances();
   const db = useSQLiteContext();
   const [expected, setExpected] = useState<Expected[]>([]);
   const [toReview, setToReview] = useState(0);
@@ -120,21 +102,6 @@ export default function Home() {
     }, [db]),
   );
   const next = expected[0];
-  const sweepRows = sweep ? (Object.entries(sweep) as [SweepKey, number][]).filter(([, v]) => v > 0) : [];
-  const sweepTotal = sweepRows.reduce((sum, [, v]) => sum + v, 0);
-  const [sweeping, setSweeping] = useState(false);
-
-  async function moveLeftovers() {
-    if (!sweep || sweeping) return;
-    setSweeping(true);
-    try {
-      await sweepToSavings(db, sweep);
-      await reload();
-    } finally {
-      setSweeping(false);
-    }
-  }
-
   if (!balances) return null;
 
   // Debts live on Home, always one tap away (before the first salary too).
@@ -188,7 +155,7 @@ export default function Home() {
         {cycleStart === null && (
           <Appear
             index={0}
-            style={[styles.card, styles.sweepCard, { backgroundColor: theme.card, borderColor: theme.line }]}
+            style={[styles.card, styles.startCard, { backgroundColor: theme.card, borderColor: theme.line }]}
           >
             <View style={styles.alertRow}>
               <View style={[styles.comingIcon, { backgroundColor: theme.raised }]}>
@@ -204,9 +171,9 @@ export default function Home() {
             <Pressable
               onPress={() => router.push('/income?type=salary')}
               accessibilityRole="button"
-              style={({ pressed }) => [styles.sweepButton, { backgroundColor: theme.success, opacity: pressed ? 0.8 : 1 }]}
+              style={({ pressed }) => [styles.startButton, { backgroundColor: theme.success, opacity: pressed ? 0.8 : 1 }]}
             >
-              <Text style={[styles.sweepButtonText, { color: theme.background }]}>{s.addIncome}</Text>
+              <Text style={[styles.startButtonText, { color: theme.background }]}>{s.addIncome}</Text>
             </Pressable>
           </Appear>
         )}
@@ -220,78 +187,6 @@ export default function Home() {
             color: accountColors[b.key],
           }))}
         />
-
-        {weekly && (
-          <Appear
-            index={0}
-            style={[styles.card, styles.weekCard, { backgroundColor: theme.card, borderColor: theme.line }]}
-          >
-            <View style={[styles.weekAccent, { backgroundColor: accountColors.personal }]} />
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={[styles.label, { color: theme.muted }]}>
-                {weekly.allowance >= 0 ? s.canSpendWeek : s.overWeek}
-              </Text>
-              <Text
-                style={[
-                  styles.weekAmount,
-                  {
-                    color:
-                      weekly.allowance < 0
-                        ? theme.danger
-                        : weekly.allowance < weekly.perWeek * 0.2
-                          ? theme.warning
-                          : theme.text,
-                  },
-                ]}
-              >
-                {formatEgp(Math.abs(weekly.allowance))}
-                <Text style={[styles.currency, { color: theme.muted }]}> {common.currency}</Text>
-              </Text>
-              <Text style={[styles.small, { color: theme.muted }]}>
-                {s.weekLine(weekly.week + 1, weekly.weeks, weekly.daysLeft)}
-              </Text>
-            </View>
-          </Appear>
-        )}
-
-        {sweepTotal > 0 && (
-          <Appear
-            index={1}
-            style={[styles.card, styles.sweepCard, { backgroundColor: theme.card, borderColor: theme.line }]}
-          >
-            <View style={styles.alertRow}>
-              <View style={[styles.comingIcon, { backgroundColor: theme.raised }]}>
-                <PiggyBank color={accountColors.savings} size={18} />
-              </View>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={[styles.alertTitle, { color: theme.text }]}>{s.sweepTitle}</Text>
-                <Text style={[styles.small, { color: theme.muted }]}>{s.sweepBody(accountNames.savings)}</Text>
-              </View>
-            </View>
-            <View style={styles.sweepList}>
-              {sweepRows.map(([key, value]) => (
-                <View key={key} style={styles.sweepRow}>
-                  <View style={[styles.sweepDot, { backgroundColor: accountColors[key] }]} />
-                  <Text style={[styles.sweepName, { color: theme.text }]}>{accountNames[key]}</Text>
-                  <Text style={[styles.sweepValue, { color: theme.text }]}>{withCurrency(formatEgp(value))}</Text>
-                </View>
-              ))}
-            </View>
-            <Pressable
-              onPress={moveLeftovers}
-              disabled={sweeping}
-              accessibilityRole="button"
-              style={({ pressed }) => [
-                styles.sweepButton,
-                { backgroundColor: theme.success, opacity: pressed || sweeping ? 0.8 : 1 },
-              ]}
-            >
-              <Text style={[styles.sweepButtonText, { color: theme.background }]}>
-                {s.sweepButton(formatEgp(sweepTotal), accountNames.savings)}
-              </Text>
-            </Pressable>
-          </Appear>
-        )}
 
         {toReview > 0 && (
           <Pressable
@@ -422,14 +317,9 @@ export default function Home() {
 
 const styles = StyleSheet.create({
   alertCard: { gap: 12 },
-  sweepCard: { gap: 14 },
-  sweepList: { gap: 8 },
-  sweepRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  sweepDot: { width: 8, height: 8, borderRadius: 4 },
-  sweepName: { flex: 1, fontFamily: fonts.medium, fontSize: 14 },
-  sweepValue: { fontFamily: fonts.bold, fontSize: 14 },
-  sweepButton: { borderRadius: 14, paddingVertical: 13, alignItems: 'center' },
-  sweepButtonText: { fontFamily: fonts.bold, fontSize: 15 },
+  startCard: { gap: 14 },
+  startButton: { borderRadius: 14, paddingVertical: 13, alignItems: 'center' },
+  startButtonText: { fontFamily: fonts.bold, fontSize: 15 },
   comingCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -456,13 +346,8 @@ const styles = StyleSheet.create({
   moveText: { fontFamily: fonts.medium, fontSize: 15 },
   scroll: { paddingBottom: SPACE.bottom },
   page: { paddingHorizontal: PAGE_PADDING, gap: SPACE.block, paddingTop: 8 },
-  label: { fontFamily: fonts.medium, fontSize: 13 },
-  currency: { fontFamily: fonts.medium, fontSize: 15 },
   small: { fontFamily: fonts.regular, fontSize: 12 },
   card: { borderRadius: CARD_RADIUS, borderWidth: 1, padding: SPACE.inner },
-  weekCard: { flexDirection: 'row', gap: 14, alignItems: 'stretch' },
-  weekAccent: { width: 4, borderRadius: 2 },
-  weekAmount: { fontFamily: fonts.bold, fontSize: 30 },
   account: { paddingVertical: 12, gap: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   dot: { width: 10, height: 10, borderRadius: 5 },

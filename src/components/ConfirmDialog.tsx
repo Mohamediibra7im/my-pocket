@@ -21,21 +21,24 @@ export function ConfirmDialog({
   confirmLabel,
   onCancel,
   onConfirm,
+  other,
   children,
 }: {
   visible: boolean;
-  tone?: 'danger' | 'warning';
+  tone?: 'danger' | 'warning' | 'success';
   Icon: LucideIcon;
   title: string;
   body: string;
   confirmLabel: string;
   onCancel: () => void;
   onConfirm: () => void;
+  /** A second thing to do, in place of "Keep it". Tapping outside still changes nothing. */
+  other?: { label: string; onPress: () => void };
   /** A choice to make before confirming, shown under the text. */
   children?: ReactNode;
 }) {
   const theme = useTheme();
-  const color = tone === 'danger' ? theme.danger : theme.warning;
+  const color = theme[tone];
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel} statusBarTranslucent>
       <Pressable style={styles.backdrop} onPress={onCancel} accessibilityLabel={s.keep} />
@@ -53,11 +56,11 @@ export function ConfirmDialog({
           {children}
           <View style={styles.actions}>
             <Pressable
-              onPress={onCancel}
+              onPress={other?.onPress ?? onCancel}
               accessibilityRole="button"
               style={({ pressed }) => [styles.button, { borderColor: theme.line, opacity: pressed ? 0.7 : 1 }]}
             >
-              <Text style={[styles.buttonText, { color: theme.text }]}>{s.keep}</Text>
+              <Text style={[styles.buttonText, { color: theme.text }]}>{other?.label ?? s.keep}</Text>
             </Pressable>
             <Pressable
               onPress={onConfirm}

@@ -15,11 +15,6 @@ const s = defineStrings({
     moveMoney: (name: string) => `Move money to ${name}`,
     savingsBody: 'Pay yourself first: move it before it gets spent.',
     bufferBody: 'Your cushion for surprises. Keep it topped up.',
-    sweepTitle: "Month's end: move your leftovers",
-    comma: ', ',
-    and: ' and ',
-    sweepBody: (names: string, savings: string) => `What's left in ${names} can go to ${savings}.`,
-    monthEnd: 'Month end',
     trialEnds: (name: string) => `${name} trial ends tomorrow`,
     renews: (name: string) => `${name} renews tomorrow`,
     trialBody: (price: string) => `It turns into ${price}. Cancel today if you don't want to pay.`,
@@ -45,11 +40,6 @@ const s = defineStrings({
     moveMoney: (name: string) => `انقل المال إلى ${name}`,
     savingsBody: 'ادفع لنفسك أولًا: انقله قبل أن يُصرف.',
     bufferBody: 'احتياطيك للمفاجآت. حافظ عليه ممتلئًا.',
-    sweepTitle: 'نهاية الشهر: انقل المتبقي',
-    comma: '، ',
-    and: ' و',
-    sweepBody: (names: string, savings: string) => `المتبقي في ${names} يمكن نقله إلى ${savings}.`,
-    monthEnd: 'نهاية الشهر',
     trialEnds: (name: string) => `تجربة ${name} تنتهي غدًا`,
     renews: (name: string) => `${name} يتجدد غدًا`,
     trialBody: (price: string) => `سيتحول إلى ${price}. ألغِه اليوم إن كنت لا تريد الدفع.`,
@@ -84,7 +74,7 @@ type Schedule = { day: number; minute: number };
 
 export type NotifyInput = {
   now: Date;
-  schedules: Record<'salary' | 'family' | 'savings' | 'buffer' | 'sweep', Schedule>;
+  schedules: Record<'salary' | 'family' | 'savings' | 'buffer', Schedule>;
   /** What each account got from this month's salary; 0 or missing leaves the amount out. */
   amounts: Partial<Record<AccountKey, number>>;
   /** Names of the accounts in use. A deleted Family or Buffer has no reminder. */
@@ -120,7 +110,6 @@ export function planNotifications({
   incomeVaries = false,
 }: NotifyInput): PlannedNotification[] {
   const monthly = (sched: Schedule) => ({ kind: 'monthly' as const, day: monthDay(sched.day), ...at(sched) });
-  const leftovers = [names.daily, names.personal, names.buffer].filter(Boolean);
   const plan: PlannedNotification[] = (
     [
     {
@@ -158,18 +147,6 @@ export function planNotifications({
       subtitle: names.buffer,
       url: '/',
       trigger: monthly(schedules.buffer),
-    },
-    {
-      id: 'sweep',
-      channel: 'reminders',
-      title: s.sweepTitle,
-      body: s.sweepBody(
-        `${leftovers.slice(0, -1).join(s.comma)}${leftovers.length > 1 ? s.and : ''}${leftovers.at(-1)}`,
-        names.savings,
-      ),
-      subtitle: s.monthEnd,
-      url: '/',
-      trigger: monthly(schedules.sweep),
     },
     ] satisfies PlannedNotification[]
     // A deleted account's reminder (Family, Buffer) is left out.

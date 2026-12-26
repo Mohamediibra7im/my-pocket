@@ -2,16 +2,21 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { setMainAccount } from './flags';
 import {
+  addExpected,
   addSource,
   archiveAccount,
   confirmMoveReview,
   confirmSpendReview,
   deleteTransaction,
+  findRecordedIncome,
   getBalances,
+  getExpected,
   getRecent,
   getReviewItems,
   getSources,
   ignoreReview,
+  markExpectedReceived,
+  recordExtra,
   recordSpend,
   updateSource,
 } from './repo';
@@ -520,4 +525,31 @@ test('an app that announces one payment in several steps records it once', async
   await notify(spent('79.10'), at + 150_000);
   expect(await left(db, 'daily')).toBe(-7910);
   expect(await getReviewItems(db)).toHaveLength(1);
+});
+
+test('expected money already recorded is found, so "Got it" does not split it twice', async () => {
+  await addExpected(db, { name: 'Acme', amount: 950000, dueOn: '2027-01-05' });
+  await addExpected(db, { name: 'Other client', amount: 950000, dueOn: '2027-02-05' });
+  const [acme, other] = await getExpected(db);
+  const now = Date.now();
+  expect(await findRecordedIncome(db, acme, now)).toBeNull();
+
+  // Too old, a different amount and name, or spending: not it.
+  await recordExtra(db, 950000, null, now - 40 * 86_400_000);
+  await recordExtra(db, 120000, null, now - 1000, 'Someone');
+  await recordSpend(db, { accountKey: 'personal', amount: 950000 }, now - 1000);
+  expect(await findRecordedIncome(db, acme, now)).toBeNull();
+
+  // The name is enough when a fee made the amount smaller; the same amount comes first.
+  await recordExtra(db, 949000, null, now - 60_000, ' acme ');
+  expect(await findRecordedIncome(db, acme, now)).toEqual({ amount: 949000, created_at: now - 60_000 });
+  await recordExtra(db, 950000, null, now - 120_000);
+  expect(await findRecordedIncome(db, acme, now)).toEqual({ amount: 950000, created_at: now - 120_000 });
+
+  // Once matched, the same income is not offered for the next payment of that amount.
+  const before = await getBalances(db);
+  await markExpectedReceived(db, acme.id, now - 120_000);
+  expect((await getExpected(db)).map((e) => e.id)).toEqual([other.id]);
+  expect(await getBalances(db)).toEqual(before);
+  expect(await findRecordedIncome(db, other, now)).toBeNull();
 });

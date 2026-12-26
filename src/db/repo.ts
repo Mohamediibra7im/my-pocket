@@ -325,7 +325,8 @@ export type Schedule = { day: number; minute: number };
 
 export async function getSchedules(db: SQLiteDatabase): Promise<Record<ScheduleKey, Schedule>> {
   const rows = await db.getAllAsync<{ key: ScheduleKey; day: number; minute: number }>(
-    'SELECT key, day, minute FROM schedules',
+    // The old month-end reminder keeps its row (older versions and backups read it) but is no longer used.
+    "SELECT key, day, minute FROM schedules WHERE key != 'sweep'",
   );
   return Object.fromEntries(rows.map((r) => [r.key, { day: r.day, minute: r.minute }])) as Record<
     ScheduleKey,
@@ -671,6 +672,28 @@ export async function markExpectedReceived(db: SQLiteDatabase, id: number, at = 
   await db.runAsync('UPDATE expected SET received_at = ? WHERE id = ?', at, id);
 }
 
+/** How far back money you recorded can be the payment you're now marking as received. */
+const RECORDED_WINDOW = 30 * 24 * 3_600_000;
+
+/**
+ * Money in from the last month that looks like this expected payment (same amount, or same name) and
+ * wasn't already matched with another one. An expected payment's received_at is the created_at of its
+ * income; older versions saved it a moment later, hence the few seconds.
+ */
+export function findRecordedIncome(db: SQLiteDatabase, e: Pick<Expected, 'name' | 'amount'>, now = Date.now()) {
+  return db.getFirstAsync<{ amount: number; created_at: number }>(
+    `SELECT t.amount, t.created_at FROM transactions t
+      WHERE t.kind IN ('salary', 'extra') AND t.status = 'confirmed' AND t.parent_id IS NULL AND t.created_at >= ?
+        AND (t.amount = ? OR lower(trim(t.merchant)) = lower(trim(?)))
+        AND NOT EXISTS (SELECT 1 FROM expected x WHERE ABS(x.received_at - t.created_at) < 5000)
+      ORDER BY t.amount = ? DESC, t.created_at DESC LIMIT 1`,
+    now - RECORDED_WINDOW,
+    e.amount,
+    e.name,
+    e.amount,
+  );
+}
+
 /** Everything in Savings, across all months. */
 export async function getSavingsTotal(db: SQLiteDatabase): Promise<number> {
   const row = await db.getFirstAsync<{ total: number }>(
@@ -698,43 +721,11 @@ export async function deleteGoal(db: SQLiteDatabase, id: number) {
   await db.runAsync('DELETE FROM goals WHERE id = ?', id);
 }
 
-export const SWEEP_NOTE = 'Month-end sweep';
+// Month-end leftovers used to move to Savings; those past transfers still show their name.
+const SWEEP_NOTE = 'Month-end sweep';
 const sweepLabel = defineStrings({ en: 'Month-end sweep', ar: 'نقل المتبقي آخر الشهر' });
 /** A note as it should read: the sweep's stored English note in the app's language. */
 export const shownNote = (note: string | null) => (note === SWEEP_NOTE ? sweepLabel : note);
-
-/** Whether this month's leftovers already went to Savings. */
-export async function sweptThisCycle(db: SQLiteDatabase): Promise<boolean> {
-  const since = (await getCycleStart(db)) ?? 0;
-  const row = await db.getFirstAsync<{ n: number }>(
-    "SELECT COUNT(*) AS n FROM transactions WHERE kind = 'transfer' AND merchant = ? AND created_at >= ?",
-    SWEEP_NOTE,
-    since,
-  );
-  return (row?.n ?? 0) > 0;
-}
-
-/** Moves each leftover to Savings as its own transfer, all or nothing. */
-export async function sweepToSavings(db: SQLiteDatabase, parts: Partial<Record<AccountKey, number>>, at = Date.now()) {
-  await db.withTransactionAsync(async () => {
-    for (const [from, amount] of Object.entries(parts) as [AccountKey, number][]) {
-      if (amount <= 0) continue;
-      const { lastInsertRowId } = await db.runAsync(
-        "INSERT INTO transactions (created_at, kind, direction, amount, account_key, merchant) VALUES (?, 'transfer', 'out', ?, ?, ?)",
-        at,
-        amount,
-        from,
-        SWEEP_NOTE,
-      );
-      await db.runAsync(
-        "INSERT INTO transactions (created_at, kind, direction, amount, account_key, parent_id) VALUES (?, 'transfer', 'in', ?, 'savings', ?)",
-        at,
-        amount,
-        lastInsertRowId,
-      );
-    }
-  });
-}
 
 export type ReviewItem = {
   id: number;

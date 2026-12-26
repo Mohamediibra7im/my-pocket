@@ -6,7 +6,7 @@ export const DATABASE = 'mypocket.db';
 export const SCHEMA_VERSION = 10;
 const LATEST = SCHEMA_VERSION;
 
-export type ScheduleKey = 'salary' | 'family' | 'savings' | 'buffer' | 'sweep';
+export type ScheduleKey = 'salary' | 'family' | 'savings' | 'buffer';
 
 export const scheduleNames: Record<ScheduleKey, string> = defineStrings({
   en: {
@@ -14,18 +14,17 @@ export const scheduleNames: Record<ScheduleKey, string> = defineStrings({
     family: 'Send to family',
     savings: 'Move to savings',
     buffer: 'Move to buffer',
-    sweep: 'Move leftovers to savings',
   },
   ar: {
     salary: 'وصول الراتب',
     family: 'الإرسال للعائلة',
     savings: 'النقل للادخار',
     buffer: 'النقل للاحتياطي',
-    sweep: 'نقل المتبقي للادخار',
   },
 });
 
-const defaultScheduleDays: Record<ScheduleKey, number> = { salary: 20, family: 1, savings: 20, buffer: 20, sweep: 19 };
+// 'sweep' is no longer used, but older versions of the app expect its row.
+const defaultScheduleDays: Record<ScheduleKey | 'sweep', number> = { salary: 20, family: 1, savings: 20, buffer: 20, sweep: 19 };
 
 // Built-in accounts keep a null name in the database, so they always show in the current language.
 export const accountNames: Record<BuiltInKey, string> = defineStrings({

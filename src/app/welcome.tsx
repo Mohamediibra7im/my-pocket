@@ -142,7 +142,6 @@ export default function Welcome() {
       const start = pay === 'varies' ? 1 : salaryDay;
       const schedules = await getSchedules(db);
       for (const key of ['salary', 'family', 'savings', 'buffer'] as const) schedules[key].day = start;
-      schedules.sweep.day = start === 1 ? 28 : start - 1;
       await saveSchedules(db, schedules);
       await markWelcomeSeen();
       await reload();

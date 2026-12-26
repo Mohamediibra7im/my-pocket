@@ -22,12 +22,14 @@ import { useAccounts } from '../db/accounts';
 import {
   addDebt,
   getDebts,
+  getExpected,
   getPlan,
   ignoreReview,
   markExpectedReceived,
   payDebt,
   recordExtra,
   recordSalary,
+  type Expected,
 } from '../db/repo';
 import { getPayType, type PayType } from '../db/flags';
 import { fonts, useTheme } from '../theme';
@@ -41,6 +43,8 @@ const s = defineStrings({
     whatIsIt: 'What is it',
     whoPaidBack: 'Who paid you back',
     noOneOwes: 'No one owes you money. Add it first from Debts on Home.',
+    wasExpected: 'Is it money you expected?',
+    notExpected: 'No',
     goesTo: 'Goes to',
     allTo: (account: string) => `All to ${account}`,
     splitLabel: 'Split it across your accounts',
@@ -69,6 +73,8 @@ const s = defineStrings({
     whatIsIt: 'ما نوعها',
     whoPaidBack: 'من ردّ لك المال',
     noOneOwes: 'لا أحد مدين لك. أضف الدَّين أولًا من الديون في الرئيسية.',
+    wasExpected: 'هل هي أموال كنت تتوقعها؟',
+    notExpected: 'لا',
     goesTo: 'تذهب إلى',
     allTo: (account: string) => `كلها إلى ${account}`,
     splitLabel: 'قسّمها على حساباتك',
@@ -98,6 +104,9 @@ const icons = incomeIcons;
 const typeFromParam = (p?: string): IncomeType =>
   p && p in incomeTypes ? (p as IncomeType) : p === 'extra' ? 'freelance' : 'salary';
 
+/** Only called on save; outside the component so lint doesn't take it for a render-time read. */
+const now = () => Date.now();
+
 export type IncomeParams = { type?: string; amount?: string; from?: string; expected?: string; review?: string };
 
 /** Record money coming in, with a live preview of where it goes. */
@@ -114,6 +123,9 @@ export function IncomeForm({ params, onMode }: { params: IncomeParams; onMode: (
   // Paid back: which of the debts owed to you.
   const [owed, setOwed] = useState<Debt[]>([]);
   const [debtId, setDebtId] = useState<number | null>(null);
+  // Expected money this may be, so it isn't added again from "Got it". Undefined until you choose.
+  const [expected, setExpected] = useState<Expected[]>([]);
+  const [pickedExpected, setPickedExpected] = useState<number | null>();
   const debt = owed.find((d) => d.id === debtId) ?? null;
   const [amountText, setAmountText] = useState(params.amount ?? '');
   const [from, setFrom] = useState(params.from ?? '');
@@ -130,6 +142,7 @@ export function IncomeForm({ params, onMode }: { params: IncomeParams; onMode: (
     // The salary changes month to month, so the field starts empty.
     getPlan(db).then(setPlan);
     getPayType().then(setPay);
+    getExpected(db).then(setExpected);
     getDebts(db).then((all) => setOwed(all.filter((d) => d.direction === 'owed' && debtLeft(d) > 0)));
   }, [db]);
 
@@ -141,6 +154,16 @@ export function IncomeForm({ params, onMode }: { params: IncomeParams; onMode: (
 
   const amountCheck = checkAmount(amountText);
   const amount = amountCheck.ok ? amountCheck.value : null;
+  // Opened from "Got it": that one. Otherwise the one you pick, or the first with exactly this amount.
+  // A salary, refund or debt of the same amount is probably something else, so those are only matched by you.
+  const autoMatch = info.isIncome && kind === 'extra';
+  const expectedId = params.expected
+    ? Number(params.expected)
+    : pickedExpected !== undefined
+      ? pickedExpected
+      : autoMatch
+        ? (expected.find((e) => e.amount === amount)?.id ?? null)
+        : null;
   // Borrowed: who lent it is the debt's name, so it's needed.
   const fromCheck = checkName(from, type === 'borrowed' ? s.whoLent : s.source, { optional: type !== 'borrowed' });
   const debtError =
@@ -171,19 +194,21 @@ export function IncomeForm({ params, onMode }: { params: IncomeParams; onMode: (
 
   async function save() {
     if (!canSave || amount === null) return;
+    const at = now();
     if (type === 'payback') {
       if (!debt || !target) return;
-      await payDebt(db, debt, amount, target);
+      await payDebt(db, debt, amount, target, at);
     } else {
       if (!fromCheck.ok) return;
-      if (type === 'salary') await recordSalary(db, amount, null, undefined, fromCheck.value, target);
-      else await recordExtra(db, amount, null, undefined, fromCheck.value, target, type);
+      if (type === 'salary') await recordSalary(db, amount, null, at, fromCheck.value, target);
+      else await recordExtra(db, amount, null, at, fromCheck.value, target, type);
       // Borrowed money is now a debt you owe.
       if (type === 'borrowed' && fromCheck.value) {
         await addDebt(db, { name: fromCheck.value, direction: 'owe', total: amount, dueOn: null, note: null });
       }
     }
-    if (params.expected) await markExpectedReceived(db, Number(params.expected));
+    // The same time as the income: that's how the two are matched later (findRecordedIncome).
+    if (expectedId !== null) await markExpectedReceived(db, expectedId, at);
     // Recorded from a bank message: it's now real money in, so the message leaves the review list.
     if (params.review) await ignoreReview(db, Number(params.review));
     if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -291,6 +316,36 @@ export function IncomeForm({ params, onMode }: { params: IncomeParams; onMode: (
               </View>
             )}
             <FieldError message={debtError} />
+          </Appear>
+        )}
+
+        {!params.expected && expected.length > 0 && (
+          <Appear index={2} style={{ gap: 10 }}>
+            <Text style={[styles.label, { color: theme.muted }]}>{s.wasExpected}</Text>
+            <View style={styles.chips}>
+              {[null, ...expected].map((e) => {
+                const selected = (e?.id ?? null) === expectedId;
+                return (
+                  <Pressable
+                    key={e?.id ?? 'no'}
+                    onPress={() => setPickedExpected(e?.id ?? null)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected }}
+                    style={[
+                      styles.chip,
+                      {
+                        borderColor: selected ? theme.success : theme.line,
+                        backgroundColor: selected ? theme.success : theme.card,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.chipText, { color: selected ? theme.background : theme.text }]}>
+                      {e ? `${e.name} · ${formatEgp(e.amount)}` : s.notExpected}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
           </Appear>
         )}
 

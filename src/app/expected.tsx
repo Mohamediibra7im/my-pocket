@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { BanknoteArrowDown, CalendarDays, ChevronRight, Plus, Trash2, X } from 'lucide-react-native';
+import { BanknoteArrowDown, CalendarDays, CircleCheck, ChevronRight, Plus, Trash2, X } from 'lucide-react-native';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { useCallback, useState } from 'react';
@@ -15,7 +15,15 @@ import { formatEgp, toInputAmount } from '../core/money';
 import { formatDate } from '../core/reminders';
 import { todayIso } from '../core/subscriptions';
 import { checkAmount, checkName } from '../core/validation';
-import { addExpected, deleteExpected, getExpected, updateExpected, type Expected } from '../db/repo';
+import {
+  addExpected,
+  deleteExpected,
+  findRecordedIncome,
+  getExpected,
+  markExpectedReceived,
+  updateExpected,
+  type Expected,
+} from '../db/repo';
 import { fonts, statusColors, useTheme } from '../theme';
 import { useKeyboardScroll } from '../components/useKeyboardScroll';
 import { common, withCurrency } from '../i18n/common';
@@ -52,6 +60,11 @@ const s = defineStrings({
     thisPayment: 'this expected payment',
     deleteBody: "It's removed from what's coming in. Money you already recorded stays.",
     expectedOnTitle: 'Expected on',
+    addedTitle: 'Did you already add this?',
+    addedBody: (amount: string, date: string) =>
+      `You added ${amount} on ${date}. If it’s the same money, it’s marked as received and nothing is split again.`,
+    sameMoney: 'Same money',
+    newMoney: 'New money',
   },
   ar: {
     name: 'الاسم',
@@ -83,6 +96,11 @@ const s = defineStrings({
     thisPayment: 'هذه الدفعة المتوقعة',
     deleteBody: 'ستُحذف من الأموال القادمة. الأموال التي سجّلتها بالفعل تبقى.',
     expectedOnTitle: 'متوقعة يوم',
+    addedTitle: 'هل أضفتها من قبل؟',
+    addedBody: (amount: string, date: string) =>
+      `أضفت ${amount} يوم ${date}. إن كانت هي نفسها، نعلّمها كواصلة دون تقسيمها مرة أخرى.`,
+    sameMoney: 'هي نفسها',
+    newMoney: 'أموال جديدة',
   },
 });
 
@@ -101,6 +119,9 @@ export default function ExpectedScreen() {
   const [deleting, setDeleting] = useState<number | null>(null);
   // The payment being edited (null: adding a new one).
   const [editing, setEditing] = useState<Expected | null>(null);
+
+  // "Got it" on money that looks already recorded (from a bank message, say): ask before splitting it twice.
+  const [added, setAdded] = useState<{ expected: Expected; income: { amount: number; created_at: number } } | null>(null);
 
   const load = useCallback(() => getExpected(db).then(setItems), [db]);
   useFocusEffect(
@@ -160,7 +181,20 @@ export default function ExpectedScreen() {
     await load();
   }
 
-  function gotIt(e: Expected) {
+  async function gotIt(e: Expected) {
+    const income = await findRecordedIncome(db, e);
+    if (income) setAdded({ expected: e, income });
+    else record(e);
+  }
+
+  async function sameMoney() {
+    if (!added) return;
+    setAdded(null);
+    await markExpectedReceived(db, added.expected.id, added.income.created_at);
+    await load();
+  }
+
+  function record(e: Expected) {
     const params = new URLSearchParams({
       type: 'extra',
       amount: toInputAmount(e.amount),
@@ -340,6 +374,27 @@ export default function ExpectedScreen() {
         confirmLabel={common.delete}
         onCancel={() => setDeleting(null)}
         onConfirm={() => deleting !== null && remove(deleting)}
+      />
+      <ConfirmDialog
+        visible={added !== null}
+        tone="success"
+        Icon={CircleCheck}
+        title={s.addedTitle}
+        body={
+          added
+            ? s.addedBody(withCurrency(formatEgp(added.income.amount)), formatDate(todayIso(new Date(added.income.created_at))))
+            : ''
+        }
+        confirmLabel={s.sameMoney}
+        onCancel={() => setAdded(null)}
+        onConfirm={sameMoney}
+        other={{
+          label: s.newMoney,
+          onPress: () => {
+            setAdded(null);
+            if (added) record(added.expected);
+          },
+        }}
       />
       <CalendarPicker
         visible={pickingDate}

@@ -13,10 +13,10 @@ To install, open the APK on your Android phone and allow installing from your br
 - **Setup in a minute.** On first run you choose the language, how your income comes in (a monthly salary on a set day, or income that varies), what goes to family and daily needs, and turn on bank messages.
 - **Monthly split.** Fixed amounts are paid first (Family, Daily). The rest is shared out by percent (Personal, Savings, Buffer, Growth). You can rename, recolour, add or delete accounts. Extra income such as raises, freelance work or gifts has its own split.
 - **Bank and wallet messages.** It reads SMS from banks and wallets (NBE, Banque Misr, CIB, QNB, InstaPay, Vodafone Cash, Fawry, Telda and more), in Arabic or English, and shows a notification for each one, even with the app closed. Some banks (Telda, for card payments) announce a payment only in their own app: turn on **Bank app notifications** in Settings to read those too, from the apps of the banks your cards are named after and no others. A payment announced both ways counts once. Mark one account as **main** (Settings → Accounts) and clear payments are recorded right away; unclear ones and money coming in wait in **Review**. Each card or wallet can pay from one account or several (Settings → Cards & wallets). You can also paste a message, or add spending by hand.
-- **This week.** Your personal money spread over the weeks of the month, so you know what you can spend now.
+- **This week.** The home-screen widget shows your personal money spread over the weeks of the month, so you know what you can spend now.
 - **Subscriptions.** Renewals and free trials, with a pot that saves for them.
 - **Debts, goals, expected money and transfers** between accounts.
-- **Monthly PDF report**, **backup and restore** to a file, **fingerprint lock**, **home-screen widgets** and **reminders** (salary day, sending to family, moving to savings, month-end leftovers, renewals and debts).
+- **Monthly PDF report**, **backup and restore** to a file, **fingerprint lock**, **home-screen widgets** and **reminders** (salary day, sending to family, moving to savings, renewals and debts).
 - **Arabic and English.** Switch in **Settings → Language & look**. The app restarts so the layout flips to right-to-left. Arabic uses Readex Pro, the Arabic companion of the app's Latin font Lexend.
 - **Light and dark.** Auto (follows the phone), Light or Dark, in the same place.
 

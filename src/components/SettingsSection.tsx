@@ -61,7 +61,7 @@ const s = defineStrings({
     kept: {
       daily: 'Used for your daily spending',
       personal: 'Used for your weekly allowance',
-      savings: 'Used for leftovers and goals',
+      savings: 'Used for your goals',
     } as Record<string, string>,
     titles: {
       sources: { title: 'Cards & wallets', subtitle: 'My Pocket finds these in your bank and wallet messages' },
@@ -151,7 +151,7 @@ const s = defineStrings({
     kept: {
       daily: 'يُستخدم لمصروفك اليومي',
       personal: 'يُستخدم لمصروفك الأسبوعي',
-      savings: 'يُستخدم للمتبقي والأهداف',
+      savings: 'يُستخدم لأهدافك',
     },
     titles: {
       sources: { title: 'البطاقات والمحافظ', subtitle: 'محفظتي تتعرّف عليها من رسائل البنك والمحفظة' },

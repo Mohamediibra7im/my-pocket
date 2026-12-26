@@ -3,11 +3,10 @@ import { planNotifications, type NotifyInput } from './notify';
 const input = (over: Partial<NotifyInput> = {}): NotifyInput => ({
   now: new Date(2026, 11, 17, 12, 0),
   schedules: {
-    salary: { day: 25, minute: 540 },
+    salary: { day: 31, minute: 1200 },
     family: { day: 1, minute: 600 },
     savings: { day: 20, minute: 540 },
     buffer: { day: 20, minute: 540 },
-    sweep: { day: 31, minute: 1200 },
   },
   amounts: { family: 600000, savings: 200000, buffer: 100000 },
   names: {
@@ -56,7 +55,7 @@ test('a debt with a date gets one reminder that day at 10:00; past dates are ski
 });
 
 test('a reminder on the 29th–31st moves to the 28th so short months still get it', () => {
-  expect(planNotifications(input()).find((n) => n.id === 'sweep')!.trigger).toEqual({
+  expect(planNotifications(input()).find((n) => n.id === 'salary')!.trigger).toEqual({
     kind: 'monthly',
     day: 28,
     hour: 20,
@@ -90,9 +89,8 @@ test('expected money reminds on its day', () => {
   expect(acme.trigger).toEqual({ kind: 'date', date: new Date(2026, 11, 20, 10, 0) });
 });
 
-test('a deleted Family or Buffer has no reminder, and the sweep leaves it out', () => {
+test('a deleted Family or Buffer has no reminder', () => {
   const plan = planNotifications(input({ names: { daily: 'Daily', personal: 'Personal', savings: 'Savings', car: 'Car' } }));
   expect(plan.map((n) => n.id)).not.toContain('family');
   expect(plan.map((n) => n.id)).not.toContain('buffer');
-  expect(plan.find((n) => n.id === 'sweep')!.body).toBe("What's left in Daily and Personal can go to Savings.");
 });

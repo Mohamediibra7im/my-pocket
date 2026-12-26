@@ -31,7 +31,17 @@ import { todayIso } from '../core/subscriptions';
 import { checkAmount, checkName } from '../core/validation';
 import { useAccounts } from '../db/accounts';
 import { rescheduleNotifications } from '../db/notifications';
-import { addDebt, deleteDebt, getDebts, payDebt, updateDebt, type DebtInput } from '../db/repo';
+import {
+  addDebt,
+  deleteDebt,
+  findRecordedPayment,
+  getDebts,
+  linkDebtPayment,
+  payDebt,
+  updateDebt,
+  type DebtInput,
+  type RecordedPayment,
+} from '../db/repo';
 import { common, withCurrency } from '../i18n/common';
 import { defineStrings } from '../i18n/lang';
 import { fonts, statusColors, useTheme } from '../theme';
@@ -90,6 +100,11 @@ const s = defineStrings({
     tapOne: 'Tap one to edit it.',
     deleteName: (name: string) => `Delete ${name}?`,
     thisDebt: 'this debt',
+    recordedTitle: 'Is it this payment?',
+    recordedBody: (amount: string, date: string, account: string) =>
+      `A bank message from ${date} shows ${amount}. If it’s the same payment, it counts once and comes out of ${account}.`,
+    samePayment: 'Same payment',
+    anotherPayment: 'Another one',
     deleteBody: 'Payments you already made stay in Activity.',
   },
   ar: {
@@ -145,6 +160,11 @@ const s = defineStrings({
     tapOne: 'اضغط على أي دَين لتعديله.',
     deleteName: (name: string) => `حذف ${name}؟`,
     thisDebt: 'هذا الدَّين',
+    recordedTitle: 'هل هي الدفعة نفسها؟',
+    recordedBody: (amount: string, date: string, account: string) =>
+      `رسالة من البنك بتاريخ ${date} تذكر ${amount}. إن كانت الدفعة نفسها، تُحسب مرة واحدة وتُخصم من ${account}.`,
+    samePayment: 'هي نفسها',
+    anotherPayment: 'دفعة أخرى',
     deleteBody: 'الدفعات التي سجّلتها تبقى في النشاط.',
   },
 });
@@ -194,6 +214,8 @@ export default function DebtsScreen() {
   const [paying, setPaying] = useState<{ id: number; text: string; account: AccountKey; tried: boolean } | null>(
     null,
   );
+  // Your bank's message may have counted this payment already: ask before taking it twice.
+  const [recorded, setRecorded] = useState<{ debt: Debt; amount: number; account: AccountKey; payment: RecordedPayment } | null>(null);
   const [deleting, setDeleting] = useState<number | null>(null);
   const [pickingDate, setPickingDate] = useState(false);
 
@@ -273,7 +295,27 @@ export default function DebtsScreen() {
     if (!paying) return;
     const check = checkAmount(paying.text);
     if (!check.ok || checkDebtPayment(check.value, d)) return setPaying({ ...paying, tried: true });
+    const payment = d.direction === 'owe' ? await findRecordedPayment(db, check.value) : null;
+    if (payment) return setRecorded({ debt: d, amount: check.value, account: paying.account, payment });
     await payDebt(db, d, check.value, paying.account);
+    await paymentSaved();
+  }
+
+  async function samePayment() {
+    if (!recorded) return;
+    setRecorded(null);
+    await linkDebtPayment(db, recorded.debt, recorded.payment.id, recorded.account);
+    await paymentSaved();
+  }
+
+  async function anotherPayment() {
+    if (!recorded) return;
+    setRecorded(null);
+    await payDebt(db, recorded.debt, recorded.amount, recorded.account);
+    await paymentSaved();
+  }
+
+  async function paymentSaved() {
     if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setPaying(null);
     await changed();
@@ -655,6 +697,25 @@ export default function DebtsScreen() {
         </View>
         <KeyboardRoom />
       </ScrollView>
+      <ConfirmDialog
+        visible={recorded !== null}
+        tone="success"
+        Icon={HandCoins}
+        title={s.recordedTitle}
+        body={
+          recorded
+            ? s.recordedBody(
+                withCurrency(formatEgp(recorded.payment.amount)),
+                formatDate(todayIso(new Date(recorded.payment.created_at))),
+                names[recorded.account],
+              )
+            : ''
+        }
+        confirmLabel={s.samePayment}
+        onCancel={() => setRecorded(null)}
+        onConfirm={samePayment}
+        other={{ label: s.anotherPayment, onPress: anotherPayment }}
+      />
       <ConfirmDialog
         visible={deleting !== null}
         Icon={Trash2}

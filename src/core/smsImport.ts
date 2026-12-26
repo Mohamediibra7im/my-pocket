@@ -39,7 +39,7 @@ export function cardAccount(accounts: AccountKey[], usual: AccountKey | null | u
 /**
  * Bank and wallet messages that mention one of your cards or wallets, as items to review.
  * Money out becomes spending from the card's account (see cardAccount), with the sender's fee inside
- * the amount when the bank's message leaves it out; money in becomes extra money to record. With an
+ * the amount when the bank's SMS leaves it out; money in becomes extra money to record. With an
  * amount but no clear direction it counts as spending we're not sure of; with neither, the message is skipped.
  */
 export function smsToItems(
@@ -68,7 +68,8 @@ export function smsToItems(
     items.push({
       createdAt: m.date,
       kind: moneyIn ? 'extra' : 'spend',
-      amount: parsed.amountPiasters === null ? null : parsed.amountPiasters + parsed.feePiasters,
+      // An app's notification says what left the account, with the fee already inside (seen in Telda's, 26 December 2026).
+      amount: parsed.amountPiasters === null ? null : parsed.amountPiasters + (m.app ? 0 : parsed.feePiasters),
       merchant: parsed.merchant,
       account: moneyIn ? null : from.account,
       sourceId: source.id,

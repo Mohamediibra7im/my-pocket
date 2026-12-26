@@ -94,6 +94,13 @@ export function feeInside(rawText: string | null, amountPiasters: number | null)
   return sent !== null && feePiasters > 0 && amountPiasters === sent + feePiasters ? feePiasters : 0;
 }
 
+/**
+ * Whether a message saved as `saved` can be a payment of `paid`: the same amount, or that and InstaPay's
+ * fee. A bank's app gives the two as one number ("You sent an IPN transfer for EGP 300.5").
+ */
+export const canBePayment = (rawText: string | null, saved: number, paid: number) =>
+  saved === paid || (isInstapay(rawText) && saved === paid + instapayFee(paid));
+
 function normalizeDigits(text: string): string {
   return text
     .replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x0660))

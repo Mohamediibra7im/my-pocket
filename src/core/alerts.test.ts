@@ -25,3 +25,7 @@ test('exactly a tenth left is fine', () => {
 test('accounts you added are watched too', () => {
   expect(lowAccounts([b('acc-1', 50, 1000)]).map((a) => a.key)).toEqual(['acc-1']);
 });
+
+test('overspent with nothing given to it still warns, first', () => {
+  expect(lowAccounts([b('daily', -100, 2000), b('personal', -50, 0)]).map((a) => a.key)).toEqual(['personal', 'daily']);
+});

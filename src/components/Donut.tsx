@@ -119,7 +119,9 @@ export function Donut<K extends string>({
           ) : (
             <>
               <Text style={[styles.sub, { color: theme.muted }]}>{title}</Text>
-              <Text style={[styles.total, { color: theme.text }]}>{center ? center.value : formatEgp(total)}</Text>
+              <Text style={[styles.total, { color: theme.text }]} numberOfLines={1} adjustsFontSizeToFit>
+                {center ? center.value : formatEgp(total)}
+              </Text>
               <Text style={[styles.sub, { color: theme.muted }]}>{center ? center.caption : s.tapPart}</Text>
             </>
           )}
@@ -134,8 +136,8 @@ const styles = StyleSheet.create({
   center: {
     position: 'absolute',
     top: SIZE / 2 - 55,
-    left: SIZE / 2 - 65,
-    width: 130,
+    left: SIZE / 2 - 80,
+    width: 160,
     height: 110,
     alignItems: 'center',
     justifyContent: 'center',

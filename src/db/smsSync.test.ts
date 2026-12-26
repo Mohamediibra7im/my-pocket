@@ -2,6 +2,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { setMainAccount } from './flags';
 import {
+  addDebt,
   addExpected,
   addSource,
   archiveAccount,
@@ -9,15 +10,20 @@ import {
   confirmSpendReview,
   deleteTransaction,
   findRecordedIncome,
+  findRecordedPayment,
   getBalances,
+  getDebts,
   getExpected,
   getRecent,
   getReviewItems,
   getSources,
   ignoreReview,
+  linkDebtPayment,
   markExpectedReceived,
+  payDebt,
   recordExtra,
   recordSpend,
+  transfer,
   updateSource,
 } from './repo';
 import { exportBackup, restoreBackup } from './backup';
@@ -461,6 +467,78 @@ test("a transfer's SMS takes over from its notification: its fee and reference c
   await notify('You sent EGP 5.00 to AHMED ALI', at + 6000);
   expect(await left(db, 'daily')).toBe(0);
   expect(await getReviewItems(db)).toHaveLength(1);
+});
+
+// The app's notification gives what left the account, the fee inside; the SMS gives the amount without it.
+const ipnSms = { from: 'Telda', body: 'IPN transfer sent with amount of EGP 300.00 from 4410 on 12/26 at 05:15 PM. Ref# 0a1b2c3d.' };
+const ipnShown = 'You sent an IPN transfer for EGP 300.5';
+
+test("an InstaPay transfer counts once when the notification has the fee inside and the SMS doesn't", async () => {
+  await teldaPhone();
+  const at = Date.now() + 1000;
+  await notify(ipnShown, at);
+  expect(await left(db, 'daily')).toBe(-30050);
+  await smsArrived({ ...ipnSms, date: at + 4000 });
+  expect(await left(db, 'daily')).toBe(-30050);
+  await smsArrived({ ...ipnSms, body: ipnSms.body.replace('0a1b2c3d', '4e5f6a7b'), date: at + 700_000 });
+  await notify(ipnShown, at + 704_000);
+  expect(await left(db, 'daily')).toBe(-60100);
+  expect(await getReviewItems(db)).toHaveLength(0);
+});
+
+const debt = async (total: number) => {
+  await addDebt(db, { name: 'Omar', direction: 'owe', total, dueOn: null, note: null });
+  return (await getDebts(db))[0];
+};
+
+test('paying a debt with a transfer the bank already announced links it: one payment, from the account you pick', async () => {
+  await teldaPhone();
+  const at = Date.now() + 1000;
+  await smsArrived({ ...ipnSms, date: at });
+  const omar = await debt(100000);
+  expect(await findRecordedPayment(db, 29000, at)).toBeNull();
+  const found = await findRecordedPayment(db, 30000, at);
+  expect(found).toMatchObject({ amount: 30050 });
+  await linkDebtPayment(db, omar, found!.id, 'personal');
+  expect([await left(db, 'daily'), await left(db, 'personal')]).toEqual([0, -30050]);
+  expect(await getRecent(db)).toHaveLength(1);
+  // The fee isn't part of what you paid back.
+  expect((await getDebts(db))[0].paid).toBe(30000);
+  expect(await findRecordedPayment(db, 30000, at)).toBeNull();
+  // The app's notification for it comes last, and adds nothing.
+  await notify(ipnShown, at + 5000);
+  expect(await getRecent(db)).toHaveLength(1);
+});
+
+test('a debt payment is matched with a transfer only the app announced, and with one waiting in Review', async () => {
+  await teldaPhone();
+  const at = Date.now() + 1000;
+  await notify(ipnShown, at);
+  expect(await findRecordedPayment(db, 30000, at)).toMatchObject({ amount: 30050 });
+  await addSource(db, { name: 'Telda second', identifier: '6603', accounts: ['personal'] });
+  await notify('You sent an IPN transfer for EGP 200.5', at + 1000);
+  const omar = await debt(20000);
+  await linkDebtPayment(db, omar, (await findRecordedPayment(db, 20000, at))!.id, 'daily');
+  expect(await getReviewItems(db)).toHaveLength(0);
+  expect(await left(db, 'daily')).toBe(-50100);
+});
+
+test('a debt paid in the app first: the bank message, with its fee, asks instead of counting again', async () => {
+  await teldaPhone();
+  const omar = await debt(30000);
+  await payDebt(db, omar, 30000, 'personal');
+  await notify(ipnShown);
+  await smsArrived({ ...ipnSms, date: Date.now() + 4000 });
+  expect([await left(db, 'daily'), await left(db, 'personal')]).toEqual([0, -30000]);
+  expect(await getReviewItems(db)).toHaveLength(1);
+});
+
+test('money moved between accounts is told apart from money given by income', async () => {
+  await recordExtra(db, 100000, null, Date.now(), null, 'daily');
+  await transfer(db, { from: 'daily', to: 'personal', amount: 40000, note: null });
+  const of = async (key: string) => (await getBalances(db)).find((b) => b.key === key);
+  expect(await of('daily')).toMatchObject({ allocated: 100000, moved: -40000, left: 60000 });
+  expect(await of('personal')).toMatchObject({ allocated: 0, moved: 40000, left: 40000 });
 });
 
 test('offers and notifications with no amount: never recorded by themselves', async () => {

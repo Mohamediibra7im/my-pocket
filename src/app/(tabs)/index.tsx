@@ -3,7 +3,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
 import { dueLabel } from '../../core/expected';
 import { todayIso } from '../../core/subscriptions';
-import { countReviewItems, getDebts, getExpected, type Expected } from '../../db/repo';
+import { countReviewItems, getDebts, getExpected, type AccountBalance, type Expected } from '../../db/repo';
 import { debtTotals } from '../../core/debts';
 import {
   ArrowDownLeft,
@@ -27,6 +27,9 @@ import { useAccounts } from '../../db/accounts';
 import { Appear } from '../../components/motion';
 import { common, plural, withCurrency } from '../../i18n/common';
 import { defineStrings, flipX, isArabic } from '../../i18n/lang';
+
+/** What an account had to spend this month: its share of the income, and money moved in or out. */
+const had = (b: AccountBalance) => Math.max(0, b.allocated + b.moved);
 
 const messages = (n: number) =>
   plural(
@@ -143,7 +146,7 @@ export default function Home() {
   const used = balances.filter((b) => b.allocated > 0 || b.left !== 0);
   // Nothing recorded yet: list every account at 0 rather than an empty card.
   const shown = used.length > 0 ? used : balances;
-  const alerts = lowAccounts(balances);
+  const alerts = lowAccounts(balances.map((b) => ({ ...b, allocated: had(b) })));
 
   return (
     <ScrollView contentContainerStyle={styles.scroll}>
@@ -262,10 +265,10 @@ export default function Home() {
                   <View style={[styles.dot, { backgroundColor: accountColors[b.key] }]} />
                   <Text style={[styles.name, { color: theme.text }]}>{accountNames[b.key]}</Text>
                   <Text style={[styles.amount, { color: theme.text }]}>{formatEgp(b.left)}</Text>
-                  <Text style={[styles.small, { color: theme.muted }]}> / {formatEgp(b.allocated)}</Text>
+                  <Text style={[styles.small, { color: theme.muted }]}> / {formatEgp(had(b))}</Text>
                 </View>
                 <ProgressBar
-                  progress={b.allocated ? b.left / b.allocated : 0}
+                  progress={had(b) ? b.left / had(b) : 0}
                   color={accountColors[b.key]}
                   track={theme.line}
                 />

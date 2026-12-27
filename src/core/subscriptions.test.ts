@@ -10,6 +10,7 @@ const sub = (s: Partial<Subscription>): Subscription => ({
   trial: false,
   cancelled: false,
   icon: null,
+  account: 'personal',
   ...s,
 });
 

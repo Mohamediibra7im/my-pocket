@@ -1,13 +1,13 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import Storage from 'expo-sqlite/kv-store';
-import { removeFromPlan, splitIncome, type AccountKey, type ExtraKey, type Plan } from '../core/budget';
+import { isSpending, removeFromPlan, splitIncome, type AccountKey, type ExtraKey, type Plan } from '../core/budget';
 import type { Debt, DebtDirection } from '../core/debts';
 import type { IncomeType } from '../core/incomeTypes';
 import { matchBank } from '../core/banks';
 import { canBePayment, feeInside, isWalletAd, messageRef } from '../core/parser';
 import { ownTransfers, type ImportItem, type Leg, type Stray } from '../core/smsImport';
 import { matchService } from '../core/services';
-import { nextRenewal, type Cycle, type Subscription } from '../core/subscriptions';
+import { nextRenewal, usualPayer, type Cycle, type Subscription } from '../core/subscriptions';
 import { defineStrings } from '../i18n/lang';
 import type { ScheduleKey } from './schema';
 
@@ -284,10 +284,20 @@ export async function addAccount(db: SQLiteDatabase, name: string, color: string
   );
 }
 
+/** What the latest salary gave each account. */
+export async function getLastSplit(db: SQLiteDatabase): Promise<Record<AccountKey, number>> {
+  const rows = await db.getAllAsync<{ account_key: AccountKey; amount: number }>(
+    `SELECT account_key, amount FROM transactions WHERE kind = 'allocation' AND parent_id =
+       (SELECT id FROM transactions WHERE kind = 'salary' AND status = 'confirmed' ORDER BY created_at DESC, id DESC LIMIT 1)`,
+  );
+  return Object.fromEntries(rows.map((r) => [r.account_key, r.amount]));
+}
+
 /**
- * Deletes an account, all or nothing. What's left in it this month moves to `moveTo` as a normal
- * transfer; its share and extra-money percent go to others (see removeFromPlan). The row stays,
- * marked archived, so past movements keep its name.
+ * Deletes an account into another (`move.to`), all or nothing. What's left in it this month moves
+ * there as a normal transfer (overspent, with `amount` below 0: the other account covers it), and so
+ * does its share of the salary (see removeFromPlan). An account you spend from also takes over its
+ * cards, places and subscriptions. The row stays, marked archived, so past movements keep its name.
  */
 export async function archiveAccount(
   db: SQLiteDatabase,
@@ -295,23 +305,36 @@ export async function archiveAccount(
   move: { to: AccountKey; amount: number; note: string } | null,
   at = Date.now(),
 ) {
-  const plan = removeFromPlan(await getPlan(db), key);
+  const into = move && move.to !== key ? { key: move.to, amount: (await getLastSplit(db))[key] ?? 0 } : undefined;
+  const plan = removeFromPlan(await getPlan(db), key, into);
   await db.withTransactionAsync(async () => {
-    if (move && move.amount > 0 && move.to !== key) {
+    if (into && move && move.amount !== 0) {
+      const [from, to] = move.amount > 0 ? [key, into.key] : [into.key, key];
       const { lastInsertRowId } = await db.runAsync(
         "INSERT INTO transactions (created_at, kind, direction, amount, account_key, merchant) VALUES (?, 'transfer', 'out', ?, ?, ?)",
         at,
-        move.amount,
-        key,
+        Math.abs(move.amount),
+        from,
         move.note,
       );
       await db.runAsync(
         "INSERT INTO transactions (created_at, kind, direction, amount, account_key, parent_id) VALUES (?, 'transfer', 'in', ?, ?, ?)",
         at,
-        move.amount,
-        move.to,
+        Math.abs(move.amount),
+        to,
         lastInsertRowId,
       );
+    }
+    if (into && isSpending(into.key)) {
+      await db.runAsync('UPDATE place_rules SET account_key = ? WHERE account_key = ?', into.key, key);
+      for (const source of await getSources(db)) {
+        if (!source.accounts.includes(key)) continue;
+        const accounts = [...new Set(source.accounts.map((k) => (k === key ? into.key : k)))];
+        await db.runAsync('UPDATE sources SET accounts = ? WHERE id = ?', accounts.join(','), source.id);
+      }
+      for (const sub of await getSubscriptions(db)) {
+        if (sub.account === key) await db.runAsync('UPDATE subscriptions SET account = ? WHERE id = ?', into.key, sub.id);
+      }
     }
     await writePlan(db, plan);
     await db.runAsync(
@@ -355,12 +378,14 @@ type SubscriptionRow = {
   trial: number;
   cancelled: number;
   icon: string | null;
+  account: AccountKey | null;
 };
 
 export async function getSubscriptions(db: SQLiteDatabase): Promise<Subscription[]> {
   const rows = await db.getAllAsync<SubscriptionRow>(
     'SELECT * FROM subscriptions WHERE cancelled = 0 ORDER BY renews_on, name',
   );
+  const inUse = (await db.getAllAsync<{ key: AccountKey }>('SELECT key FROM accounts WHERE archived_at IS NULL')).map((a) => a.key);
   return rows.map((r) => ({
     id: r.id,
     name: r.name,
@@ -370,18 +395,20 @@ export async function getSubscriptions(db: SQLiteDatabase): Promise<Subscription
     trial: r.trial === 1,
     cancelled: r.cancelled === 1,
     icon: r.icon ?? null,
+    account: r.account && inUse.includes(r.account) ? r.account : usualPayer(inUse),
   }));
 }
 
 export async function addSubscription(db: SQLiteDatabase, s: Omit<Subscription, 'id' | 'cancelled'>) {
   await db.runAsync(
-    'INSERT INTO subscriptions (name, price, cycle, renews_on, trial, icon) VALUES (?, ?, ?, ?, ?, ?)',
+    'INSERT INTO subscriptions (name, price, cycle, renews_on, trial, icon, account) VALUES (?, ?, ?, ?, ?, ?, ?)',
     s.name,
     s.price,
     s.cycle,
     s.renewsOn,
     s.trial ? 1 : 0,
     s.icon,
+    s.account,
   );
 }
 
@@ -390,7 +417,10 @@ export async function cancelSubscription(db: SQLiteDatabase, id: number) {
   await db.runAsync('UPDATE subscriptions SET cancelled = 1 WHERE id = ?', id);
 }
 
-/** Saved and paid amounts of the pot in the current cycle, and which subscriptions were paid (`fromBank`: with a bank message). */
+/** A subscription's payment. `account`: null when its spending was changed since. `fromBank`: a bank message reported it. */
+export type SubscriptionPaid = { amount: number; account: AccountKey | null; fromBank: boolean };
+
+/** Saved and paid amounts of the pot in the current cycle, and the latest payment of each subscription paid. */
 export async function getPot(db: SQLiteDatabase) {
   const since = (await getCycleStart(db)) ?? 0;
   const row = await db.getFirstAsync<{ saved: number; paid: number }>(
@@ -399,21 +429,19 @@ export async function getPot(db: SQLiteDatabase) {
        FROM pot_moves WHERE created_at >= ?`,
     since,
   );
-  // Newest last, so a subscription paid twice says what Undo would undo: its latest payment.
-  const paidRows = await db.getAllAsync<{ subscription_id: number; from_bank: number }>(
-    `SELECT subscription_id,
-            EXISTS (SELECT 1 FROM transactions t
-                     WHERE t.kind = 'spend' AND t.raw_text IS NOT NULL
-                       AND t.created_at = pot_moves.created_at AND t.amount = -pot_moves.amount) AS from_bank
-       FROM pot_moves WHERE amount < 0 AND created_at >= ? ORDER BY created_at, id`,
+  const paid = await db.getAllAsync<{ subscription_id: number; amount: number; account_key: AccountKey | null; from_bank: number }>(
+    `SELECT p.subscription_id, -p.amount AS amount, t.account_key, t.raw_text IS NOT NULL AS from_bank
+       FROM pot_moves p
+       LEFT JOIN transactions t ON t.kind = 'spend' AND t.created_at = p.created_at AND t.amount = -p.amount
+      WHERE p.amount < 0 AND p.created_at >= ? ORDER BY p.created_at, p.id`,
     since,
   );
-  const latest = new Map(paidRows.map((r) => [r.subscription_id, !!r.from_bank]));
   return {
     saved: row?.saved ?? 0,
     paid: row?.paid ?? 0,
-    paidIds: new Set(latest.keys()),
-    fromBank: new Set([...latest].filter(([, bank]) => bank).map(([id]) => id)),
+    payments: new Map<number, SubscriptionPaid>(
+      paid.map((p) => [p.subscription_id, { amount: p.amount, account: p.account_key, fromBank: p.from_bank === 1 }]),
+    ),
   };
 }
 
@@ -453,7 +481,7 @@ export async function findSubscriptionPayment(
 }
 
 /**
- * Paying spends from Personal, takes it out of the pot, and moves the renewal date forward.
+ * Paying spends from the subscription's account, takes it out of the pot, and moves the renewal date forward.
  * `payment`: a bank message already says it was paid, so that spend becomes the payment and nothing is added.
  */
 export async function markPaid(db: SQLiteDatabase, s: Subscription, payment: RecordedPayment | null = null, now = Date.now()) {
@@ -463,11 +491,12 @@ export async function markPaid(db: SQLiteDatabase, s: Subscription, payment: Rec
   await db.withTransactionAsync(async () => {
     if (payment) {
       await db.runAsync(
-        "UPDATE transactions SET account_key = 'personal', merchant = ?, status = 'confirmed' WHERE id = ?",
+        "UPDATE transactions SET account_key = ?, merchant = ?, status = 'confirmed' WHERE id = ?",
+        s.account,
         s.name,
         payment.id,
       );
-    } else await recordSpend(db, { accountKey: 'personal', amount, merchant: s.name }, at);
+    } else await recordSpend(db, { accountKey: s.account, amount, merchant: s.name }, at);
     await db.runAsync(
       'INSERT INTO pot_moves (created_at, amount, subscription_id, prev_renews_on, prev_trial) VALUES (?, ?, ?, ?, ?)',
       at,
@@ -485,8 +514,8 @@ export async function markPaid(db: SQLiteDatabase, s: Subscription, payment: Rec
 }
 
 /**
- * Undoes this cycle's payment of a subscription (tapped by mistake): the spending goes back to
- * Personal, the pot gets the money back, and the renewal date and trial return to what they were.
+ * Undoes this cycle's payment of a subscription (tapped by mistake): the money goes back to the
+ * account that paid, the pot gets the money back, and the renewal date and trial return to what they were.
  * A payment read from a bank message really happened, so its spending stays.
  */
 export async function markUnpaid(db: SQLiteDatabase, subscriptionId: number) {
@@ -652,13 +681,14 @@ export async function transfer(
 
 export async function updateSubscription(db: SQLiteDatabase, id: number, s: Omit<Subscription, 'id' | 'cancelled'>) {
   await db.runAsync(
-    'UPDATE subscriptions SET name = ?, price = ?, cycle = ?, renews_on = ?, trial = ?, icon = ? WHERE id = ?',
+    'UPDATE subscriptions SET name = ?, price = ?, cycle = ?, renews_on = ?, trial = ?, icon = ?, account = ? WHERE id = ?',
     s.name,
     s.price,
     s.cycle,
     s.renewsOn,
     s.trial ? 1 : 0,
     s.icon,
+    s.account,
     id,
   );
 }

@@ -137,6 +137,35 @@ describe('removeFromPlan', () => {
     expect(growth.extraPercents).toEqual({ savings: 80, personal: 20 });
   });
 
+  test('merged into a fixed account: its amount grows by what the share gave, and the others get what they got', () => {
+    const plan = removeFromPlan(defaultPlan, 'personal', { key: 'daily', amount: 2_000 * EGP });
+    expect(plan.amounts.daily).toBe(4_000 * EGP);
+    expect(plan.shares).toEqual({ growth: 0, savings: 67, buffer: 33 });
+    expect(plan.extraPercents).toEqual({ savings: 70, growth: 30 });
+    const split = splitSalary(13_000 * EGP, plan);
+    expect(split).toEqual({ family: 6_000 * EGP, daily: 4_000 * EGP, growth: 0, savings: 2_010 * EGP, buffer: 990 * EGP });
+    expect(defaultPlan.amounts.daily).toBe(2_000 * EGP);
+  });
+
+  test('merged into a share: the two shares add up', () => {
+    const { shares, amounts } = removeFromPlan(defaultPlan, 'personal', { key: 'buffer', amount: 2_000 * EGP });
+    expect(shares).toEqual({ growth: 0, savings: 40, buffer: 60 });
+    expect(amounts.buffer).toBe(0);
+  });
+
+  test('merged into a fixed account when the other shares are 0%: they still add up to 100', () => {
+    const plan: Plan = { ...defaultPlan, shares: { personal: 100, growth: 0, savings: 0 } };
+    expect(removeFromPlan(plan, 'personal', { key: 'daily', amount: 0 }).shares).toEqual({ growth: 0, savings: 100 });
+  });
+
+  test('a fixed account merged into a fixed one brings its amount; into a share, the amount goes to the shares', () => {
+    const plan: Plan = { ...defaultPlan, amounts: { ...defaultPlan.amounts, personal: 1_500 * EGP }, shares: { savings: 60, buffer: 40 } };
+    const fixed = removeFromPlan(plan, 'personal', { key: 'daily', amount: 0 });
+    expect([fixed.amounts.daily, fixed.shares]).toEqual([3_500 * EGP, { savings: 60, buffer: 40 }]);
+    const share = removeFromPlan(plan, 'personal', { key: 'savings', amount: 0 });
+    expect([share.amounts.daily, share.amounts.savings, share.shares]).toEqual([2_000 * EGP, 0, { savings: 60, buffer: 40 }]);
+  });
+
   test('the last share leaving leaves no shares, and the salary still adds up', () => {
     const plan = removeFromPlan({ ...defaultPlan, shares: { buffer: 100 } }, 'buffer');
     expect(plan.shares).toEqual({});

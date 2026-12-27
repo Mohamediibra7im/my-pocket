@@ -72,6 +72,9 @@ export async function ensureColumns(db: SQLiteDatabase) {
   if (!potColumns.includes('prev_renews_on')) {
     await db.execAsync('ALTER TABLE pot_moves ADD COLUMN prev_renews_on TEXT; ALTER TABLE pot_moves ADD COLUMN prev_trial INTEGER;');
   }
+  // The account that pays a subscription (null: from before you could choose, see usualPayer).
+  const subColumns = (await db.getAllAsync<{ name: string }>('PRAGMA table_info(subscriptions)')).map((c) => c.name);
+  if (!subColumns.includes('account')) await db.execAsync('ALTER TABLE subscriptions ADD COLUMN account TEXT');
   // Debts, and the movements that pay them (null: not a debt payment).
   await db.execAsync(`
     CREATE TABLE IF NOT EXISTS debts (
@@ -198,8 +201,8 @@ async function migrate(db: SQLiteDatabase, from: number) {
       }
     }
     if (version.user_version < 3) {
-      // The subscriptions pot lives inside Personal: pot_moves only earmark Personal money.
-      // Paying a subscription is also a real 'spend' row on Personal.
+      // The subscriptions pot only earmarks money: pot_moves never change a balance.
+      // Paying a subscription is also a real 'spend' row on the account that pays it.
       await db.execAsync(`
         CREATE TABLE subscriptions (
           id INTEGER PRIMARY KEY NOT NULL,

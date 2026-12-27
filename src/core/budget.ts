@@ -89,13 +89,19 @@ export function sharesFromAmounts(
   return Object.fromEntries(keys.map((k, i) => [k, shares[i]]));
 }
 
+/** An account you spend from. Money set aside is not, so nothing starts paying from Savings or Buffer by itself. */
+export const isSpending = (key: AccountKey) => key !== 'savings' && key !== 'buffer';
+
 /**
- * The plan without a deleted account. A fixed amount just leaves; a share goes to Savings (or, when
- * Savings is fixed, to the biggest share left); its extra-money percent goes to Savings.
+ * The plan without a deleted account. A fixed amount goes to `into` when that is fixed too, or else back
+ * to what the shares divide. A share goes to `into`, or without one
+ * to Savings (when Savings is fixed, to the biggest share left). If `into` is fixed, its amount grows by
+ * `into.amount`, what the share gave last time, and the other shares keep their proportions, so they get
+ * what they got before. The extra-money percent goes to Savings.
  */
-export function removeFromPlan(plan: Plan, key: AccountKey): Plan {
+export function removeFromPlan(plan: Plan, key: AccountKey, into?: { key: AccountKey; amount: number }): Plan {
   const amounts = { ...plan.amounts };
-  const shares = { ...plan.shares };
+  let shares = { ...plan.shares };
   const extraPercents: Record<string, number> = { ...plan.extraPercents };
   const share = shares[key];
   const extra = extraPercents[key];
@@ -103,8 +109,13 @@ export function removeFromPlan(plan: Plan, key: AccountKey): Plan {
   delete shares[key];
   delete extraPercents[key];
   const shareKeys = Object.keys(shares);
-  if (share && shareKeys.length > 0) {
-    const to = 'savings' in shares ? 'savings' : shareKeys.reduce((a, b) => ((shares[b] ?? 0) > (shares[a] ?? 0) ? b : a));
+  const intoFixed = into !== undefined && into.key in amounts && !(into.key in shares);
+  if (intoFixed) amounts[into.key] += share === undefined ? plan.amounts[key] : share && into.amount;
+  if (share && intoFixed && Object.values(shares).some((p) => (p ?? 0) > 0)) {
+    shares = sharesFromAmounts(shares as Record<AccountKey, number>, []);
+  } else if (share && shareKeys.length > 0) {
+    const biggest = () => shareKeys.reduce((a, b) => ((shares[b] ?? 0) > (shares[a] ?? 0) ? b : a));
+    const to = into && into.key in shares ? into.key : 'savings' in shares ? 'savings' : biggest();
     shares[to] = (shares[to] ?? 0) + share;
   }
   if (extra) extraPercents.savings = (extraPercents.savings ?? 0) + extra;

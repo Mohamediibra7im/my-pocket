@@ -17,6 +17,8 @@ import {
   getBalances,
   getDebts,
   getExpected,
+  getPlan,
+  getPlaceRules,
   getPot,
   getRecent,
   getReviewItems,
@@ -29,6 +31,7 @@ import {
   markUnpaid,
   payDebt,
   recordExtra,
+  recordSalary,
   recordSpend,
   transfer,
   updateSource,
@@ -640,10 +643,10 @@ test('expected money already recorded is found, so "Got it" does not split it tw
 });
 
 /** A Netflix subscription renewing `inDays` from today, at 200 EGP. */
-const netflix = async (inDays = 0, name = 'Netflix') => {
+const netflix = async (inDays = 0, name = 'Netflix', account = 'personal') => {
   const due = new Date();
   due.setDate(due.getDate() + inDays);
-  await addSubscription(db, { name, price: 20000, cycle: 'monthly', renewsOn: todayIso(due), trial: false, icon: null });
+  await addSubscription(db, { name, price: 20000, cycle: 'monthly', renewsOn: todayIso(due), trial: false, icon: null, account });
   return (await getSubscriptions(db)).find((x) => x.name === name)!;
 };
 const rows = async () => (await getRecent(db)).map((r) => [r.account_key, r.amount]);
@@ -658,7 +661,7 @@ test('marking a subscription paid finds the payment the bank already texted: it 
   await markPaid(db, sub, found);
   expect(await rows()).toEqual([['personal', 20000]]);
   const pot = await getPot(db);
-  expect([pot.paid, pot.paidIds.has(sub.id), pot.fromBank.has(sub.id)]).toEqual([20000, true, true]);
+  expect([pot.paid, pot.payments.get(sub.id)]).toEqual([20000, { amount: 20000, account: 'personal', fromBank: true }]);
   expect((await getSubscriptions(db))[0].renewsOn > sub.renewsOn).toBe(true);
   // Taken: neither another subscription at the same price nor a debt can claim it too.
   expect(await findSubscriptionPayment(db, await netflix(0, 'Gym'))).toBeNull();
@@ -673,12 +676,12 @@ test('undoing a payment the bank reported keeps the spending; one you only marke
   await markPaid(db, sub, await findSubscriptionPayment(db, sub));
   await markUnpaid(db, sub.id);
   expect(await rows()).toEqual([['personal', 20000]]);
-  expect((await getPot(db)).paidIds.size).toBe(0);
+  expect((await getPot(db)).payments.size).toBe(0);
   expect((await getSubscriptions(db))[0].renewsOn).toBe(sub.renewsOn);
   // "Another one": a second payment, and undoing it leaves the bank's alone.
   await markPaid(db, sub);
   expect(await rows()).toHaveLength(2);
-  expect((await getPot(db)).fromBank.size).toBe(0);
+  expect((await getPot(db)).payments.get(sub.id)?.fromBank).toBe(false);
   await markUnpaid(db, sub.id);
   expect(await rows()).toEqual([['personal', 20000]]);
   expect(await findSubscriptionPayment(db, sub)).not.toBeNull();
@@ -705,4 +708,68 @@ test('a subscription priced in dollars is found by its service; marked late, by 
   expect(await findSubscriptionPayment(db, { ...sub, price: 90000 })).toBeNull();
   // Three weeks late: the message is as old as the renewal.
   expect(await findSubscriptionPayment(db, await netflix(0, 'Netflix 2'), Date.now() + 20 * day)).toMatchObject({ amount: 21500 });
+});
+
+test('a subscription is paid from its own account, marked by you or found in a bank message', async () => {
+  await setMainAccount('growth');
+  const gym = await netflix(0, 'Gym', 'daily');
+  await markPaid(db, gym);
+  expect(await rows()).toEqual([['daily', 20000]]);
+  expect((await getPot(db)).payments.get(gym.id)).toEqual({ amount: 20000, account: 'daily', fromBank: false });
+  await markUnpaid(db, gym.id);
+  expect(await rows()).toEqual([]);
+  arrive(paid(200, 'GYM'));
+  await syncSms(db);
+  await markPaid(db, gym, await findSubscriptionPayment(db, gym));
+  expect(await rows()).toEqual([['daily', 20000]]);
+});
+
+test('subscriptions from before they had an account, on the phone and in an old backup, pay from Personal', async () => {
+  await netflix(0, 'Netflix', 'daily');
+  const old = await exportBackup(db);
+  expect(old.tables.subscriptions[0].account).toBe('daily');
+  old.tables.subscriptions.forEach((row) => delete row.account);
+  await restoreBackup(db, old);
+  expect((await getSubscriptions(db))[0].account).toBe('personal');
+  await archiveAccount(db, 'personal', null);
+  expect((await getSubscriptions(db))[0].account).toBe('daily');
+});
+
+const merge = (from: string, to: string, amount: number) => archiveAccount(db, from, { to, amount, note: 'merge' });
+
+test('Personal merged into Daily: its money, income, subscriptions, cards and places come along', async () => {
+  await recordSalary(db, 1_300_000);
+  await updateSource(db, 1, { name: 'CIB', identifier: '3906', accounts: ['personal', 'growth'] });
+  await recordSpend(db, { accountKey: 'personal', amount: 5000, merchant: 'Cinema' });
+  const sub = await netflix();
+  await markPaid(db, sub);
+  await merge('personal', 'daily', await left(db, 'personal'));
+
+  expect(await left(db, 'daily')).toBe(200_000 + 200_000 - 5000 - 20000);
+  const plan = await getPlan(db);
+  expect([plan.amounts.daily, plan.shares]).toEqual([400_000, { growth: 0, savings: 67, buffer: 33 }]);
+  expect((await getSubscriptions(db))[0].account).toBe('daily');
+  expect((await getSources(db))[0].accounts).toEqual(['daily', 'growth']);
+  expect((await getPlaceRules(db)).cinema).toBe('daily');
+  // What was paid from Personal before still says so, and can still be undone.
+  expect((await getPot(db)).payments.get(sub.id)?.account).toBe('personal');
+  await markUnpaid(db, sub.id);
+  expect((await getSubscriptions(db))[0].renewsOn).toBe(sub.renewsOn);
+});
+
+test('an overspent account merged into another takes its debt along', async () => {
+  await recordExtra(db, 50000, null, Date.now(), null, 'daily');
+  await recordSpend(db, { accountKey: 'personal', amount: 8000 });
+  await merge('personal', 'daily', -8000);
+  expect(await left(db, 'daily')).toBe(42000);
+});
+
+test('an account deleted into Savings leaves its cards, places and subscriptions out of Savings', async () => {
+  await updateSource(db, 1, { name: 'CIB', identifier: '3906', accounts: ['growth'] });
+  await recordSpend(db, { accountKey: 'growth', amount: 5000, merchant: 'Udemy' });
+  await netflix(0, 'Udemy', 'growth');
+  await merge('growth', 'savings', 0);
+  expect((await getSources(db))[0].accounts).toEqual([]);
+  expect(await getPlaceRules(db)).toEqual({});
+  expect((await getSubscriptions(db))[0].account).toBe('personal');
 });

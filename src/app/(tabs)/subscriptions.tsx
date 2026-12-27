@@ -11,7 +11,8 @@ import { ProgressBar } from '../../components/ProgressBar';
 import { Card, PAGE_PADDING, ScreenTitle, Section, SPACE } from '../../components/ui';
 import { formatEgp, toInputAmount } from '../../core/money';
 import { formatDate } from '../../core/reminders';
-import { daysUntil, potStatus, potTarget, todayIso, type Cycle, type Subscription } from '../../core/subscriptions';
+import { daysUntil, potStatus, potTarget, todayIso, usualPayer, type Cycle, type Subscription } from '../../core/subscriptions';
+import type { AccountKey } from '../../core/budget';
 import { checkAmount, checkName } from '../../core/validation';
 import {
   addSubscription,
@@ -60,7 +61,7 @@ const s = defineStrings({
     title: 'Subscriptions',
     subtitle: 'Save for renewals, a little at a time',
     pot: 'Subscriptions pot',
-    potHint: (personal: string) => `Money you set aside inside ${personal}.`,
+    potHint: 'Money you set aside for renewals.',
     saved: `${common.currency} saved`,
     ofTarget: (target: string) => `of ${withCurrency(target)}`,
     setTarget: 'Add a subscription to set a target.',
@@ -70,8 +71,7 @@ const s = defineStrings({
     amountLabel: 'Amount to add to the pot',
     addToPot: 'Add to pot',
     emptyTitle: 'No subscriptions yet',
-    emptyBody: (personal: string) =>
-      `Add Netflix, your phone plan or anything that renews. A pot inside ${personal} then saves for them, a little each month.`,
+    emptyBody: 'Add Netflix, your phone plan or anything that renews. Then save for it in a pot, a little every month.',
     addSub: 'Add a subscription',
     yours: 'Yours',
     countHint: (n: number) => `${subsCount(n)}. Tap one to edit it.`,
@@ -97,18 +97,19 @@ const s = defineStrings({
     yearly: 'Yearly',
     freeTrial: 'Free trial',
     nextRenewalDate: 'Next renewal date',
+    paidFrom: 'Paid from',
     renewsOn: (date: string) => `Renews ${date}`,
     addSubButton: 'Add subscription',
     iCancelled: 'I cancelled it',
     unpaidTitle: (name: string | null) => `Mark ${name ?? 'it'} as unpaid?`,
-    unpaidBody: (amount: string, personal: string) =>
-      `The ${withCurrency(amount)} payment is removed: it goes back to ${personal} and the pot, and the renewal date goes back too.`,
-    unpaidBankBody: (personal: string) =>
-      `The renewal date and the pot go back. The payment itself stays in ${personal}, because your bank reported it.`,
+    unpaidBody: (amount: string, account: string) =>
+      `The ${withCurrency(amount)} payment is removed: it goes back to ${account} and the pot, and the renewal date goes back too.`,
+    unpaidBankBody: (account: string) =>
+      `The renewal date and the pot go back. The payment itself stays in ${account}, because your bank reported it.`,
     markUnpaid: 'Mark unpaid',
     recordedTitle: 'Is it this payment?',
-    recordedBody: (amount: string, place: string | null, date: string, personal: string) =>
-      `A bank message from ${date} shows ${withCurrency(amount)}${place ? ` at ${place}` : ''}. If it’s the same payment, it counts once and comes out of ${personal}.`,
+    recordedBody: (amount: string, place: string | null, date: string, account: string) =>
+      `A bank message from ${date} shows ${withCurrency(amount)}${place ? ` at ${place}` : ''}. If it’s the same payment, it counts once and comes out of ${account}.`,
     samePayment: 'Same payment',
     anotherPayment: 'Another one',
     deleteTitle: (name: string | null) => `Delete ${name ?? 'this subscription'}?`,
@@ -131,7 +132,7 @@ const s = defineStrings({
     title: 'الاشتراكات',
     subtitle: 'ادّخر للتجديدات، شيئًا فشيئًا',
     pot: 'حصالة الاشتراكات',
-    potHint: (personal: string) => `مبلغ تجنّبه داخل حساب ${personal}.`,
+    potHint: 'مبلغ تجنّبه للتجديدات.',
     saved: `${common.currency} مدّخرة`,
     ofTarget: (target: string) => `من ${withCurrency(target)}`,
     setTarget: 'أضف اشتراكًا لتحديد هدف.',
@@ -141,8 +142,7 @@ const s = defineStrings({
     amountLabel: 'المبلغ المضاف إلى الحصالة',
     addToPot: 'أضف للحصالة',
     emptyTitle: 'لا اشتراكات بعد',
-    emptyBody: (personal: string) =>
-      `أضف Netflix أو باقة موبايلك أو أي شيء يتجدد. ثم تدّخر لها حصالة داخل حساب ${personal}، شيئًا كل شهر.`,
+    emptyBody: 'أضف Netflix أو باقة موبايلك أو أي شيء يتجدد. ثم ادّخر له في حصالة، شيئًا كل شهر.',
     addSub: 'إضافة اشتراك',
     yours: 'اشتراكاتك',
     countHint: (n: number) => `${subsCount(n)}. اضغط على أي منها لتعديله.`,
@@ -168,18 +168,19 @@ const s = defineStrings({
     yearly: 'سنوي',
     freeTrial: 'تجربة مجانية',
     nextRenewalDate: 'موعد التجديد القادم',
+    paidFrom: 'يُدفع من',
     renewsOn: (date: string) => `يتجدد ${date}`,
     addSubButton: 'إضافة الاشتراك',
     iCancelled: 'ألغيته',
     unpaidTitle: (name: string | null) => `اعتبار ${name ?? 'الاشتراك'} غير مدفوع؟`,
-    unpaidBody: (amount: string, personal: string) =>
-      `ستُحذف دفعة ${withCurrency(amount)}: يعود المبلغ إلى ${personal} والحصالة، ويرجع موعد التجديد أيضًا.`,
-    unpaidBankBody: (personal: string) =>
-      `يرجع موعد التجديد والحصالة كما كانا. أما الدفعة نفسها فتبقى في ${personal} لأن البنك أبلغ بها.`,
+    unpaidBody: (amount: string, account: string) =>
+      `ستُحذف دفعة ${withCurrency(amount)}: يعود المبلغ إلى ${account} والحصالة، ويرجع موعد التجديد أيضًا.`,
+    unpaidBankBody: (account: string) =>
+      `يرجع موعد التجديد والحصالة كما كانا. أما الدفعة نفسها فتبقى في ${account} لأن البنك أبلغ بها.`,
     markUnpaid: 'غير مدفوع',
     recordedTitle: 'هل هي الدفعة نفسها؟',
-    recordedBody: (amount: string, place: string | null, date: string, personal: string) =>
-      `رسالة من البنك بتاريخ ${date} فيها ${withCurrency(amount)}${place ? ` لدى ${place}` : ''}. إن كانت الدفعة نفسها فستُحسب مرة واحدة وتُخصم من ${personal}.`,
+    recordedBody: (amount: string, place: string | null, date: string, account: string) =>
+      `رسالة من البنك بتاريخ ${date} فيها ${withCurrency(amount)}${place ? ` لدى ${place}` : ''}. إن كانت الدفعة نفسها فستُحسب مرة واحدة وتُخصم من ${account}.`,
     samePayment: 'الدفعة نفسها',
     anotherPayment: 'دفعة أخرى',
     deleteTitle: (name: string | null) => `حذف ${name ?? 'هذا الاشتراك'}؟`,
@@ -210,8 +211,8 @@ function renewalText(renewsOn: string) {
 export default function Subscriptions() {
   const theme = useTheme();
   const keyboard = useKeyboardScroll();
-  const { colors: accountColors, names: accountNames } = useAccounts();
-  const potColor = accountColors.personal;
+  const { colors: accountColors, names: accountNames, keys: accountKeys, spendKeys } = useAccounts();
+  const potColor = accountColors[usualPayer(accountKeys)];
   const db = useSQLiteContext();
 
   const [subs, setSubs] = useState<Subscription[]>([]);
@@ -236,6 +237,8 @@ export default function Subscriptions() {
   const [renews, setRenews] = useState<string | null>(null);
   const [pickingDate, setPickingDate] = useState(false);
   const [trial, setTrial] = useState(false);
+  // The account that pays; null until you pick one.
+  const [payer, setPayer] = useState<AccountKey | null>(null);
   // Errors for empty fields show only after a first try, so the form doesn't start out red.
   const [tried, setTried] = useState(false);
 
@@ -274,6 +277,7 @@ export default function Subscriptions() {
     date: dateError && (tried || renews !== null) ? dateError : null,
   };
   const valid = nameCheck.ok && priceCheck.ok && dateError === null;
+  const account = payer ?? usualPayer(accountKeys);
   const icon = pickedIcon ? pickedIcon.key : matchService(name);
 
   function resetForm() {
@@ -283,6 +287,7 @@ export default function Subscriptions() {
     setCycle('monthly');
     setRenews(null);
     setTrial(false);
+    setPayer(null);
     setTried(false);
     setAdding(false);
     setEditingId(null);
@@ -297,6 +302,7 @@ export default function Subscriptions() {
     setCycle(sub.cycle);
     setRenews(sub.renewsOn);
     setTrial(sub.trial);
+    setPayer(sub.account);
     setTried(false);
     setConfirming(null);
     setAdding(true);
@@ -319,7 +325,7 @@ export default function Subscriptions() {
   async function add() {
     setTried(true);
     if (!valid || !nameCheck.ok || !nameCheck.value || !priceCheck.ok || renews === null) return;
-    const values = { name: nameCheck.value, price: priceCheck.value, cycle, renewsOn: renews, trial, icon };
+    const values = { name: nameCheck.value, price: priceCheck.value, cycle, renewsOn: renews, trial, icon, account };
     if (editingId === null) await addSubscription(db, values);
     else await updateSubscription(db, editingId, values);
     resetForm();
@@ -344,6 +350,10 @@ export default function Subscriptions() {
     await load();
   }
 
+  // The payment Undo would take back, and the account it came from.
+  const unpaid = unpaying ? pot.payments.get(unpaying.id) : undefined;
+  const unpaidAccount = unpaying ? accountNames[unpaid?.account ?? unpaying.account] : '';
+
   const input = [styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.line }];
   const chip = (selected: boolean) => [
     styles.chip,
@@ -359,7 +369,7 @@ export default function Subscriptions() {
         {/* Pot */}
         {/* The pot only makes sense once there is something to save for. */}
         {subs.length > 0 && (
-          <Section title={s.pot} hint={s.potHint(accountNames.personal)}>
+          <Section title={s.pot} hint={s.potHint}>
             <Card plain>
               <View style={styles.potTop}>
                 <Text style={[styles.big, { color: theme.text }]}>{formatEgp(status.covered)}</Text>
@@ -424,9 +434,9 @@ export default function Subscriptions() {
         {subs.length === 0 && !adding ? (
           <EmptyState
             Icon={Repeat}
-            color={accountColors.personal}
+            color={potColor}
             title={s.emptyTitle}
-            body={s.emptyBody(accountNames.personal)}
+            body={s.emptyBody}
             action={s.addSub}
             onAction={() => setAdding(true)}
           />
@@ -437,7 +447,7 @@ export default function Subscriptions() {
           >
             <Card>
               {subs.map((sub) => {
-                const paid = pot.paidIds.has(sub.id);
+                const paid = pot.payments.has(sub.id);
                 const tone = renewalTone(sub.renewsOn);
                 return (
                   <Appear index={0} key={sub.id} exiting={exit} layout={reflow} style={styles.subItem}>
@@ -460,7 +470,7 @@ export default function Subscriptions() {
                           )}
                         </View>
                         <Text style={[styles.meta, { color: tone ? theme[tone] : theme.muted }]} numberOfLines={1}>
-                          {renewalText(sub.renewsOn)}
+                          {`${renewalText(sub.renewsOn)} · ${accountNames[sub.account]}`}
                         </Text>
                       </View>
                       <View style={styles.price}>
@@ -605,6 +615,21 @@ export default function Subscriptions() {
                     <ChevronRight color={theme.muted} size={18} style={flipX} />
                   </Pressable>
                   <FieldError message={errors.date} />
+                  <Text style={[styles.meta, { color: theme.muted }]}>{s.paidFrom}</Text>
+                  <View style={styles.chips}>
+                    {spendKeys.map((key) => (
+                      <Pressable
+                        key={key}
+                        onPress={() => setPayer(key)}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: key === account }}
+                        accessibilityLabel={`${s.paidFrom}: ${accountNames[key]}`}
+                        style={chip(key === account)}
+                      >
+                        <Text style={chipText(key === account)}>{accountNames[key]}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
                   {/* One row: save takes the room; "I cancelled it" and delete are icons that ask for a second tap. */}
                   <View style={styles.actionRow}>
                     <Pressable
@@ -682,7 +707,7 @@ export default function Subscriptions() {
                 formatEgp(recorded.payment.amount),
                 recorded.payment.merchant,
                 formatDate(todayIso(new Date(recorded.payment.created_at))),
-                accountNames.personal,
+                accountNames[recorded.sub.account],
               )
             : ''
         }
@@ -697,9 +722,9 @@ export default function Subscriptions() {
         Icon={RotateCcw}
         title={s.unpaidTitle(unpaying?.name ?? null)}
         body={
-          unpaying && pot.fromBank.has(unpaying.id)
-            ? s.unpaidBankBody(accountNames.personal)
-            : s.unpaidBody(formatEgp(unpaying?.price ?? 0), accountNames.personal)
+          unpaid?.fromBank
+            ? s.unpaidBankBody(unpaidAccount)
+            : s.unpaidBody(formatEgp(unpaid?.amount ?? 0), unpaidAccount)
         }
         confirmLabel={s.markUnpaid}
         onCancel={() => setUnpaying(null)}

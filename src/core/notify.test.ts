@@ -67,15 +67,15 @@ test('renewals warn the day before at 10:00; past ones are skipped', () => {
   const plan = planNotifications(
     input({
       subscriptions: [
-        { id: 1, name: 'Netflix', price: 20000, renewsOn: '2026-12-25', trial: false },
-        { id: 2, name: 'Old', price: 1000, renewsOn: '2026-12-17', trial: false },
-        { id: 3, name: 'Claude', price: 100000, renewsOn: '2027-01-02', trial: true },
+        { id: 1, name: 'Netflix', price: 20000, renewsOn: '2026-12-25', trial: false, account: 'daily' },
+        { id: 2, name: 'Old', price: 1000, renewsOn: '2026-12-17', trial: false, account: 'daily' },
+        { id: 3, name: 'Claude', price: 100000, renewsOn: '2027-01-02', trial: true, account: 'daily' },
       ],
     }),
   );
   const netflix = plan.find((n) => n.id === 'renewal-1')!;
   expect(netflix.title).toBe('Netflix renews tomorrow');
-  expect(netflix.body).toBe('200 EGP from your subscriptions pot.');
+  expect(netflix.body).toBe('200 EGP from Daily.');
   expect(netflix.trigger).toEqual({ kind: 'date', date: new Date(2026, 11, 24, 10, 0) });
   expect(plan.find((n) => n.id === 'renewal-2')).toBeUndefined();
   expect(plan.find((n) => n.id === 'renewal-3')!.title).toBe('Claude trial ends tomorrow');

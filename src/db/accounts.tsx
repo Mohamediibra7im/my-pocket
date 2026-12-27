@@ -1,6 +1,6 @@
 import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import type { AccountKey } from '../core/budget';
+import { isSpending, type AccountKey } from '../core/budget';
 import { accountColors } from '../theme';
 import { getMainAccount, setMainAccount } from './flags';
 import { addAccount, archiveAccount } from './repo';
@@ -40,7 +40,7 @@ type AccountMeta = {
   setMain: (key: AccountKey | null) => Promise<void>;
   save: (key: AccountKey, name: string, color: string) => Promise<void>;
   add: (name: string, color: string) => Promise<void>;
-  /** Deletes an account; what's left in it moves first (see archiveAccount). */
+  /** Deletes an account into another (see archiveAccount). */
   remove: (key: AccountKey, move: { to: AccountKey; amount: number; note: string } | null) => Promise<void>;
   /** Re-read from the database (after a restore). */
   reload: () => Promise<void>;
@@ -129,6 +129,8 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
   const remove = useCallback(
     async (key: AccountKey, move: { to: AccountKey; amount: number; note: string } | null) => {
       await archiveAccount(db, key, move);
+      // Merged into another account you spend from: clear bank messages keep recording themselves, there.
+      if (move && isSpending(move.to) && (await getMainAccount()) === key) await setMainAccount(move.to);
       await load();
     },
     [db, load],

@@ -18,7 +18,7 @@ const s = defineStrings({
     trialEnds: (name: string) => `${name} trial ends tomorrow`,
     renews: (name: string) => `${name} renews tomorrow`,
     trialBody: (price: string) => `It turns into ${price}. Cancel today if you don't want to pay.`,
-    renewBody: (price: string) => `${price} from your subscriptions pot.`,
+    renewBody: (price: string, account: string) => `${price} from ${account}.`,
     subscriptions: 'Subscriptions',
     dueToday: (amount: string, name: string) => `${amount} from ${name} is due today`,
     expectedBody: 'Got it? Tap to record it and split it.',
@@ -43,7 +43,7 @@ const s = defineStrings({
     trialEnds: (name: string) => `تجربة ${name} تنتهي غدًا`,
     renews: (name: string) => `${name} يتجدد غدًا`,
     trialBody: (price: string) => `سيتحول إلى ${price}. ألغِه اليوم إن كنت لا تريد الدفع.`,
-    renewBody: (price: string) => `${price} من مخصص اشتراكاتك.`,
+    renewBody: (price: string, account: string) => `${price} من ${account}.`,
     subscriptions: 'الاشتراكات',
     dueToday: (amount: string, name: string) => `${amount} من ${name} مستحقة اليوم`,
     expectedBody: 'وصلت؟ اضغط لتسجيلها وتقسيمها.',
@@ -79,7 +79,7 @@ export type NotifyInput = {
   amounts: Partial<Record<AccountKey, number>>;
   /** Names of the accounts in use. A deleted Family or Buffer has no reminder. */
   names: Record<AccountKey, string>;
-  subscriptions: { id: number; name: string; price: number; renewsOn: string; trial: boolean }[];
+  subscriptions: { id: number; name: string; price: number; renewsOn: string; trial: boolean; account: AccountKey }[];
   expected: { id: number; name: string; amount: number; dueOn: string }[];
   /** Open debts with a date: what's left to pay (or to get back) on that day. */
   debts?: { id: number; name: string; direction: 'owe' | 'owed'; left: number; dueOn: string }[];
@@ -161,7 +161,7 @@ export function planNotifications({
       id: `renewal-${sub.id}`,
       channel: 'renewals',
       title: sub.trial ? s.trialEnds(sub.name) : s.renews(sub.name),
-      body: sub.trial ? s.trialBody(egp(sub.price)) : s.renewBody(egp(sub.price)),
+      body: sub.trial ? s.trialBody(egp(sub.price)) : s.renewBody(egp(sub.price), names[sub.account]),
       subtitle: s.subscriptions,
       url: '/subscriptions',
       trigger: { kind: 'date', date },

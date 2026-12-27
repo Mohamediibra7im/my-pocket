@@ -1,5 +1,7 @@
 // Money in piasters. Dates are local calendar days as "YYYY-MM-DD" strings.
 
+import type { AccountKey } from './budget';
+
 export type Cycle = 'monthly' | 'yearly';
 
 export type Subscription = {
@@ -12,7 +14,12 @@ export type Subscription = {
   cancelled: boolean;
   /** A key from core/services, or null to show the name's first letter. */
   icon: string | null;
+  /** The account that pays it, always one in use. */
+  account: AccountKey;
 };
+
+/** The account that pays a subscription until you pick one: Personal, or Daily (never deleted) without it. */
+export const usualPayer = (inUse: AccountKey[]): AccountKey => (inUse.includes('personal') ? 'personal' : 'daily');
 
 /**
  * What the subscriptions pot should hold each month. Yearly subscriptions are

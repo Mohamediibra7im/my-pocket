@@ -20,17 +20,20 @@ import { KeyboardRoom } from './KeyboardRoom';
 import { ServiceIcon } from './ServiceIcon';
 import { sourceIconKey } from '../core/banks';
 import { Card, FieldRow, PAGE_PADDING, Section, SPACE, SubHeader } from './ui';
-import { type AccountKey, type ExtraKey, type Plan } from '../core/budget';
+import { isSpending, type AccountKey, type ExtraKey, type Plan } from '../core/budget';
 import { formatEgp, parseAmount } from '../core/money';
+import { usualPayer } from '../core/subscriptions';
 import { checkIdentifier, checkName, checkPercents } from '../core/validation';
 import { FieldError } from './FieldError';
 import {
   addSource,
   updateSource,
   getBalances,
+  getLastSplit,
   getPlan,
   getSchedules,
   getSources,
+  getSubscriptions,
   removeSource,
   savePlan,
   saveSchedules,
@@ -60,7 +63,6 @@ const s = defineStrings({
       'Each shop uses the account you last chose for it. A new shop uses your main account if it’s one of these; if not, it waits for review.',
     kept: {
       daily: 'Used for your daily spending',
-      personal: 'Used for your subscriptions',
       savings: 'Used for your goals',
     } as Record<string, string>,
     titles: {
@@ -137,9 +139,17 @@ const s = defineStrings({
     remove: 'Remove',
     deleteTitle: (name: string) => `Delete ${name}?`,
     thisAccount: 'this account',
-    leftBody: (amount: string) =>
-      `${withCurrency(amount)} is left in it this month. It moves to the account you pick. Past movements keep its name.`,
-    leavesBody: 'It leaves your monthly split. Past movements keep its name.',
+    leftBody: (amount: string, to: string) => `The ${withCurrency(amount)} left in it moves to ${to}.`,
+    overBody: (amount: string, to: string) => `It’s over by ${withCurrency(amount)} this month, and ${to} covers that.`,
+    shareBody: (percent: number, to: string) => `From your next income, ${to} also gets its ${percent}% share.`,
+    fixedBody: (to: string, now: string, then: string) =>
+      `From your next income, ${to} gets ${withCurrency(then)} instead of ${now}.`,
+    setItBody: (to: string) => `Its share goes to the other accounts, so set what ${to} gets in Monthly split.`,
+    extraBody: (percent: number, to: string) => `Its ${percent}% of extra money goes to ${to}.`,
+    subsBody: (to: string) => `Its subscriptions are paid from ${to}.`,
+    leavesBody: 'It leaves your monthly split.',
+    freedBody: (amount: string) => `Its ${withCurrency(amount)} a month goes to the accounts with a share.`,
+    keepsName: 'Past movements keep its name.',
     moveItTo: (name: string) => `Move it to ${name}`,
   },
   ar: {
@@ -150,7 +160,6 @@ const s = defineStrings({
       'كل متجر يستخدم آخر حساب اخترته له. المتجر الجديد يستخدم حسابك الرئيسي إن كان من بينها، وإلا ينتظر مراجعتك.',
     kept: {
       daily: 'يُستخدم لمصروفك اليومي',
-      personal: 'يُستخدم لاشتراكاتك',
       savings: 'يُستخدم لأهدافك',
     },
     titles: {
@@ -227,9 +236,17 @@ const s = defineStrings({
     remove: 'إزالة',
     deleteTitle: (name: string) => `حذف ${name}؟`,
     thisAccount: 'هذا الحساب',
-    leftBody: (amount: string) =>
-      `متبقٍّ فيه ${withCurrency(amount)} هذا الشهر. سينتقل إلى الحساب الذي تختاره. الحركات السابقة تحتفظ باسمه.`,
-    leavesBody: 'سيُحذف من تقسيمك الشهري. الحركات السابقة تحتفظ باسمه.',
+    leftBody: (amount: string, to: string) => `المتبقي فيه، ${withCurrency(amount)}، ينتقل إلى ${to}.`,
+    overBody: (amount: string, to: string) => `تجاوز ميزانيته بـ ${withCurrency(amount)} هذا الشهر، ويغطيها ${to}.`,
+    shareBody: (percent: number, to: string) => `من الدخل القادم تُضاف نسبته ${percent}٪ إلى ${to}.`,
+    fixedBody: (to: string, now: string, then: string) =>
+      `من الدخل القادم يحصل ${to} على ${withCurrency(then)} بدلًا من ${now}.`,
+    setItBody: (to: string) => `تذهب نسبته إلى الحسابات الأخرى، فحدّد مبلغ ${to} من التقسيم الشهري.`,
+    extraBody: (percent: number, to: string) => `نسبته ${percent}٪ من الأموال الإضافية تذهب إلى ${to}.`,
+    subsBody: (to: string) => `اشتراكاته تُدفع من ${to}.`,
+    leavesBody: 'سيُحذف من تقسيمك الشهري.',
+    freedBody: (amount: string) => `مبلغه الشهري، ${withCurrency(amount)}، يذهب إلى الحسابات ذات النِّسَب.`,
+    keepsName: 'الحركات السابقة تحتفظ باسمه.',
     moveItTo: (name: string) => `انقله إلى ${name}`,
   },
 });
@@ -383,16 +400,21 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
   const [deletingAccount, setDeletingAccount] = useState<AccountKey | null>(null);
   const [moveTo, setMoveTo] = useState<AccountKey>('savings');
   const [left, setLeft] = useState<Record<AccountKey, number>>({});
+  // The split as saved, what the latest salary gave each account, and the accounts that pay subscriptions.
+  const [split, setSplit] = useState<{ plan: Plan; last: Record<AccountKey, number>; payers: AccountKey[] } | null>(null);
   const [pay, setPay] = useState<PayType>('salary');
 
   const load = useCallback(async () => {
-    const [loadedSources, plan, sched, balances, payType] = await Promise.all([
+    const [loadedSources, plan, sched, balances, payType, last, subs] = await Promise.all([
       getSources(db),
       getPlan(db),
       getSchedules(db),
       getBalances(db),
       getPayType(),
+      getLastSplit(db),
+      getSubscriptions(db),
     ]);
+    setSplit({ plan, last, payers: subs.map((x) => x.account) });
     setSources(loadedSources);
     setPay(payType);
     setLeft(Object.fromEntries(balances.map((b) => [b.key, b.left])));
@@ -482,7 +504,8 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
   }
 
   function askDeleteAccount(key: AccountKey) {
-    setMoveTo('savings');
+    // Personal is spending money: into Daily, unless you pick another.
+    setMoveTo(key === 'personal' ? 'daily' : 'savings');
     setDeletingAccount(key);
   }
 
@@ -490,11 +513,50 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
     const key = deletingAccount;
     setDeletingAccount(null);
     if (!key) return;
-    const amount = Math.max(0, left[key] ?? 0);
+    const amount = left[key] ?? 0;
     if (editingAccount === key) setEditingAccount(null);
-    await removeAccount(key, amount > 0 ? { to: moveTo, amount, note: s.toAccount(accountNames[moveTo]) } : null);
+    await removeAccount(key, { to: moveTo, amount, note: s.toAccount(accountNames[amount < 0 ? key : moveTo]) });
     await load();
   }
+
+  /** What deleting an account into the picked one changes, line by line. */
+  function deleteBody(key: AccountKey) {
+    if (!split) return '';
+    const { plan, last, payers } = split;
+    const to = accountNames[moveTo];
+    const money = left[key] ?? 0;
+    const share = plan.shares[key] ?? 0;
+    // What it gets a month: its fixed amount, or what its share gave last time.
+    const gives = key in plan.shares ? (share > 0 ? (last[key] ?? 0) : 0) : plan.amounts[key];
+    const extra = plan.extraPercents[key as ExtraKey] ?? 0;
+    const paysNext = isSpending(moveTo) ? moveTo : usualPayer(activeKeys.filter((k) => k !== key));
+    return [
+      money > 0 && s.leftBody(formatEgp(money), to),
+      money < 0 && s.overBody(formatEgp(-money), to),
+      gives === 0 && share === 0
+        ? s.leavesBody
+        : moveTo in plan.shares
+          ? share > 0
+            ? s.shareBody(share, to)
+            : s.freedBody(formatEgp(gives))
+          : gives > 0
+            ? s.fixedBody(to, formatEgp(plan.amounts[moveTo]), formatEgp(plan.amounts[moveTo] + gives))
+            : s.setItBody(to),
+      extra > 0 && s.extraBody(extra, accountNames.savings),
+      payers.includes(key) && s.subsBody(accountNames[paysNext]),
+      s.keepsName,
+    ]
+      .filter(Boolean)
+      .join(' ');
+  }
+
+  // A choice to make only when something has to go somewhere.
+  const asksWhere =
+    deletingAccount !== null &&
+    ((left[deletingAccount] ?? 0) !== 0 ||
+      (split?.plan.shares[deletingAccount] ?? 0) > 0 ||
+      (split?.plan.amounts[deletingAccount] ?? 0) > 0 ||
+      !!split?.payers.includes(deletingAccount));
 
   const nameCheck = checkName(newName, s.nameField, { max: 30 });
   const idCheck = checkIdentifier(newIdentifier);
@@ -1128,16 +1190,12 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
         visible={deletingAccount !== null}
         Icon={Trash2}
         title={s.deleteTitle(deletingAccount ? accountNames[deletingAccount] : s.thisAccount)}
-        body={
-          deletingAccount && (left[deletingAccount] ?? 0) > 0
-            ? s.leftBody(formatEgp(left[deletingAccount]))
-            : s.leavesBody
-        }
+        body={deletingAccount ? deleteBody(deletingAccount) : ''}
         confirmLabel={common.delete}
         onCancel={() => setDeletingAccount(null)}
         onConfirm={deleteAccount}
       >
-        {deletingAccount && (left[deletingAccount] ?? 0) > 0 && (
+        {asksWhere && (
           <View style={[styles.chips, styles.moveChips]}>
             {activeKeys
               .filter((k) => k !== deletingAccount)

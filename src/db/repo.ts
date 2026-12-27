@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import Storage from 'expo-sqlite/kv-store';
-import { isSpending, removeFromPlan, splitIncome, type AccountKey, type ExtraKey, type Plan } from '../core/budget';
+import { isSpending, removeFromPlan, splitIncome, type AccountKey, type Plan } from '../core/budget';
 import type { Debt, DebtDirection } from '../core/debts';
 import type { IncomeType } from '../core/incomeTypes';
 import { matchBank } from '../core/banks';
@@ -266,13 +266,13 @@ async function writePlan(db: SQLiteDatabase, plan: Plan) {
       share ?? null,
       amount,
       share ?? null,
-      plan.extraPercents[key as ExtraKey] ?? 0,
+      plan.extraPercents[key] ?? 0,
       key,
     );
   }
 }
 
-/** A new account: last in the list, fixed at 0 EGP until you set it in Monthly split. */
+/** A new account: last in the list, and out of the split (fixed at 0 EGP) until you add it in Monthly split. */
 export async function addAccount(db: SQLiteDatabase, name: string, color: string, at = Date.now()) {
   const row = await db.getFirstAsync<{ next: number }>('SELECT COALESCE(MAX(position), -1) + 1 AS next FROM accounts');
   await db.runAsync(

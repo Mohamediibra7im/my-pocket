@@ -142,12 +142,15 @@ export function FieldRow({
   field,
   unit,
   invalid = false,
+  end,
 }: {
   lead?: ReactNode;
   label: string;
   field: ReactNode;
   unit?: string;
   invalid?: boolean;
+  /** After the field, like a button that takes the row out. */
+  end?: ReactNode;
 }) {
   const theme = useTheme();
   return (
@@ -165,6 +168,7 @@ export function FieldRow({
         {field}
         {unit && <Text style={[styles.unit, { color: theme.muted }]}>{unit}</Text>}
       </View>
+      {end}
     </View>
   );
 }

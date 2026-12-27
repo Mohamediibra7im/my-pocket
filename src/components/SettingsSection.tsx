@@ -10,7 +10,6 @@ import {
   Smartphone,
   Trash2,
   X,
-  ArrowDownUp,
 } from 'lucide-react-native';
 import { Toggle } from './Toggle';
 import { DayTimePicker } from './DayTimePicker';
@@ -20,7 +19,7 @@ import { KeyboardRoom } from './KeyboardRoom';
 import { ServiceIcon } from './ServiceIcon';
 import { sourceIconKey } from '../core/banks';
 import { Card, FieldRow, PAGE_PADDING, Section, SPACE, SubHeader } from './ui';
-import { isSpending, type AccountKey, type ExtraKey, type Plan } from '../core/budget';
+import { isSpending, type AccountKey, type Plan } from '../core/budget';
 import { formatEgp, parseAmount } from '../core/money';
 import { usualPayer } from '../core/subscriptions';
 import { checkIdentifier, checkName, checkPercents } from '../core/validation';
@@ -77,10 +76,11 @@ const s = defineStrings({
     toAccount: (name: string) => `To ${name}`,
     numberAdded: 'This number is already added',
     amountsError: 'Amounts are numbers like 2000 or 1500.50',
-    moveToShares: (name: string) => `Move ${name} to shares`,
-    moveToFixed: (name: string) => `Move ${name} to fixed`,
-    makeShare: 'Make it a share',
-    makeFixed: 'Make it fixed',
+    addTo: (section: string) => `Add an account to ${section}`,
+    takeOut: (name: string, section: string) => `Take ${name} out of ${section}`,
+    nowFixed: (name: string) => `${name} · now fixed`,
+    nowShare: (name: string) => `${name} · now a share`,
+    movesHere: 'An account is either fixed or a share, so one from the other list moves here.',
     monthlyAmount: (name: string) => `${name} monthly amount`,
     sharePercent: (name: string) => `${name} share in percent`,
     noSources: 'No cards or wallets yet',
@@ -119,9 +119,7 @@ const s = defineStrings({
     day: (day: number) => ordinal(day),
     reminderLabel: (name: string, day: number, time: string) => `${name}: ${ordinal(day)} at ${time}`,
     fixedTitle: 'Fixed every month',
-    tapToMove: 'Tap an account to move it.',
     paidFirst: "Paid first from each month's income.",
-    fixedOrShare: 'Fixed or share',
     nothingFixed: 'Nothing fixed: all income is shared.',
     sharesTitle: 'Shares of the rest',
     sharesHint: "What's left after the fixed amounts, by percent.",
@@ -131,6 +129,7 @@ const s = defineStrings({
     extraTitle: 'Extra money',
     extraHint: 'How freelance money and bonuses are split.',
     extraShare: (name: string) => `${name} share of extra money`,
+    extraAddsTo100: 'Adds up to 100%',
     saved: 'Saved',
     fixFields: 'Fix the fields above',
     removeTitle: (name: string) => `Remove ${name}?`,
@@ -174,10 +173,11 @@ const s = defineStrings({
     toAccount: (name: string) => `إلى ${name}`,
     numberAdded: 'هذا الرقم مضاف بالفعل',
     amountsError: 'المبالغ أرقام مثل 2000 أو 1500.50',
-    moveToShares: (name: string) => `نقل ${name} إلى النِّسَب`,
-    moveToFixed: (name: string) => `نقل ${name} إلى الثابت`,
-    makeShare: 'اجعله نسبة',
-    makeFixed: 'اجعله ثابتًا',
+    addTo: (section: string) => `إضافة حساب إلى ${section}`,
+    takeOut: (name: string, section: string) => `إخراج ${name} من ${section}`,
+    nowFixed: (name: string) => `${name} · ثابت الآن`,
+    nowShare: (name: string) => `${name} · نسبة الآن`,
+    movesHere: 'الحساب إما ثابت أو نسبة، فالحساب الموجود في القائمة الأخرى ينتقل إلى هنا.',
     monthlyAmount: (name: string) => `المبلغ الشهري لـ ${name}`,
     sharePercent: (name: string) => `نسبة ${name} بالمئة`,
     noSources: 'لا توجد بطاقات أو محافظ بعد',
@@ -216,9 +216,7 @@ const s = defineStrings({
     day: (day: number) => `يوم ${day}`,
     reminderLabel: (name: string, day: number, time: string) => `${name}: يوم ${day} الساعة ${time}`,
     fixedTitle: 'ثابت كل شهر',
-    tapToMove: 'اضغط على حساب لنقله.',
     paidFirst: 'يُدفع أولًا من دخل كل شهر.',
-    fixedOrShare: 'ثابت أو نسبة',
     nothingFixed: 'لا شيء ثابت: الدخل كله يُقسَّم بالنِّسَب.',
     sharesTitle: 'نِسَب الباقي',
     sharesHint: 'ما يتبقى بعد المبالغ الثابتة، بالنسبة المئوية.',
@@ -228,6 +226,7 @@ const s = defineStrings({
     extraTitle: 'الأموال الإضافية',
     extraHint: 'كيف تُقسَّم أموال العمل الحر والمكافآت.',
     extraShare: (name: string) => `نسبة ${name} من الأموال الإضافية`,
+    extraAddsTo100: 'المجموع 100٪',
     saved: 'تم الحفظ',
     fixFields: 'صحّح الحقول أعلاه',
     removeTitle: (name: string) => `إزالة ${name}؟`,
@@ -336,7 +335,15 @@ function Tag({ lead, label }: { lead: ReactNode; label: string }) {
     </View>
   );
 }
-const allExtraKeys: ExtraKey[] = ['savings', 'growth', 'personal'];
+/** The lists of Monthly split. An account is in Fixed, in Shares or in neither; Extra money is apart. */
+type SplitList = 'fixed' | 'share' | 'extra';
+
+/** The split's fields as one text, the same whatever order accounts were added in. */
+const splitText = (
+  modes: Record<AccountKey, 'fixed' | 'share' | null>,
+  values: Record<AccountKey, string>,
+  percents: Record<AccountKey, string>,
+) => JSON.stringify(Object.keys(values).map((k) => [k, modes[k], modes[k] && values[k], percents[k]]));
 // These accounts do a job in the app, so they can't be deleted.
 const keptAccounts = s.kept;
 // Reminders that belong to an account; they go when the account is deleted.
@@ -366,7 +373,6 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
     add: addAccount,
     remove: removeAccount,
   } = useAccounts();
-  const extraKeys = allExtraKeys.filter((k) => activeKeys.includes(k));
   // Which account is being renamed / recoloured (NEW: being added), and its draft values.
   const [editingAccount, setEditingAccount] = useState<AccountKey | null>(null);
   const [accountName, setAccountName] = useState('');
@@ -374,12 +380,14 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
   const db = useSQLiteContext();
 
   const [sources, setSources] = useState<Source[]>([]);
-  // Per account: fixed (amount in EGP) or share (percent of what's left), and its text.
-  const [modes, setModes] = useState<Record<AccountKey, 'fixed' | 'share'> | null>(null);
+  // Per account: fixed (amount in EGP), share (percent of what's left) or neither, and its text.
+  const [modes, setModes] = useState<Record<AccountKey, 'fixed' | 'share' | null> | null>(null);
   const [values, setValues] = useState<Record<AccountKey, string> | null>(null);
-  // Moving accounts between fixed and shares (the rows show a move button instead of a field).
-  const [arranging, setArranging] = useState(false);
-  const [percents, setPercents] = useState<Record<ExtraKey, string> | null>(null);
+  // The accounts that get extra money, and their percent as text.
+  const [percents, setPercents] = useState<Record<AccountKey, string> | null>(null);
+  // The list you're picking an account for, and the field just added (it gets the keyboard).
+  const [addingTo, setAddingTo] = useState<SplitList | null>(null);
+  const [justAdded, setJustAdded] = useState<string | null>(null);
   const [schedules, setSchedules] = useState<Record<ScheduleKey, Schedule> | null>(null);
   const [picking, setPicking] = useState<ScheduleKey | null>(null);
   const [saved, setSaved] = useState(false);
@@ -419,15 +427,18 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
     setPay(payType);
     setLeft(Object.fromEntries(balances.map((b) => [b.key, b.left])));
     const keys = Object.keys(plan.amounts) as AccountKey[];
-    const loadedModes = Object.fromEntries(keys.map((k) => [k, k in plan.shares ? 'share' : 'fixed']));
+    // One at 0 gets nothing, so it isn't listed until you add it.
+    const loadedModes = Object.fromEntries(
+      keys.map((k) => [k, plan.shares[k] ? ('share' as const) : plan.amounts[k] > 0 ? ('fixed' as const) : null]),
+    );
     const loadedValues = Object.fromEntries(
       keys.map((k) => [k, k in plan.shares ? String(plan.shares[k]) : poundsText(plan.amounts[k])]),
     );
-    const loadedPercents = Object.fromEntries(allExtraKeys.map((k) => [k, String(plan.extraPercents[k] ?? 0)]));
-    setModes(loadedModes as never);
-    setValues(loadedValues as never);
-    setPercents(loadedPercents as never);
-    setLoadedSplit(JSON.stringify([loadedModes, loadedValues, loadedPercents]));
+    const loadedPercents = Object.fromEntries(Object.entries(plan.extraPercents).map(([k, p]) => [k, String(p)]));
+    setModes(loadedModes);
+    setValues(loadedValues);
+    setPercents(loadedPercents);
+    setLoadedSplit(splitText(loadedModes, loadedValues, loadedPercents));
     setSchedules(sched);
   }, [db]);
 
@@ -442,6 +453,7 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
   // Validate the editable plan on every render; Save stays disabled until it's valid.
   const accountKeys = Object.keys(values) as AccountKey[];
   const shareKeys = accountKeys.filter((k) => modes[k] === 'share');
+  const extraKeys = accountKeys.filter((k) => k in percents);
   const parsedAmounts = Object.fromEntries(
     accountKeys.filter((k) => modes[k] === 'fixed').map((k) => [k, toPiasters(values[k])]),
   ) as Partial<Record<AccountKey, number | null>>;
@@ -452,13 +464,11 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
   >;
   const sharesTotal = Object.values(shares).reduce((a, b) => a! + b!, 0)!;
   const shareError = shareKeys.length > 0 ? checkPercents(shares as Record<string, number>) : null;
-  const parsedPercents = Object.fromEntries(extraKeys.map((k) => [k, Number(percents[k] || 0)])) as Record<
-    ExtraKey,
-    number
-  >;
+  const parsedPercents = Object.fromEntries(extraKeys.map((k) => [k, Number(percents[k] || 0)]));
+  const percentsTotal = Object.values(parsedPercents).reduce((a, b) => a + b, 0);
   const percentError = checkPercents(parsedPercents);
   const valid = amountsValid && !shareError && !percentError;
-  const changed = JSON.stringify([modes, values, percents]) !== loadedSplit;
+  const changed = splitText(modes, values, percents) !== loadedSplit;
   const canSave = valid && changed;
 
   const accountNameCheck = checkName(accountName, s.nameField, { max: 20 });
@@ -528,7 +538,7 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
     const share = plan.shares[key] ?? 0;
     // What it gets a month: its fixed amount, or what its share gave last time.
     const gives = key in plan.shares ? (share > 0 ? (last[key] ?? 0) : 0) : plan.amounts[key];
-    const extra = plan.extraPercents[key as ExtraKey] ?? 0;
+    const extra = plan.extraPercents[key] ?? 0;
     const paysNext = isSpending(moveTo) ? moveTo : usualPayer(activeKeys.filter((k) => k !== key));
     return [
       money > 0 && s.leftBody(formatEgp(money), to),
@@ -542,7 +552,7 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
           : gives > 0
             ? s.fixedBody(to, formatEgp(plan.amounts[moveTo]), formatEgp(plan.amounts[moveTo] + gives))
             : s.setItBody(to),
-      extra > 0 && s.extraBody(extra, accountNames.savings),
+      extra > 0 && s.extraBody(extra, to),
       payers.includes(key) && s.subsBody(accountNames[paysNext]),
       s.keepsName,
     ]
@@ -556,6 +566,7 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
     ((left[deletingAccount] ?? 0) !== 0 ||
       (split?.plan.shares[deletingAccount] ?? 0) > 0 ||
       (split?.plan.amounts[deletingAccount] ?? 0) > 0 ||
+      (split?.plan.extraPercents[deletingAccount] ?? 0) > 0 ||
       !!split?.payers.includes(deletingAccount));
 
   const nameCheck = checkName(newName, s.nameField, { max: 30 });
@@ -578,55 +589,140 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
 
   const fixedKeys = accountKeys.filter((k) => modes[k] === 'fixed');
 
-  // One account in the split: its amount or share, or while arranging, a tap to move it.
-  const splitRow = (key: AccountKey) => {
-    const fixed = modes[key] === 'fixed';
-    const lead = <View style={[styles.dot, { backgroundColor: accountColors[key] }]} />;
-    if (arranging) {
-      return (
-        <Pressable
-          key={key}
-          onPress={() => switchMode(key)}
-          accessibilityRole="button"
-          accessibilityLabel={fixed ? s.moveToShares(accountNames[key]) : s.moveToFixed(accountNames[key])}
-          style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}
-        >
-          <FieldRow
-            lead={lead}
-            label={accountNames[key]}
-            field={
-              <Text style={[styles.moveText, { color: theme.text }]}>{fixed ? s.makeShare : s.makeFixed}</Text>
-            }
-          />
-        </Pressable>
-      );
+  const lists: Record<SplitList, { title: string; keys: AccountKey[] }> = {
+    fixed: { title: s.fixedTitle, keys: fixedKeys },
+    share: { title: s.sharesTitle, keys: shareKeys },
+    extra: { title: s.extraTitle, keys: extraKeys },
+  };
+
+  function putIn(list: SplitList, key: AccountKey) {
+    if (list === 'extra') setPercents({ ...percents, [key]: '' });
+    else {
+      setModes({ ...modes, [key]: list });
+      setValues({ ...values, [key]: '' });
     }
+    setAddingTo(null);
+    setJustAdded(`${list}:${key}`);
+  }
+
+  function takeOut(list: SplitList, key: AccountKey) {
+    if (list === 'extra') setPercents(Object.fromEntries(Object.entries(percents!).filter(([k]) => k !== key)));
+    else setModes({ ...modes, [key]: null });
+    setJustAdded(null);
+  }
+
+  // One account in a list: its amount or percent, and a button that takes it out of the list.
+  const splitRow = (list: SplitList, key: AccountKey) => {
+    const fixed = list === 'fixed';
+    const value = list === 'extra' ? percents[key] : values[key];
     return (
       <FieldRow
         key={key}
-        lead={lead}
+        lead={<View style={[styles.dot, { backgroundColor: accountColors[key] }]} />}
         label={accountNames[key]}
         unit={fixed ? common.currency : s.percent}
-        invalid={fixed ? parsedAmounts[key] === null : !!shareError}
+        invalid={fixed ? parsedAmounts[key] === null : !!(list === 'share' ? shareError : percentError)}
         field={
           <TextInput
             onFocus={keyboard.onFocus}
-            value={values[key]}
-            onChangeText={(t) => setValues({ ...values, [key]: t })}
+            autoFocus={justAdded === `${list}:${key}`}
+            value={value}
+            onChangeText={(t) =>
+              list === 'extra' ? setPercents({ ...percents, [key]: t }) : setValues({ ...values, [key]: t })
+            }
+            placeholder="0"
+            placeholderTextColor={theme.muted}
             keyboardType={fixed ? 'decimal-pad' : 'number-pad'}
-            style={numberField(values[key])}
+            style={numberField(value)}
             maxLength={fixed ? 9 : 3}
-            accessibilityLabel={fixed ? s.monthlyAmount(accountNames[key]) : s.sharePercent(accountNames[key])}
+            accessibilityLabel={
+              fixed
+                ? s.monthlyAmount(accountNames[key])
+                : list === 'share'
+                  ? s.sharePercent(accountNames[key])
+                  : s.extraShare(accountNames[key])
+            }
           />
+        }
+        end={
+          <Pressable
+            onPress={() => takeOut(list, key)}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel={s.takeOut(accountNames[key], lists[list].title)}
+            style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}
+          >
+            <X color={theme.muted} size={18} />
+          </Pressable>
         }
       />
     );
   };
 
-  function switchMode(key: AccountKey) {
-    setModes({ ...modes!, [key]: modes![key] === 'fixed' ? 'share' : 'fixed' });
-    setValues({ ...values!, [key]: '0' });
-  }
+  // The last row of a list: tap it to pick one of the accounts that aren't in the list.
+  const addToList = (list: SplitList) => {
+    const others = accountKeys.filter((k) => !lists[list].keys.includes(k));
+    if (others.length === 0) return null;
+    const open = addingTo === list;
+    const moves = (k: AccountKey) => list !== 'extra' && modes[k] !== null;
+    return (
+      <View key="add">
+        <Pressable
+          onPress={() => setAddingTo(open ? null : list)}
+          accessibilityRole="button"
+          accessibilityLabel={s.addTo(lists[list].title)}
+          accessibilityState={{ expanded: open }}
+          style={({ pressed }) => [styles.addRow, { opacity: pressed ? 0.6 : 1 }]}
+        >
+          <View style={[styles.sourceIcon, { backgroundColor: theme.raised }]}>
+            {open ? (
+              <X color={theme.text} size={18} strokeWidth={2.2} />
+            ) : (
+              <Plus color={theme.text} size={18} strokeWidth={2.2} />
+            )}
+          </View>
+          <Text style={[styles.rowTitle, { color: theme.text }]}>{s.addAnAccount}</Text>
+        </Pressable>
+        {open && (
+          <View style={styles.addChoices}>
+            <View style={styles.chips}>
+              {others.map((k) => (
+                <Pressable
+                  key={k}
+                  onPress={() => putIn(list, k)}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [
+                    styles.chip,
+                    styles.moveChip,
+                    { borderColor: theme.line, opacity: pressed ? 0.6 : 1 },
+                  ]}
+                >
+                  <View style={[styles.dot, { backgroundColor: accountColors[k] }]} />
+                  <Text style={[styles.chipText, { color: theme.text }]}>
+                    {!moves(k)
+                      ? accountNames[k]
+                      : modes[k] === 'fixed'
+                        ? s.nowFixed(accountNames[k])
+                        : s.nowShare(accountNames[k])}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            {others.some(moves) && <Text style={[styles.hint, { color: theme.muted }]}>{s.movesHere}</Text>}
+          </View>
+        )}
+      </View>
+    );
+  };
+
+  // Whether a list of percents adds up to 100.
+  const totalRow = (error: string | null, total: number, done: string) => (
+    <View key="status" style={styles.status}>
+      <Text style={[styles.statusText, { color: error === null ? theme.success : theme.warning }]}>
+        {error === null ? done : Number.isInteger(total) && total !== 100 ? s.addsTo(total) : error}
+      </Text>
+    </View>
+  );
 
   async function add() {
     setTriedSource(true);
@@ -675,7 +771,9 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
     if (!canSave || !schedules) return;
     const amounts = Object.fromEntries(accountKeys.map((k) => [k, parsedAmounts[k] ?? 0])) as Plan['amounts'];
     await savePlan(db, { amounts, shares, extraPercents: parsedPercents });
-    setLoadedSplit(JSON.stringify([modes, values, percents]));
+    setAddingTo(null);
+    // Loaded again, so an account left at 0 leaves the list.
+    await load();
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
   }
@@ -1081,86 +1179,34 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
         {/* Split */}
         {section === 'split' && (
           <>
-            <Section
-              title={s.fixedTitle}
-              hint={arranging ? s.tapToMove : s.paidFirst}
-              right={
-                <Pressable
-                  onPress={() => setArranging(!arranging)}
-                  hitSlop={10}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [styles.headerAction, { opacity: pressed ? 0.5 : 1 }]}
-                >
-                  {arranging ? (
-                    <Check color={theme.text} size={14} strokeWidth={2.4} />
-                  ) : (
-                    <ArrowDownUp color={theme.text} size={14} strokeWidth={2.2} />
-                  )}
-                  <Text style={[styles.headerActionText, { color: theme.text }]}>
-                    {arranging ? common.done : s.fixedOrShare}
-                  </Text>
-                </Pressable>
-              }
-            >
+            <Section title={s.fixedTitle} hint={s.paidFirst}>
               <Card>
-                {fixedKeys.length === 0 ? (
+                {fixedKeys.length === 0 && (
                   <Text style={[styles.emptyLine, { color: theme.muted }]}>{s.nothingFixed}</Text>
-                ) : (
-                  fixedKeys.map((key) => splitRow(key))
                 )}
+                {fixedKeys.map((key) => splitRow('fixed', key))}
+                {addToList('fixed')}
               </Card>
               <FieldError message={amountsError} />
             </Section>
 
             <Section title={s.sharesTitle} hint={s.sharesHint}>
               <Card>
-                {shareKeys.length === 0 ? (
-                  <Text style={[styles.emptyLine, { color: theme.muted }]}>
-                    {s.noShares(formatEgp(fixedSum))}
-                  </Text>
-                ) : (
-                  [
-                    ...shareKeys.map((key) => splitRow(key)),
-                    <View key="status" style={styles.status}>
-                      <Text
-                        style={[styles.statusText, { color: shareError === null ? theme.success : theme.warning }]}
-                      >
-                        {shareError === null
-                          ? s.addsTo100(formatEgp(fixedSum))
-                          : Number.isInteger(sharesTotal) && sharesTotal !== 100
-                            ? s.addsTo(sharesTotal)
-                            : shareError}
-                      </Text>
-                    </View>,
-                  ]
+                {shareKeys.length === 0 && (
+                  <Text style={[styles.emptyLine, { color: theme.muted }]}>{s.noShares(formatEgp(fixedSum))}</Text>
                 )}
+                {shareKeys.map((key) => splitRow('share', key))}
+                {addToList('share')}
+                {shareKeys.length > 0 && totalRow(shareError, sharesTotal, s.addsTo100(formatEgp(fixedSum)))}
               </Card>
             </Section>
 
             <Section title={s.extraTitle} hint={s.extraHint}>
               <Card>
-                {extraKeys.map((key) => (
-                  <FieldRow
-                    key={key}
-                    lead={<View style={[styles.dot, { backgroundColor: accountColors[key] }]} />}
-                    label={accountNames[key]}
-                    unit={s.percent}
-                    invalid={!!percentError}
-                    field={
-                      <TextInput
-                        onFocus={keyboard.onFocus}
-                        value={percents[key]}
-                        onChangeText={(t) => setPercents({ ...percents, [key]: t })}
-                        keyboardType="number-pad"
-                        style={numberField(percents[key])}
-                        maxLength={3}
-                        accessibilityLabel={s.extraShare(accountNames[key])}
-                      />
-                    }
-                  />
-                ))}
+                {extraKeys.map((key) => splitRow('extra', key))}
+                {addToList('extra')}
+                {totalRow(percentError, percentsTotal, s.extraAddsTo100)}
               </Card>
-              <FieldError message={percentError} />
             </Section>
 
             <Pressable
@@ -1311,10 +1357,8 @@ const styles = StyleSheet.create({
   status: { paddingVertical: 12, gap: 10 },
   statusText: { fontFamily: fonts.medium, fontSize: 13 },
   // Same as FieldRow's unit text.
-  headerAction: { flexDirection: 'row', alignItems: 'center', gap: 5, marginStart: 'auto' },
-  headerActionText: { fontFamily: fonts.medium, fontSize: 13 },
   // Same height as a number field, so rows don't jump when you start moving accounts.
-  moveText: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 20, paddingVertical: 10 },
+  addChoices: { gap: 10, paddingBottom: 14 },
   emptyLine: { fontFamily: fonts.regular, fontSize: 13, paddingVertical: 14, lineHeight: 19 },
   formTitle: { fontFamily: fonts.medium, fontSize: 14 },
   input: {

@@ -141,7 +141,7 @@ describe('removeFromPlan', () => {
     const plan = removeFromPlan(defaultPlan, 'personal', { key: 'daily', amount: 2_000 * EGP });
     expect(plan.amounts.daily).toBe(4_000 * EGP);
     expect(plan.shares).toEqual({ growth: 0, savings: 67, buffer: 33 });
-    expect(plan.extraPercents).toEqual({ savings: 70, growth: 30 });
+    expect(plan.extraPercents).toEqual({ savings: 50, growth: 30, daily: 20 });
     const split = splitSalary(13_000 * EGP, plan);
     expect(split).toEqual({ family: 6_000 * EGP, daily: 4_000 * EGP, growth: 0, savings: 2_010 * EGP, buffer: 990 * EGP });
     expect(defaultPlan.amounts.daily).toBe(2_000 * EGP);
@@ -164,6 +164,12 @@ describe('removeFromPlan', () => {
     expect([fixed.amounts.daily, fixed.shares]).toEqual([3_500 * EGP, { savings: 60, buffer: 40 }]);
     const share = removeFromPlan(plan, 'personal', { key: 'savings', amount: 0 });
     expect([share.amounts.daily, share.amounts.savings, share.shares]).toEqual([2_000 * EGP, 0, { savings: 60, buffer: 40 }]);
+  });
+
+  test('its part of extra money goes to the account it merges into, on top of what that one has', () => {
+    const plan: Plan = { ...defaultPlan, extraPercents: { savings: 60, daily: 15, growth: 25 } };
+    expect(removeFromPlan(plan, 'growth', { key: 'daily', amount: 0 }).extraPercents).toEqual({ savings: 60, daily: 40 });
+    expect(removeFromPlan(plan, 'growth').extraPercents).toEqual({ savings: 85, daily: 15 });
   });
 
   test('the last share leaving leaves no shares, and the salary still adds up', () => {

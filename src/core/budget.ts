@@ -4,15 +4,14 @@
 export type BuiltInKey = 'family' | 'daily' | 'personal' | 'growth' | 'savings' | 'buffer';
 /** A built-in key, or one you added ("acc-…"). */
 export type AccountKey = string;
-export type ExtraKey = 'savings' | 'growth' | 'personal';
 
 export type Plan = {
   /** The fixed monthly amount of each account that has no share (0 for share accounts). Paid first. */
   amounts: Record<AccountKey, number>;
   /** Accounts that take a share of what's left after the fixed amounts, in percent. Sums to 100. */
   shares: Partial<Record<AccountKey, number>>;
-  /** How extra money (freelance, a bonus) is split. Sums to 100. */
-  extraPercents: Record<ExtraKey, number>;
+  /** How extra money (freelance, a bonus) is split: any accounts, whatever they get of a salary. Sums to 100. */
+  extraPercents: Record<AccountKey, number>;
 };
 
 export const defaultPlan: Plan = {
@@ -97,12 +96,12 @@ export const isSpending = (key: AccountKey) => key !== 'savings' && key !== 'buf
  * to what the shares divide. A share goes to `into`, or without one
  * to Savings (when Savings is fixed, to the biggest share left). If `into` is fixed, its amount grows by
  * `into.amount`, what the share gave last time, and the other shares keep their proportions, so they get
- * what they got before. The extra-money percent goes to Savings.
+ * what they got before. The extra-money percent goes to `into`, or without one to Savings.
  */
 export function removeFromPlan(plan: Plan, key: AccountKey, into?: { key: AccountKey; amount: number }): Plan {
   const amounts = { ...plan.amounts };
   let shares = { ...plan.shares };
-  const extraPercents: Record<string, number> = { ...plan.extraPercents };
+  const extraPercents = { ...plan.extraPercents };
   const share = shares[key];
   const extra = extraPercents[key];
   delete amounts[key];
@@ -118,8 +117,11 @@ export function removeFromPlan(plan: Plan, key: AccountKey, into?: { key: Accoun
     const to = into && into.key in shares ? into.key : 'savings' in shares ? 'savings' : biggest();
     shares[to] = (shares[to] ?? 0) + share;
   }
-  if (extra) extraPercents.savings = (extraPercents.savings ?? 0) + extra;
-  return { amounts, shares, extraPercents: extraPercents as Plan['extraPercents'] };
+  if (extra) {
+    const to = into?.key ?? 'savings';
+    extraPercents[to] = (extraPercents[to] ?? 0) + extra;
+  }
+  return { amounts, shares, extraPercents };
 }
 
 /** Splits by percentage; the rounding remainder goes to the biggest share so nothing is lost. */

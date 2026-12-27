@@ -7,7 +7,9 @@ import {
   addExpected,
   addSource,
   addSubscription,
+  addAccount,
   archiveAccount,
+  savePlan,
   confirmMoveReview,
   confirmSpendReview,
   deleteTransaction,
@@ -733,6 +735,15 @@ test('subscriptions from before they had an account, on the phone and in an old 
   expect((await getSubscriptions(db))[0].account).toBe('personal');
   await archiveAccount(db, 'personal', null);
   expect((await getSubscriptions(db))[0].account).toBe('daily');
+});
+
+test('extra money can go to any account, also one you added, and merging hands its part over', async () => {
+  await addAccount(db, 'Travel', '#123456', 1);
+  const plan = await getPlan(db);
+  await savePlan(db, { ...plan, extraPercents: { savings: 50, daily: 20, 'acc-1': 30 } });
+  expect((await getPlan(db)).extraPercents).toEqual({ savings: 50, daily: 20, 'acc-1': 30 });
+  await archiveAccount(db, 'acc-1', { to: 'daily', amount: 0, note: 'merge' });
+  expect((await getPlan(db)).extraPercents).toEqual({ savings: 50, daily: 50 });
 });
 
 const merge = (from: string, to: string, amount: number) => archiveAccount(db, from, { to, amount, note: 'merge' });

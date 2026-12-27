@@ -210,7 +210,7 @@ function renewalText(renewsOn: string) {
 
 export default function Subscriptions() {
   const theme = useTheme();
-  const keyboard = useKeyboardScroll();
+  const { formRef, ...keyboard } = useKeyboardScroll();
   const { colors: accountColors, names: accountNames, keys: accountKeys, spendKeys } = useAccounts();
   const potColor = accountColors[usualPayer(accountKeys)];
   const db = useSQLiteContext();
@@ -362,6 +362,173 @@ export default function Subscriptions() {
   ];
   const chipText = (selected: boolean) => [styles.chipText, { color: selected ? theme.background : theme.text }];
 
+  // Adding or editing a subscription: shown in place of the edited row, or under the list.
+  const form = (
+    <View ref={formRef} style={styles.form}>
+      <View style={styles.formHead}>
+        <Text style={[styles.formTitle, { color: theme.text }]}>
+          {editingId === null ? s.newSub : s.editSub}
+        </Text>
+        <Pressable
+          onPress={resetForm}
+          accessibilityRole="button"
+          accessibilityLabel={s.cancelAdding}
+          hitSlop={10}
+        >
+          <X color={theme.muted} size={18} />
+        </Pressable>
+      </View>
+      <View style={styles.nameRow}>
+        <Pressable
+          onPress={() => {
+            Keyboard.dismiss();
+            setPickingIcon(true);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={s.changeIcon}
+          style={({ pressed }) => [{ opacity: pressed ? 0.7 : 1 }]}
+        >
+          <ServiceIcon iconKey={icon} name={name || '+'} size={46} fallbackColor={potColor} />
+          <View style={[styles.editBadge, { backgroundColor: theme.text, borderColor: theme.card }]}>
+            <Pencil color={theme.background} size={10} strokeWidth={2.6} />
+          </View>
+        </Pressable>
+        <TextInput
+          onFocus={keyboard.onFocus}
+          value={name}
+          onChangeText={setName}
+          placeholder={s.namePlaceholder}
+          placeholderTextColor={theme.muted}
+          style={[input, { flex: 1 }, errors.name && styles.invalid]}
+          maxLength={60}
+          accessibilityLabel={s.nameField}
+        />
+      </View>
+      <FieldError message={errors.name} />
+      <TextInput
+        onFocus={keyboard.onFocus}
+        value={price}
+        onChangeText={setPrice}
+        placeholder={s.pricePlaceholder}
+        placeholderTextColor={theme.muted}
+        keyboardType="decimal-pad"
+        style={[input, errors.price && styles.invalid]}
+        accessibilityLabel={s.price}
+      />
+      <FieldError message={errors.price} />
+      <View style={styles.chips}>
+        <Pressable
+          onPress={() => setCycle('monthly')}
+          accessibilityRole="radio"
+          style={chip(cycle === 'monthly')}
+        >
+          <Text style={chipText(cycle === 'monthly')}>{s.monthly}</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => setCycle('yearly')}
+          accessibilityRole="radio"
+          style={chip(cycle === 'yearly')}
+        >
+          <Text style={chipText(cycle === 'yearly')}>{s.yearly}</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => setTrial(!trial)}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: trial }}
+          style={chip(trial)}
+        >
+          <Text style={chipText(trial)}>{s.freeTrial}</Text>
+        </Pressable>
+      </View>
+      <Pressable
+        onPress={() => {
+          Keyboard.dismiss();
+          setPickingDate(true);
+        }}
+        accessibilityRole="button"
+        accessibilityLabel={s.nextRenewalDate}
+        style={({ pressed }) => [
+          styles.dateField,
+          {
+            backgroundColor: theme.background,
+            borderColor: errors.date ? theme.danger : theme.line,
+            opacity: pressed ? 0.7 : 1,
+          },
+        ]}
+      >
+        <CalendarDays color={theme.muted} size={18} />
+        <Text style={[styles.dateText, { color: renews ? theme.text : theme.muted }]}>
+          {renews ? s.renewsOn(formatDate(renews)) : s.nextRenewalDate}
+        </Text>
+        <ChevronRight color={theme.muted} size={18} style={flipX} />
+      </Pressable>
+      <FieldError message={errors.date} />
+      <Text style={[styles.meta, { color: theme.muted }]}>{s.paidFrom}</Text>
+      <View style={styles.chips}>
+        {spendKeys.map((key) => (
+          <Pressable
+            key={key}
+            onPress={() => setPayer(key)}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: key === account }}
+            accessibilityLabel={`${s.paidFrom}: ${accountNames[key]}`}
+            style={chip(key === account)}
+          >
+            <Text style={chipText(key === account)}>{accountNames[key]}</Text>
+          </Pressable>
+        ))}
+      </View>
+      {/* One row: save takes the room; "I cancelled it" and delete are icons that ask for a second tap. */}
+      <View style={styles.actionRow}>
+        <Pressable
+          onPress={add}
+          accessibilityRole="button"
+          style={({ pressed }) => [
+            styles.addButton,
+            styles.saveButton,
+            { backgroundColor: theme.text, opacity: tried && !valid ? 0.4 : pressed ? 0.85 : 1 },
+          ]}
+        >
+          <Text style={[styles.addButtonText, { color: theme.background }]}>
+            {editingId === null ? s.addSubButton : common.saveChanges}
+          </Text>
+        </Pressable>
+        {editingId !== null && (
+          <>
+            <Pressable
+              onPress={() => setConfirming('cancel')}
+              accessibilityRole="button"
+              accessibilityLabel={s.iCancelled}
+              style={({ pressed }) => [
+                styles.iconAction,
+                {
+                  borderColor: theme.warning,
+                  opacity: pressed ? 0.8 : 1,
+                },
+              ]}
+            >
+              <Ban color={theme.warning} size={20} />
+            </Pressable>
+            <Pressable
+              onPress={() => setConfirming('delete')}
+              accessibilityRole="button"
+              accessibilityLabel={common.delete}
+              style={({ pressed }) => [
+                styles.iconAction,
+                {
+                  borderColor: theme.danger,
+                  opacity: pressed ? 0.8 : 1,
+                },
+              ]}
+            >
+              <Trash2 color={theme.danger} size={20} />
+            </Pressable>
+          </>
+        )}
+      </View>
+    </View>
+  );
+
   return (
     <ScrollView {...keyboard.scrollProps} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
       <ScreenTitle title={s.title} subtitle={s.subtitle} />
@@ -447,6 +614,7 @@ export default function Subscriptions() {
           >
             <Card>
               {subs.map((sub) => {
+                if (sub.id === editingId) return <View key={sub.id}>{form}</View>;
                 const paid = pot.payments.has(sub.id);
                 const tone = renewalTone(sub.renewsOn);
                 return (
@@ -515,173 +683,14 @@ export default function Subscriptions() {
                 );
               })}
 
-              {adding ? (
-                <View style={styles.form}>
-                  <View style={styles.formHead}>
-                    <Text style={[styles.formTitle, { color: theme.text }]}>
-                      {editingId === null ? s.newSub : s.editSub}
-                    </Text>
-                    <Pressable
-                      onPress={resetForm}
-                      accessibilityRole="button"
-                      accessibilityLabel={s.cancelAdding}
-                      hitSlop={10}
-                    >
-                      <X color={theme.muted} size={18} />
-                    </Pressable>
-                  </View>
-                  <View style={styles.nameRow}>
-                    <Pressable
-                      onPress={() => {
-                        Keyboard.dismiss();
-                        setPickingIcon(true);
-                      }}
-                      accessibilityRole="button"
-                      accessibilityLabel={s.changeIcon}
-                      style={({ pressed }) => [{ opacity: pressed ? 0.7 : 1 }]}
-                    >
-                      <ServiceIcon iconKey={icon} name={name || '+'} size={46} fallbackColor={potColor} />
-                      <View style={[styles.editBadge, { backgroundColor: theme.text, borderColor: theme.card }]}>
-                        <Pencil color={theme.background} size={10} strokeWidth={2.6} />
-                      </View>
-                    </Pressable>
-                    <TextInput
-                      onFocus={keyboard.onFocus}
-                      value={name}
-                      onChangeText={setName}
-                      placeholder={s.namePlaceholder}
-                      placeholderTextColor={theme.muted}
-                      style={[input, { flex: 1 }, errors.name && styles.invalid]}
-                      maxLength={60}
-                      accessibilityLabel={s.nameField}
-                    />
-                  </View>
-                  <FieldError message={errors.name} />
-                  <TextInput
-                    onFocus={keyboard.onFocus}
-                    value={price}
-                    onChangeText={setPrice}
-                    placeholder={s.pricePlaceholder}
-                    placeholderTextColor={theme.muted}
-                    keyboardType="decimal-pad"
-                    style={[input, errors.price && styles.invalid]}
-                    accessibilityLabel={s.price}
-                  />
-                  <FieldError message={errors.price} />
-                  <View style={styles.chips}>
-                    <Pressable
-                      onPress={() => setCycle('monthly')}
-                      accessibilityRole="radio"
-                      style={chip(cycle === 'monthly')}
-                    >
-                      <Text style={chipText(cycle === 'monthly')}>{s.monthly}</Text>
-                    </Pressable>
-                    <Pressable
-                      onPress={() => setCycle('yearly')}
-                      accessibilityRole="radio"
-                      style={chip(cycle === 'yearly')}
-                    >
-                      <Text style={chipText(cycle === 'yearly')}>{s.yearly}</Text>
-                    </Pressable>
-                    <Pressable
-                      onPress={() => setTrial(!trial)}
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked: trial }}
-                      style={chip(trial)}
-                    >
-                      <Text style={chipText(trial)}>{s.freeTrial}</Text>
-                    </Pressable>
-                  </View>
-                  <Pressable
-                    onPress={() => {
-                      Keyboard.dismiss();
-                      setPickingDate(true);
-                    }}
-                    accessibilityRole="button"
-                    accessibilityLabel={s.nextRenewalDate}
-                    style={({ pressed }) => [
-                      styles.dateField,
-                      {
-                        backgroundColor: theme.background,
-                        borderColor: errors.date ? theme.danger : theme.line,
-                        opacity: pressed ? 0.7 : 1,
-                      },
-                    ]}
-                  >
-                    <CalendarDays color={theme.muted} size={18} />
-                    <Text style={[styles.dateText, { color: renews ? theme.text : theme.muted }]}>
-                      {renews ? s.renewsOn(formatDate(renews)) : s.nextRenewalDate}
-                    </Text>
-                    <ChevronRight color={theme.muted} size={18} style={flipX} />
-                  </Pressable>
-                  <FieldError message={errors.date} />
-                  <Text style={[styles.meta, { color: theme.muted }]}>{s.paidFrom}</Text>
-                  <View style={styles.chips}>
-                    {spendKeys.map((key) => (
-                      <Pressable
-                        key={key}
-                        onPress={() => setPayer(key)}
-                        accessibilityRole="radio"
-                        accessibilityState={{ selected: key === account }}
-                        accessibilityLabel={`${s.paidFrom}: ${accountNames[key]}`}
-                        style={chip(key === account)}
-                      >
-                        <Text style={chipText(key === account)}>{accountNames[key]}</Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                  {/* One row: save takes the room; "I cancelled it" and delete are icons that ask for a second tap. */}
-                  <View style={styles.actionRow}>
-                    <Pressable
-                      onPress={add}
-                      accessibilityRole="button"
-                      style={({ pressed }) => [
-                        styles.addButton,
-                        styles.saveButton,
-                        { backgroundColor: theme.text, opacity: tried && !valid ? 0.4 : pressed ? 0.85 : 1 },
-                      ]}
-                    >
-                      <Text style={[styles.addButtonText, { color: theme.background }]}>
-                        {editingId === null ? s.addSubButton : common.saveChanges}
-                      </Text>
-                    </Pressable>
-                    {editingId !== null && (
-                      <>
-                        <Pressable
-                          onPress={() => setConfirming('cancel')}
-                          accessibilityRole="button"
-                          accessibilityLabel={s.iCancelled}
-                          style={({ pressed }) => [
-                            styles.iconAction,
-                            {
-                              borderColor: theme.warning,
-                              opacity: pressed ? 0.8 : 1,
-                            },
-                          ]}
-                        >
-                          <Ban color={theme.warning} size={20} />
-                        </Pressable>
-                        <Pressable
-                          onPress={() => setConfirming('delete')}
-                          accessibilityRole="button"
-                          accessibilityLabel={common.delete}
-                          style={({ pressed }) => [
-                            styles.iconAction,
-                            {
-                              borderColor: theme.danger,
-                              opacity: pressed ? 0.8 : 1,
-                            },
-                          ]}
-                        >
-                          <Trash2 color={theme.danger} size={20} />
-                        </Pressable>
-                      </>
-                    )}
-                  </View>
-                </View>
+              {adding && editingId === null ? (
+                form
               ) : (
                 <Pressable
-                  onPress={() => setAdding(true)}
+                  onPress={() => {
+                    resetForm();
+                    setAdding(true);
+                  }}
                   accessibilityRole="button"
                   style={({ pressed }) => [styles.addRow, { opacity: pressed ? 0.6 : 1 }]}
                 >

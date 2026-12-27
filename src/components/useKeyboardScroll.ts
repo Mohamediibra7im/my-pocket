@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ComponentRef } from 'react';
+import { useCallback, useEffect, useRef, type ComponentRef } from 'react';
 import {
   Dimensions,
   Keyboard,
@@ -60,7 +60,24 @@ export function useKeyboardScroll() {
     };
   }, []);
 
+  // Give it to a form that opens inside a list: once it's laid out, all of it is on screen, or its top if it's too tall.
+  const formRef = useCallback((form: Measurable | null) => {
+    if (!form) return;
+    setTimeout(() => {
+      const scroll = ref.current;
+      scroll?.measureInWindow((_sx, scrollTop, _sw, scrollHeight) => {
+        form.measureInWindow((_x, top, _w, height) => {
+          const above = top - scrollTop - MARGIN;
+          const below = top + height + MARGIN - (scrollTop + scrollHeight);
+          const move = above < 0 ? above : Math.min(above, below);
+          if (above < 0 || move > 0) scroll.scrollTo({ y: Math.max(0, offset.current + move), animated: true });
+        });
+      });
+    }, 300);
+  }, []);
+
   return {
+    formRef,
     scrollProps: {
       ref,
       scrollEventThrottle: 16,

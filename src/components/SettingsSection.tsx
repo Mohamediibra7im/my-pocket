@@ -355,7 +355,7 @@ export const sectionTitles: Record<SettingsSectionKey, { title: string; subtitle
 /** One part of Settings, shown on its own page. All parts share the same loading and checks. */
 export function SettingsSection({ section }: { section: SettingsSectionKey }) {
   const theme = useTheme();
-  const keyboard = useKeyboardScroll();
+  const { formRef, ...keyboard } = useKeyboardScroll();
   const {
     names: accountNames,
     colors: accountColors,
@@ -685,6 +685,115 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
   // fill the box and end at the unit, so long numbers are never cut and digits line up in a column.
   const numberField = (_value: string) => [styles.numberInput, { color: theme.text }];
 
+  // Adding or editing a card: shown in place of the edited row, or under the list.
+  const sourceForm = (
+    <View ref={formRef} style={styles.form}>
+      <View style={styles.formHead}>
+        <Text style={[styles.formTitle, { color: theme.text }]}>
+          {editingSource ? s.editSource : s.newSource}
+        </Text>
+        <Pressable
+          onPress={closeSourceForm}
+          accessibilityRole="button"
+          accessibilityLabel={common.cancel}
+          hitSlop={10}
+        >
+          <X color={theme.muted} size={18} />
+        </Pressable>
+      </View>
+      <TextInput
+        onFocus={keyboard.onFocus}
+        value={newName}
+        onChangeText={setNewName}
+        placeholder={s.sourceNamePlaceholder}
+        placeholderTextColor={theme.muted}
+        style={[input, sourceErrors.name && styles.invalid]}
+        maxLength={40}
+        accessibilityLabel={s.sourceNameLabel}
+      />
+      <FieldError message={sourceErrors.name} />
+      <TextInput
+        onFocus={keyboard.onFocus}
+        value={newIdentifier}
+        onChangeText={setNewIdentifier}
+        placeholder={s.identifier}
+        placeholderTextColor={theme.muted}
+        keyboardType="phone-pad"
+        style={[input, sourceErrors.identifier && styles.invalid]}
+        maxLength={16}
+        accessibilityLabel={s.identifier}
+      />
+      <FieldError message={sourceErrors.identifier} />
+      <View style={{ gap: 8, paddingVertical: 4 }}>
+        <Text style={[styles.formTitle, { color: theme.text }]}>{s.paysFrom}</Text>
+        <View style={styles.chips}>
+          <Pressable
+            onPress={() => setNewAccounts([])}
+            accessibilityRole="checkbox"
+            aria-checked={newAccounts.length === 0}
+            style={[
+              styles.chip,
+              { borderColor: theme.line },
+              newAccounts.length === 0 && { borderColor: theme.text, backgroundColor: theme.text },
+            ]}
+          >
+            <Text
+              style={[styles.chipText, { color: newAccounts.length === 0 ? theme.background : theme.text }]}
+            >
+              {s.mainAccount}
+            </Text>
+          </Pressable>
+          {activeKeys.map((key) => {
+            const selected = newAccounts.includes(key);
+            return (
+              <Pressable
+                key={key}
+                onPress={() =>
+                  // Kept in the accounts' own order, so picking the same ones again is no change.
+                  setNewAccounts(activeKeys.filter((k) => (k === key ? !selected : newAccounts.includes(k))))
+                }
+                accessibilityRole="checkbox"
+                aria-checked={selected}
+                style={[
+                  styles.chip,
+                  { borderColor: selected ? accountColors[key] : theme.line },
+                  selected && { backgroundColor: accountColors[key] },
+                ]}
+              >
+                <Text style={[styles.chipText, { color: selected && theme.dark ? theme.background : theme.text }]}>
+                  {accountNames[key]}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <Text style={[styles.hint, { color: theme.muted }]}>
+          {newAccounts.length === 0
+            ? s.cardAny
+            : newAccounts.length === 1
+              ? s.cardOne(accountNames[newAccounts[0]])
+              : s.cardMany}
+        </Text>
+      </View>
+      <Pressable
+        onPress={add}
+        disabled={!sourceChanged}
+        accessibilityRole="button"
+        style={({ pressed }) => [
+          styles.secondaryButton,
+          sourceChanged
+            ? { borderColor: theme.text, backgroundColor: theme.text, opacity: pressed ? 0.85 : 1 }
+            : { borderColor: theme.line },
+        ]}
+      >
+        {!editingSource && <Plus color={theme.background} size={16} strokeWidth={2.4} />}
+        <Text style={[styles.secondaryText, { color: sourceChanged ? theme.background : theme.muted }]}>
+          {!editingSource ? s.addSourceButton : sourceChanged ? common.saveChanges : common.noChanges}
+        </Text>
+      </Pressable>
+    </View>
+  );
+
   return (
     <ScrollView {...keyboard.scrollProps} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
       <SubHeader title={sectionTitles[section].title} subtitle={sectionTitles[section].subtitle} />
@@ -703,9 +812,10 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
         {section === 'sources' && (sources.length > 0 || adding) && (
           <Section title={s.yourSources} hint={s.yourSourcesHint}>
             <Card>
-              {sources
-                .filter((src) => src.id !== editingSource?.id)
-                .map((src) => (
+              {sources.map((src) =>
+                src.id === editingSource?.id ? (
+                  <View key={src.id}>{sourceForm}</View>
+                ) : (
                   <Appear index={0} key={src.id} exiting={exit} layout={reflow}>
                     <ItemRow
                       icon={
@@ -738,116 +848,16 @@ export function SettingsSection({ section }: { section: SettingsSectionKey }) {
                       onDelete={() => setDeletingSource(src)}
                     />
                   </Appear>
-                ))}
-              {adding ? (
-                <View style={styles.form}>
-                  <View style={styles.formHead}>
-                    <Text style={[styles.formTitle, { color: theme.text }]}>
-                      {editingSource ? s.editSource : s.newSource}
-                    </Text>
-                    <Pressable
-                      onPress={closeSourceForm}
-                      accessibilityRole="button"
-                      accessibilityLabel={common.cancel}
-                      hitSlop={10}
-                    >
-                      <X color={theme.muted} size={18} />
-                    </Pressable>
-                  </View>
-                  <TextInput
-                    onFocus={keyboard.onFocus}
-                    value={newName}
-                    onChangeText={setNewName}
-                    placeholder={s.sourceNamePlaceholder}
-                    placeholderTextColor={theme.muted}
-                    style={[input, sourceErrors.name && styles.invalid]}
-                    maxLength={40}
-                    accessibilityLabel={s.sourceNameLabel}
-                  />
-                  <FieldError message={sourceErrors.name} />
-                  <TextInput
-                    onFocus={keyboard.onFocus}
-                    value={newIdentifier}
-                    onChangeText={setNewIdentifier}
-                    placeholder={s.identifier}
-                    placeholderTextColor={theme.muted}
-                    keyboardType="phone-pad"
-                    style={[input, sourceErrors.identifier && styles.invalid]}
-                    maxLength={16}
-                    accessibilityLabel={s.identifier}
-                  />
-                  <FieldError message={sourceErrors.identifier} />
-                  <View style={{ gap: 8, paddingVertical: 4 }}>
-                    <Text style={[styles.formTitle, { color: theme.text }]}>{s.paysFrom}</Text>
-                    <View style={styles.chips}>
-                      <Pressable
-                        onPress={() => setNewAccounts([])}
-                        accessibilityRole="checkbox"
-                        aria-checked={newAccounts.length === 0}
-                        style={[
-                          styles.chip,
-                          { borderColor: theme.line },
-                          newAccounts.length === 0 && { borderColor: theme.text, backgroundColor: theme.text },
-                        ]}
-                      >
-                        <Text
-                          style={[styles.chipText, { color: newAccounts.length === 0 ? theme.background : theme.text }]}
-                        >
-                          {s.mainAccount}
-                        </Text>
-                      </Pressable>
-                      {activeKeys.map((key) => {
-                        const selected = newAccounts.includes(key);
-                        return (
-                          <Pressable
-                            key={key}
-                            onPress={() =>
-                              // Kept in the accounts' own order, so picking the same ones again is no change.
-                              setNewAccounts(activeKeys.filter((k) => (k === key ? !selected : newAccounts.includes(k))))
-                            }
-                            accessibilityRole="checkbox"
-                            aria-checked={selected}
-                            style={[
-                              styles.chip,
-                              { borderColor: selected ? accountColors[key] : theme.line },
-                              selected && { backgroundColor: accountColors[key] },
-                            ]}
-                          >
-                            <Text style={[styles.chipText, { color: selected && theme.dark ? theme.background : theme.text }]}>
-                              {accountNames[key]}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                    <Text style={[styles.hint, { color: theme.muted }]}>
-                      {newAccounts.length === 0
-                        ? s.cardAny
-                        : newAccounts.length === 1
-                          ? s.cardOne(accountNames[newAccounts[0]])
-                          : s.cardMany}
-                    </Text>
-                  </View>
-                  <Pressable
-                    onPress={add}
-                    disabled={!sourceChanged}
-                    accessibilityRole="button"
-                    style={({ pressed }) => [
-                      styles.secondaryButton,
-                      sourceChanged
-                        ? { borderColor: theme.text, backgroundColor: theme.text, opacity: pressed ? 0.85 : 1 }
-                        : { borderColor: theme.line },
-                    ]}
-                  >
-                    {!editingSource && <Plus color={theme.background} size={16} strokeWidth={2.4} />}
-                    <Text style={[styles.secondaryText, { color: sourceChanged ? theme.background : theme.muted }]}>
-                      {!editingSource ? s.addSourceButton : sourceChanged ? common.saveChanges : common.noChanges}
-                    </Text>
-                  </Pressable>
-                </View>
+                ),
+              )}
+              {adding && !editingSource ? (
+                sourceForm
               ) : (
                 <Pressable
-                  onPress={() => setAdding(true)}
+                  onPress={() => {
+                    closeSourceForm();
+                    setAdding(true);
+                  }}
                   accessibilityRole="button"
                   style={({ pressed }) => [styles.addRow, { opacity: pressed ? 0.6 : 1 }]}
                 >

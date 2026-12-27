@@ -18,6 +18,7 @@ import {
   addToPot,
   cancelSubscription,
   deleteSubscription,
+  findSubscriptionPayment,
   getPot,
   getSubscriptions,
   markPaid,
@@ -102,7 +103,14 @@ const s = defineStrings({
     unpaidTitle: (name: string | null) => `Mark ${name ?? 'it'} as unpaid?`,
     unpaidBody: (amount: string, personal: string) =>
       `The ${withCurrency(amount)} payment is removed: it goes back to ${personal} and the pot, and the renewal date goes back too.`,
+    unpaidBankBody: (personal: string) =>
+      `The renewal date and the pot go back. The payment itself stays in ${personal}, because your bank reported it.`,
     markUnpaid: 'Mark unpaid',
+    recordedTitle: 'Is it this payment?',
+    recordedBody: (amount: string, place: string | null, date: string, personal: string) =>
+      `A bank message from ${date} shows ${withCurrency(amount)}${place ? ` at ${place}` : ''}. If it’s the same payment, it counts once and comes out of ${personal}.`,
+    samePayment: 'Same payment',
+    anotherPayment: 'Another one',
     deleteTitle: (name: string | null) => `Delete ${name ?? 'this subscription'}?`,
     deleteBody: "It's removed for good. Payments you already made stay in Activity.",
     cancelledTitle: (name: string | null) => `Cancelled ${name ?? 'it'}?`,
@@ -166,7 +174,14 @@ const s = defineStrings({
     unpaidTitle: (name: string | null) => `اعتبار ${name ?? 'الاشتراك'} غير مدفوع؟`,
     unpaidBody: (amount: string, personal: string) =>
       `ستُحذف دفعة ${withCurrency(amount)}: يعود المبلغ إلى ${personal} والحصالة، ويرجع موعد التجديد أيضًا.`,
+    unpaidBankBody: (personal: string) =>
+      `يرجع موعد التجديد والحصالة كما كانا. أما الدفعة نفسها فتبقى في ${personal} لأن البنك أبلغ بها.`,
     markUnpaid: 'غير مدفوع',
+    recordedTitle: 'هل هي الدفعة نفسها؟',
+    recordedBody: (amount: string, place: string | null, date: string, personal: string) =>
+      `رسالة من البنك بتاريخ ${date} فيها ${withCurrency(amount)}${place ? ` لدى ${place}` : ''}. إن كانت الدفعة نفسها فستُحسب مرة واحدة وتُخصم من ${personal}.`,
+    samePayment: 'الدفعة نفسها',
+    anotherPayment: 'دفعة أخرى',
     deleteTitle: (name: string | null) => `حذف ${name ?? 'هذا الاشتراك'}؟`,
     deleteBody: 'سيُحذف نهائيًا. الدفعات التي تمت تبقى في الحركة.',
     cancelledTitle: (name: string | null) => `هل ألغيت ${name ?? 'الاشتراك'}؟`,
@@ -175,6 +190,8 @@ const s = defineStrings({
     nextRenewal: 'التجديد القادم',
   },
 });
+
+type SubscriptionPayment = NonNullable<Awaited<ReturnType<typeof findSubscriptionPayment>>>;
 
 /** Overdue is red, today or tomorrow is yellow, later is plain. */
 function renewalTone(renewsOn: string): 'danger' | 'warning' | null {
@@ -198,7 +215,7 @@ export default function Subscriptions() {
   const db = useSQLiteContext();
 
   const [subs, setSubs] = useState<Subscription[]>([]);
-  const [pot, setPot] = useState<{ saved: number; paid: number; paidIds: Set<number> } | null>(null);
+  const [pot, setPot] = useState<Awaited<ReturnType<typeof getPot>> | null>(null);
   const [potInput, setPotInput] = useState('');
 
   const [adding, setAdding] = useState(false);
@@ -208,6 +225,8 @@ export default function Subscriptions() {
   const [confirming, setConfirming] = useState<'cancel' | 'delete' | null>(null);
   // The subscription whose payment is being undone (marked paid by mistake).
   const [unpaying, setUnpaying] = useState<Subscription | null>(null);
+  // Marked paid, but a bank message looks like the same payment: ask before counting it twice.
+  const [recorded, setRecorded] = useState<{ sub: Subscription; payment: SubscriptionPayment } | null>(null);
   const [name, setName] = useState('');
   // The icon you picked; until you pick one, the name chooses it ("Netflix" gets Netflix's logo).
   const [pickedIcon, setPickedIcon] = useState<{ key: string | null } | null>(null);
@@ -308,7 +327,14 @@ export default function Subscriptions() {
   }
 
   async function pay(sub: Subscription) {
-    await markPaid(db, sub);
+    const payment = await findSubscriptionPayment(db, sub);
+    if (payment) setRecorded({ sub, payment });
+    else await savePaid(sub);
+  }
+
+  async function savePaid(sub: Subscription, payment: SubscriptionPayment | null = null) {
+    setRecorded(null);
+    await markPaid(db, sub, payment);
     if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     await load();
   }
@@ -646,11 +672,35 @@ export default function Subscriptions() {
       </View>
 
       <ConfirmDialog
+        visible={recorded !== null}
+        tone="success"
+        Icon={Repeat}
+        title={s.recordedTitle}
+        body={
+          recorded
+            ? s.recordedBody(
+                formatEgp(recorded.payment.amount),
+                recorded.payment.merchant,
+                formatDate(todayIso(new Date(recorded.payment.created_at))),
+                accountNames.personal,
+              )
+            : ''
+        }
+        confirmLabel={s.samePayment}
+        onCancel={() => setRecorded(null)}
+        onConfirm={() => recorded && savePaid(recorded.sub, recorded.payment)}
+        other={{ label: s.anotherPayment, onPress: () => recorded && savePaid(recorded.sub) }}
+      />
+      <ConfirmDialog
         visible={unpaying !== null}
         tone="warning"
         Icon={RotateCcw}
         title={s.unpaidTitle(unpaying?.name ?? null)}
-        body={s.unpaidBody(formatEgp(unpaying?.price ?? 0), accountNames.personal)}
+        body={
+          unpaying && pot.fromBank.has(unpaying.id)
+            ? s.unpaidBankBody(accountNames.personal)
+            : s.unpaidBody(formatEgp(unpaying?.price ?? 0), accountNames.personal)
+        }
         confirmLabel={s.markUnpaid}
         onCancel={() => setUnpaying(null)}
         onConfirm={async () => {

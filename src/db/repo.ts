@@ -6,6 +6,7 @@ import type { IncomeType } from '../core/incomeTypes';
 import { matchBank } from '../core/banks';
 import { canBePayment, feeInside, isWalletAd, messageRef } from '../core/parser';
 import { ownTransfers, type ImportItem, type Leg, type Stray } from '../core/smsImport';
+import { matchService } from '../core/services';
 import { nextRenewal, type Cycle, type Subscription } from '../core/subscriptions';
 import { defineStrings } from '../i18n/lang';
 import type { ScheduleKey } from './schema';
@@ -389,7 +390,7 @@ export async function cancelSubscription(db: SQLiteDatabase, id: number) {
   await db.runAsync('UPDATE subscriptions SET cancelled = 1 WHERE id = ?', id);
 }
 
-/** Saved and paid amounts of the pot in the current cycle, and which subscriptions were paid. */
+/** Saved and paid amounts of the pot in the current cycle, and which subscriptions were paid (`fromBank`: with a bank message). */
 export async function getPot(db: SQLiteDatabase) {
   const since = (await getCycleStart(db)) ?? 0;
   const row = await db.getFirstAsync<{ saved: number; paid: number }>(
@@ -398,25 +399,79 @@ export async function getPot(db: SQLiteDatabase) {
        FROM pot_moves WHERE created_at >= ?`,
     since,
   );
-  const paidRows = await db.getAllAsync<{ subscription_id: number }>(
-    'SELECT DISTINCT subscription_id FROM pot_moves WHERE amount < 0 AND created_at >= ?',
+  // Newest last, so a subscription paid twice says what Undo would undo: its latest payment.
+  const paidRows = await db.getAllAsync<{ subscription_id: number; from_bank: number }>(
+    `SELECT subscription_id,
+            EXISTS (SELECT 1 FROM transactions t
+                     WHERE t.kind = 'spend' AND t.raw_text IS NOT NULL
+                       AND t.created_at = pot_moves.created_at AND t.amount = -pot_moves.amount) AS from_bank
+       FROM pot_moves WHERE amount < 0 AND created_at >= ? ORDER BY created_at, id`,
     since,
   );
-  return { saved: row?.saved ?? 0, paid: row?.paid ?? 0, paidIds: new Set(paidRows.map((r) => r.subscription_id)) };
+  const latest = new Map(paidRows.map((r) => [r.subscription_id, !!r.from_bank]));
+  return {
+    saved: row?.saved ?? 0,
+    paid: row?.paid ?? 0,
+    paidIds: new Set(latest.keys()),
+    fromBank: new Set([...latest].filter(([, bank]) => bank).map(([id]) => id)),
+  };
 }
 
 export async function addToPot(db: SQLiteDatabase, amount: number, at = Date.now()) {
   await db.runAsync('INSERT INTO pot_moves (created_at, amount) VALUES (?, ?)', at, amount);
 }
 
-/** Paying spends from Personal, takes it out of the pot, and moves the renewal date forward. */
-export async function markPaid(db: SQLiteDatabase, s: Subscription, at = Date.now()) {
+/** A spend that already pays a subscription: its pot entry has the same time and amount. */
+const PAYS_SUBSCRIPTION =
+  'EXISTS (SELECT 1 FROM pot_moves p WHERE p.created_at = transactions.created_at AND p.amount = -transactions.amount)';
+
+/**
+ * The bank message, counted already or waiting in Review, that looks like this subscription's payment:
+ * the same amount, or the same service for about the price (one priced in dollars changes every month).
+ * Looks from a week before the renewal, however late you mark it paid; the closest to the renewal wins.
+ */
+export async function findSubscriptionPayment(
+  db: SQLiteDatabase,
+  s: Subscription,
+  now = Date.now(),
+): Promise<(RecordedPayment & { merchant: string | null }) | null> {
+  const [y, m, d] = s.renewsOn.split('-').map(Number);
+  const due = new Date(y, m - 1, d).getTime();
+  const rows = await db.getAllAsync<RecordedPayment & { merchant: string | null; raw_text: string }>(
+    `SELECT id, amount, created_at, merchant, raw_text FROM transactions
+      WHERE kind = 'spend' AND raw_text IS NOT NULL AND amount IS NOT NULL AND debt_id IS NULL AND parent_id IS NULL
+        AND created_at >= ? AND NOT ${PAYS_SUBSCRIPTION}
+      ORDER BY ABS(created_at - ?), id DESC`,
+    Math.min(due, now) - PAYMENT_WINDOW,
+    due,
+  );
+  const service = s.icon ?? matchService(s.name);
+  const sameAmount = (r: (typeof rows)[number]) => canBePayment(r.raw_text, r.amount, s.price);
+  const sameService = (r: (typeof rows)[number]) =>
+    service !== null && matchService(r.merchant ?? '') === service && Math.abs(r.amount - s.price) <= s.price / 4;
+  return rows.find((r) => sameAmount(r) && sameService(r)) ?? rows.find(sameService) ?? rows.find(sameAmount) ?? null;
+}
+
+/**
+ * Paying spends from Personal, takes it out of the pot, and moves the renewal date forward.
+ * `payment`: a bank message already says it was paid, so that spend becomes the payment and nothing is added.
+ */
+export async function markPaid(db: SQLiteDatabase, s: Subscription, payment: RecordedPayment | null = null, now = Date.now()) {
+  // The pot entry and its spend find each other by time and amount.
+  const at = payment?.created_at ?? now;
+  const amount = payment?.amount ?? s.price;
   await db.withTransactionAsync(async () => {
-    await recordSpend(db, { accountKey: 'personal', amount: s.price, merchant: s.name }, at);
+    if (payment) {
+      await db.runAsync(
+        "UPDATE transactions SET account_key = 'personal', merchant = ?, status = 'confirmed' WHERE id = ?",
+        s.name,
+        payment.id,
+      );
+    } else await recordSpend(db, { accountKey: 'personal', amount, merchant: s.name }, at);
     await db.runAsync(
       'INSERT INTO pot_moves (created_at, amount, subscription_id, prev_renews_on, prev_trial) VALUES (?, ?, ?, ?, ?)',
       at,
-      -s.price,
+      -amount,
       s.id,
       s.renewsOn,
       s.trial ? 1 : 0,
@@ -432,6 +487,7 @@ export async function markPaid(db: SQLiteDatabase, s: Subscription, at = Date.no
 /**
  * Undoes this cycle's payment of a subscription (tapped by mistake): the spending goes back to
  * Personal, the pot gets the money back, and the renewal date and trial return to what they were.
+ * A payment read from a bank message really happened, so its spending stays.
  */
 export async function markUnpaid(db: SQLiteDatabase, subscriptionId: number) {
   const since = (await getCycleStart(db)) ?? 0;
@@ -441,12 +497,37 @@ export async function markUnpaid(db: SQLiteDatabase, subscriptionId: number) {
     since,
   );
   if (!move) return;
-  const spend = await db.getFirstAsync<{ id: number }>(
-    "SELECT id FROM transactions WHERE kind = 'spend' AND account_key = 'personal' AND created_at = ? AND amount = ? LIMIT 1",
+  const spend = await db.getFirstAsync<{ id: number; raw_text: string | null }>(
+    "SELECT id, raw_text FROM transactions WHERE kind = 'spend' AND created_at = ? AND amount = ? LIMIT 1",
     move.created_at,
     -move.amount,
   );
-  if (spend) await deleteTransaction(db, spend.id);
+  if (spend?.raw_text) await db.withTransactionAsync(() => undoPotPayment(db, move.created_at, -move.amount));
+  else if (spend) await deleteTransaction(db, spend.id);
+}
+
+/** Takes a subscription payment out of the pot and puts the renewal date back. Nothing if the spend isn't one. */
+async function undoPotPayment(db: SQLiteDatabase, at: number, amount: number) {
+  const move = await db.getFirstAsync<{
+    id: number;
+    subscription_id: number | null;
+    prev_renews_on: string | null;
+    prev_trial: number | null;
+  }>(
+    'SELECT id, subscription_id, prev_renews_on, prev_trial FROM pot_moves WHERE created_at = ? AND amount = ? LIMIT 1',
+    at,
+    -amount,
+  );
+  if (!move) return;
+  if (move.subscription_id !== null && move.prev_renews_on !== null) {
+    await db.runAsync(
+      'UPDATE subscriptions SET renews_on = ?, trial = ? WHERE id = ?',
+      move.prev_renews_on,
+      move.prev_trial ?? 0,
+      move.subscription_id,
+    );
+  }
+  await db.runAsync('DELETE FROM pot_moves WHERE id = ?', move.id);
 }
 
 export type TransactionDetail = RecentTransaction & {
@@ -538,30 +619,7 @@ export async function deleteTransaction(db: SQLiteDatabase, id: number) {
     if (!row) return;
     // From a bank message: reading the inbox again must not bring it back.
     if (row.raw_text) await markHandled(row.created_at, row.raw_text);
-    if (row.kind === 'spend' && row.amount !== null) {
-      // A subscription payment: take it out of the pot and put the renewal date back.
-      const move = await db.getFirstAsync<{
-        id: number;
-        subscription_id: number | null;
-        prev_renews_on: string | null;
-        prev_trial: number | null;
-      }>(
-        'SELECT id, subscription_id, prev_renews_on, prev_trial FROM pot_moves WHERE created_at = ? AND amount = ? LIMIT 1',
-        row.created_at,
-        -row.amount,
-      );
-      if (move) {
-        if (move.subscription_id !== null && move.prev_renews_on !== null) {
-          await db.runAsync(
-            'UPDATE subscriptions SET renews_on = ?, trial = ? WHERE id = ?',
-            move.prev_renews_on,
-            move.prev_trial ?? 0,
-            move.subscription_id,
-          );
-        }
-        await db.runAsync('DELETE FROM pot_moves WHERE id = ?', move.id);
-      }
-    }
+    if (row.kind === 'spend' && row.amount !== null) await undoPotPayment(db, row.created_at, row.amount);
     await db.runAsync('DELETE FROM transactions WHERE parent_id = ?', id);
     await db.runAsync('DELETE FROM transactions WHERE id = ?', id);
   });
@@ -1130,7 +1188,7 @@ export async function deleteDebt(db: SQLiteDatabase, id: number) {
   });
 }
 
-/** How far back a bank message can be the debt payment you're now adding. */
+/** How far back a bank message can be the debt or subscription payment you're now adding. */
 const PAYMENT_WINDOW = 7 * 24 * 3_600_000;
 
 export type RecordedPayment = { id: number; amount: number; created_at: number };
@@ -1140,7 +1198,7 @@ export async function findRecordedPayment(db: SQLiteDatabase, amount: number, no
   const rows = await db.getAllAsync<RecordedPayment & { raw_text: string }>(
     `SELECT id, amount, created_at, raw_text FROM transactions
       WHERE kind = 'spend' AND raw_text IS NOT NULL AND amount IS NOT NULL AND debt_id IS NULL AND parent_id IS NULL
-        AND created_at >= ?
+        AND created_at >= ? AND NOT ${PAYS_SUBSCRIPTION}
       ORDER BY created_at DESC, id DESC`,
     now - PAYMENT_WINDOW,
   );

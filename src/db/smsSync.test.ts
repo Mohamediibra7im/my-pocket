@@ -1,25 +1,32 @@
 // The whole path from the phone's inbox to balances, on a real SQLite database.
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { todayIso } from '../core/subscriptions';
 import { setMainAccount } from './flags';
 import {
   addDebt,
   addExpected,
   addSource,
+  addSubscription,
   archiveAccount,
   confirmMoveReview,
   confirmSpendReview,
   deleteTransaction,
   findRecordedIncome,
   findRecordedPayment,
+  findSubscriptionPayment,
   getBalances,
   getDebts,
   getExpected,
+  getPot,
   getRecent,
   getReviewItems,
   getSources,
+  getSubscriptions,
   ignoreReview,
   linkDebtPayment,
   markExpectedReceived,
+  markPaid,
+  markUnpaid,
   payDebt,
   recordExtra,
   recordSpend,
@@ -630,4 +637,72 @@ test('expected money already recorded is found, so "Got it" does not split it tw
   expect((await getExpected(db)).map((e) => e.id)).toEqual([other.id]);
   expect(await getBalances(db)).toEqual(before);
   expect(await findRecordedIncome(db, other, now)).toBeNull();
+});
+
+/** A Netflix subscription renewing `inDays` from today, at 200 EGP. */
+const netflix = async (inDays = 0, name = 'Netflix') => {
+  const due = new Date();
+  due.setDate(due.getDate() + inDays);
+  await addSubscription(db, { name, price: 20000, cycle: 'monthly', renewsOn: todayIso(due), trial: false, icon: null });
+  return (await getSubscriptions(db)).find((x) => x.name === name)!;
+};
+const rows = async () => (await getRecent(db)).map((r) => [r.account_key, r.amount]);
+
+test('marking a subscription paid finds the payment the bank already texted: it counts once, from Personal', async () => {
+  await setMainAccount('daily');
+  arrive(paid(200, 'NETFLIX.COM'));
+  await syncSms(db);
+  const sub = await netflix();
+  const found = await findSubscriptionPayment(db, sub);
+  expect(found).toMatchObject({ amount: 20000, merchant: 'NETFLIX.COM' });
+  await markPaid(db, sub, found);
+  expect(await rows()).toEqual([['personal', 20000]]);
+  const pot = await getPot(db);
+  expect([pot.paid, pot.paidIds.has(sub.id), pot.fromBank.has(sub.id)]).toEqual([20000, true, true]);
+  expect((await getSubscriptions(db))[0].renewsOn > sub.renewsOn).toBe(true);
+  // Taken: neither another subscription at the same price nor a debt can claim it too.
+  expect(await findSubscriptionPayment(db, await netflix(0, 'Gym'))).toBeNull();
+  expect(await findRecordedPayment(db, 20000)).toBeNull();
+});
+
+test('undoing a payment the bank reported keeps the spending; one you only marked is removed', async () => {
+  await setMainAccount('daily');
+  arrive(paid(200, 'NETFLIX.COM'));
+  await syncSms(db);
+  const sub = await netflix();
+  await markPaid(db, sub, await findSubscriptionPayment(db, sub));
+  await markUnpaid(db, sub.id);
+  expect(await rows()).toEqual([['personal', 20000]]);
+  expect((await getPot(db)).paidIds.size).toBe(0);
+  expect((await getSubscriptions(db))[0].renewsOn).toBe(sub.renewsOn);
+  // "Another one": a second payment, and undoing it leaves the bank's alone.
+  await markPaid(db, sub);
+  expect(await rows()).toHaveLength(2);
+  expect((await getPot(db)).fromBank.size).toBe(0);
+  await markUnpaid(db, sub.id);
+  expect(await rows()).toEqual([['personal', 20000]]);
+  expect(await findSubscriptionPayment(db, sub)).not.toBeNull();
+});
+
+test('a subscription payment waiting in Review is found and counts once linked', async () => {
+  arrive(paid(200, 'NETFLIX.COM'));
+  await syncSms(db);
+  const sub = await netflix();
+  await markPaid(db, sub, await findSubscriptionPayment(db, sub));
+  expect(await getReviewItems(db)).toHaveLength(0);
+  expect(await left(db, 'personal')).toBe(-20000);
+});
+
+test('a subscription priced in dollars is found by its service; marked late, by the renewal date', async () => {
+  await setMainAccount('daily');
+  const day = 86_400_000;
+  arrive(paid(200, 'CARREFOUR'));
+  arrive(paid(215, 'NETFLIX.COM'), Date.now() + 2000);
+  await syncSms(db);
+  const sub = await netflix();
+  expect(await findSubscriptionPayment(db, sub)).toMatchObject({ amount: 21500 });
+  // Far from the price: something else from the same company.
+  expect(await findSubscriptionPayment(db, { ...sub, price: 90000 })).toBeNull();
+  // Three weeks late: the message is as old as the renewal.
+  expect(await findSubscriptionPayment(db, await netflix(0, 'Netflix 2'), Date.now() + 20 * day)).toMatchObject({ amount: 21500 });
 });

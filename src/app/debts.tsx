@@ -33,6 +33,7 @@ import { useAccounts } from '../db/accounts';
 import { rescheduleNotifications } from '../db/notifications';
 import {
   addDebt,
+  addToDebt,
   deleteDebt,
   findRecordedPayment,
   getDebts,
@@ -101,8 +102,12 @@ const s = defineStrings({
     deleteName: (name: string) => `Delete ${name}?`,
     thisDebt: 'this debt',
     recordedTitle: 'Is it this payment?',
-    recordedBody: (amount: string, date: string, account: string) =>
-      `A bank message from ${date} shows ${amount}. If it’s the same payment, it counts once and comes out of ${account}.`,
+    recordedBody: (amount: string, date: string, account: string, paid: string) =>
+      `A bank message from ${date} shows ${amount}. If it’s the same payment, it counts once and comes out of ${account}, and ${paid} comes off the debt.`,
+    addMore: 'Add more',
+    addMoreA11y: (name: string) => `Add more to the debt with ${name}`,
+    amountToAdd: 'Amount to add',
+    newLeft: (amount: string) => `Left after this: ${amount}`,
     samePayment: 'Same payment',
     anotherPayment: 'Another one',
     deleteBody: 'Payments you already made stay in Activity.',
@@ -161,8 +166,12 @@ const s = defineStrings({
     deleteName: (name: string) => `حذف ${name}؟`,
     thisDebt: 'هذا الدَّين',
     recordedTitle: 'هل هي الدفعة نفسها؟',
-    recordedBody: (amount: string, date: string, account: string) =>
-      `رسالة من البنك بتاريخ ${date} تذكر ${amount}. إن كانت الدفعة نفسها، تُحسب مرة واحدة وتُخصم من ${account}.`,
+    recordedBody: (amount: string, date: string, account: string, paid: string) =>
+      `رسالة من البنك بتاريخ ${date} تذكر ${amount}. إن كانت الدفعة نفسها، تُحسب مرة واحدة وتُخصم من ${account}، ويقلّ الدَّين بمقدار ${paid}.`,
+    addMore: 'زيادة الدَّين',
+    addMoreA11y: (name: string) => `زيادة الدَّين مع ${name}`,
+    amountToAdd: 'المبلغ المضاف',
+    newLeft: (amount: string) => `المتبقي بعدها: ${amount}`,
     samePayment: 'هي نفسها',
     anotherPayment: 'دفعة أخرى',
     deleteBody: 'الدفعات التي سجّلتها تبقى في النشاط.',
@@ -181,6 +190,13 @@ const directions: { direction: DebtDirection; label: string; hint: string; Icon:
   { direction: 'owe', label: s.iOwe, hint: s.iOweHint, Icon: ArrowUpRight },
   { direction: 'owed', label: s.owedToMe, hint: s.owedToMeHint, Icon: ArrowDownLeft },
 ];
+
+/** What you add is an amount like any other, and so is the total it makes. */
+function checkAddition(text: string, d: Debt) {
+  const check = checkAmount(text);
+  const total = check.ok ? checkAmount(toInputAmount(d.total + check.value)) : check;
+  return total.ok ? check : total;
+}
 
 type Form = {
   id: number | null; // null: a new debt
@@ -214,6 +230,7 @@ export default function DebtsScreen() {
   const [paying, setPaying] = useState<{ id: number; text: string; account: AccountKey; tried: boolean } | null>(
     null,
   );
+  const [adding, setAdding] = useState<{ id: number; text: string; tried: boolean } | null>(null);
   // Your bank's message may have counted this payment already: ask before taking it twice.
   const [recorded, setRecorded] = useState<{ debt: Debt; amount: number; account: AccountKey; payment: RecordedPayment } | null>(null);
   const [deleting, setDeleting] = useState<number | null>(null);
@@ -268,6 +285,7 @@ export default function DebtsScreen() {
     setForm(next);
     setTried(false);
     setPaying(null);
+    setAdding(null);
   }
 
   async function save() {
@@ -287,8 +305,21 @@ export default function DebtsScreen() {
   }
 
   function startPay(d: Debt) {
-    setForm(null);
+    openForm(null);
     setPaying({ id: d.id, text: toInputAmount(debtLeft(d)), account: main ?? 'daily', tried: false });
+  }
+
+  function startAdding(d: Debt) {
+    openForm(null);
+    setAdding({ id: d.id, text: '', tried: false });
+  }
+
+  async function addMore(d: Debt) {
+    if (!adding) return;
+    const check = checkAddition(adding.text, d);
+    if (!check.ok) return setAdding({ ...adding, tried: true });
+    await addToDebt(db, d.id, check.value);
+    await paymentSaved();
   }
 
   async function pay(d: Debt) {
@@ -304,7 +335,7 @@ export default function DebtsScreen() {
   async function samePayment() {
     if (!recorded) return;
     setRecorded(null);
-    await linkDebtPayment(db, recorded.debt, recorded.payment.id, recorded.account);
+    await linkDebtPayment(db, recorded.debt, recorded.payment.id, recorded.account, recorded.amount);
     await paymentSaved();
   }
 
@@ -317,7 +348,7 @@ export default function DebtsScreen() {
 
   async function paymentSaved() {
     if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setPaying(null);
+    openForm(null);
     await changed();
   }
 
@@ -555,6 +586,58 @@ export default function DebtsScreen() {
     );
   }
 
+  /** They lent you more, or you lent them more: type only the new amount, the total adds up itself. */
+  function renderAdding(d: Debt) {
+    if (!adding) return null;
+    const check = checkAddition(adding.text, d);
+    const error = check.ok ? null : (check.error ?? (adding.tried ? s.enterAmount : null));
+    return (
+      <View style={styles.payForm}>
+        <View style={styles.field}>
+          <Text style={[styles.label, { color: theme.muted }]}>{s.amountToAdd}</Text>
+          <TextInput
+            onFocus={keyboard.onFocus}
+            value={adding.text}
+            onChangeText={(text) => setAdding({ ...adding, text })}
+            placeholder={s.amountPlaceholder}
+            placeholderTextColor={theme.muted}
+            keyboardType="decimal-pad"
+            autoFocus
+            style={[field, error && styles.invalid]}
+            accessibilityLabel={s.addMoreA11y(d.name)}
+          />
+          <FieldError message={error} />
+          {check.ok && (
+            <Text style={[styles.meta, { color: theme.muted }]}>
+              {s.newLeft(withCurrency(formatEgp(debtLeft({ ...d, total: d.total + check.value }))))}
+            </Text>
+          )}
+        </View>
+        <View style={styles.actionRow}>
+          <Pressable
+            onPress={() => setAdding(null)}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.cancelButton, { borderColor: theme.line, opacity: pressed ? 0.7 : 1 }]}
+          >
+            <Text style={[styles.smallText, { color: theme.text }]}>{common.cancel}</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => addMore(d)}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.confirm,
+              { backgroundColor: theme.text, opacity: adding.tried && error ? 0.4 : pressed ? 0.85 : 1 },
+            ]}
+          >
+            <Text style={[styles.smallText, { color: theme.background }]}>
+              {check.ok ? `${common.add} ${withCurrency(formatEgp(check.value))}` : common.add}
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
+
   let index = 1; // 0 is the summary
   function renderDebt(d: Debt) {
     if (form?.id === d.id) return renderForm();
@@ -597,27 +680,41 @@ export default function DebtsScreen() {
             </Text>
           )}
         </Pressable>
-        {left > 0 &&
-          (paying?.id === d.id ? (
-            renderPay(d)
-          ) : (
+        {paying?.id === d.id ? (
+          renderPay(d)
+        ) : adding?.id === d.id ? (
+          renderAdding(d)
+        ) : (
+          <View style={styles.actionRow}>
+            {left > 0 && (
+              <Pressable
+                onPress={() => startPay(d)}
+                accessibilityRole="button"
+                accessibilityLabel={owe ? s.payName(d.name) : s.namePaidBack(d.name)}
+                style={({ pressed }) => [
+                  styles.payButton,
+                  { borderColor: theme.line, backgroundColor: theme.raised, opacity: pressed ? 0.7 : 1 },
+                ]}
+              >
+                {owe ? (
+                  <ArrowUpRight color={theme.text} size={16} strokeWidth={2.4} />
+                ) : (
+                  <ArrowDownLeft color={theme.text} size={16} strokeWidth={2.4} />
+                )}
+                <Text style={[styles.smallText, { color: theme.text }]}>{owe ? s.pay : s.gotPaidBack}</Text>
+              </Pressable>
+            )}
             <Pressable
-              onPress={() => startPay(d)}
+              onPress={() => startAdding(d)}
               accessibilityRole="button"
-              accessibilityLabel={owe ? s.payName(d.name) : s.namePaidBack(d.name)}
-              style={({ pressed }) => [
-                styles.payButton,
-                { borderColor: theme.line, backgroundColor: theme.raised, opacity: pressed ? 0.7 : 1 },
-              ]}
+              accessibilityLabel={s.addMoreA11y(d.name)}
+              style={({ pressed }) => [styles.payButton, { borderColor: theme.line, opacity: pressed ? 0.7 : 1 }]}
             >
-              {owe ? (
-                <ArrowUpRight color={theme.text} size={16} strokeWidth={2.4} />
-              ) : (
-                <ArrowDownLeft color={theme.text} size={16} strokeWidth={2.4} />
-              )}
-              <Text style={[styles.smallText, { color: theme.text }]}>{owe ? s.pay : s.gotPaidBack}</Text>
+              <Plus color={theme.text} size={16} strokeWidth={2.4} />
+              <Text style={[styles.smallText, { color: theme.text }]}>{s.addMore}</Text>
             </Pressable>
-          ))}
+          </View>
+        )}
       </Appear>
     );
   }
@@ -708,6 +805,7 @@ export default function DebtsScreen() {
                 withCurrency(formatEgp(recorded.payment.amount)),
                 formatDate(todayIso(new Date(recorded.payment.created_at))),
                 names[recorded.account],
+                withCurrency(formatEgp(recorded.amount)),
               )
             : ''
         }
@@ -763,6 +861,7 @@ const styles = StyleSheet.create({
   label: { fontFamily: fonts.medium, fontSize: 13 },
   smallText: { fontFamily: fonts.medium, fontSize: 13 },
   payButton: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

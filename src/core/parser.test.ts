@@ -274,10 +274,12 @@ test("finds an operation's reference, the same one in both banks' messages", () 
   expect(messageRef('Ref: your request, 3 items')).toBeNull();
 });
 
-test("InstaPay's fee for sending: 0.1% of the amount, from 0.50 to 20 EGP", () => {
+test("InstaPay's fee for sending: 0.1% of the amount rounded up, from 0.50 to 20 EGP", () => {
   expect(instapayFee(100)).toBe(50);
   expect(instapayFee(50_000)).toBe(50);
-  expect(instapayFee(123_456)).toBe(123);
+  expect(instapayFee(123_456)).toBe(124);
+  expect(instapayFee(81_234)).toBe(82);
+  expect(instapayFee(65_000)).toBe(65);
   expect(instapayFee(2_000_000)).toBe(2000);
   expect(instapayFee(7_000_000)).toBe(2000);
 });
@@ -295,6 +297,9 @@ test('a sent InstaPay transfer carries the fee its message leaves out; other mes
   expect(feeInside(sent, 550)).toBe(50);
   expect(feeInside(sent, 500)).toBe(0);
   expect(feeInside(null, 550)).toBe(0);
+  // Saved when the fee was rounded to the nearest piaster (81), and since it's rounded up (82).
+  const uneven = sent.replace('5.00', '812.34');
+  expect([81_315, 81_316, 81_317].map((saved) => feeInside(uneven, saved))).toEqual([81, 82, 0]);
 });
 
 test('one side of a transfer is read whoever the account belongs to', () => {

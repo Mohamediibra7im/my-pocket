@@ -71,10 +71,11 @@ export const isInstapay = (rawText: string | null) => instapay.test(rawText ?? '
 const saysFee = /رسوم|مصاريف|عمولة|\bfees?\b|\bcharges?\b|commission/i;
 
 /**
- * What InstaPay charges whoever sends a transfer: 0.1% of it, never under 0.50 EGP or over 20 EGP
+ * What InstaPay charges whoever sends a transfer: 0.1% of it, rounded up to a piaster (812.34 costs 0.82),
+ * never under 0.50 EGP or over 20 EGP
  * (announced 25 March 2025, in force since 1 April 2025). Banks' messages give the amount without it.
  */
-export const instapayFee = (amountPiasters: number) => Math.min(2000, Math.max(50, Math.round(amountPiasters / 1000)));
+export const instapayFee = (amountPiasters: number) => Math.min(2000, Math.max(50, Math.ceil(amountPiasters / 1000)));
 
 /**
  * One side of a transfer between banks, whoever's account it names: its reference, the amount moved,
@@ -88,10 +89,15 @@ export function transferLeg(rawText: string) {
   return amountPiasters !== null && direction ? { ref, amount: amountPiasters, direction, fee: feePiasters } : null;
 }
 
-/** The fee inside a saved amount: 0 when the message has none, or the amount was saved without it. */
+/**
+ * The fee inside a saved amount: 0 when the message has none, or the amount was saved without it.
+ * Up to 31 December 2026 the fee was rounded to the nearest piaster, so it can be one less.
+ */
 export function feeInside(rawText: string | null, amountPiasters: number | null): number {
   const { amountPiasters: sent, feePiasters } = readMoney(normalizeDigits(rawText ?? ''));
-  return sent !== null && feePiasters > 0 && amountPiasters === sent + feePiasters ? feePiasters : 0;
+  if (sent === null || amountPiasters === null || feePiasters === 0) return 0;
+  const inside = amountPiasters - sent;
+  return inside === feePiasters || (inside > 0 && inside === feePiasters - 1) ? inside : 0;
 }
 
 /**
@@ -100,6 +106,12 @@ export function feeInside(rawText: string | null, amountPiasters: number | null)
  */
 export const canBePayment = (rawText: string | null, saved: number, paid: number) =>
   saved === paid || (isInstapay(rawText) && saved === paid + instapayFee(paid));
+
+/**
+ * About the same amount: 300 typed for a debt, 301.84 taken by the bank. Within 2%, and never less than
+ * 2 EGP either way. Only ever a reason to ask, never to decide.
+ */
+export const nearPayment = (saved: number, paid: number) => Math.abs(saved - paid) <= Math.max(200, paid / 50);
 
 function normalizeDigits(text: string): string {
   return text

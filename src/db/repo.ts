@@ -602,11 +602,11 @@ export async function getTransaction(db: SQLiteDatabase, id: number): Promise<Tr
 }
 
 /**
- * Sets an amount: the first value bound. A different amount is also what a debt payment takes off its debt. A small
- * correction on one that sent more or less than the debt part, like its fee, leaves the debt part alone.
+ * Sets an amount: the first value bound. What a linked payment takes off its debt follows it, unless
+ * that was only a part of the payment and this is a small correction, like its fee.
  */
-const NEW_AMOUNT = `debt_paid = CASE WHEN amount = ?1 OR (debt_paid != amount AND ABS(amount - ?1) <= MAX(200, amount / 50))
-  THEN debt_paid END, amount = ?1`;
+const NEW_AMOUNT = `debt_paid = CASE WHEN debt_paid IS NULL THEN NULL
+  WHEN debt_paid != amount AND ABS(amount - ?1) <= MAX(200, amount / 50) THEN debt_paid ELSE ?1 END, amount = ?1`;
 
 /**
  * Changes the amount of a salary or extra money and splits it again with today's rules.
@@ -1290,17 +1290,18 @@ async function linkPayment(
   accountKey: AccountKey,
   amount: number,
 ) {
-  const row = await db.getFirstAsync<{ amount: number; raw_text: string | null; created_at: number }>(
-    'SELECT amount, raw_text, created_at FROM transactions WHERE id = ? AND amount IS NOT NULL AND debt_id IS NULL',
+  const row = await db.getFirstAsync<{ amount: number; created_at: number }>(
+    'SELECT amount, created_at FROM transactions WHERE id = ? AND amount IS NOT NULL AND debt_id IS NULL',
     id,
   );
-  if (!row) return;
+  const now = (await getDebts(db)).find((d) => d.id === debt.id);
+  if (!row || !now) return;
   const owe = debt.direction === 'owe';
   await db.runAsync(
     `UPDATE transactions SET debt_id = ?, debt_paid = ?, merchant = ?, status = 'confirmed',
             account_key = ?, to_account = ?, income_type = ? WHERE id = ?`,
     debt.id,
-    paidBy(row, amount),
+    paidBy(row, amount, now),
     owe ? labels.youPaidBack(debt.name) : labels.theyPaidBack(debt.name),
     owe ? accountKey : null,
     owe ? null : accountKey,
@@ -1360,9 +1361,10 @@ export async function settleWithDebtPayment(db: SQLiteDatabase, reviewId: number
   if (!item) return;
   if (item.amount < typed.amount && !nearPayment(item.amount, typed.amount)) return ignoreReview(db, reviewId);
   await db.withTransactionAsync(async () => {
-    await linkPayment(db, { id: typed.debt_id, name: typed.name, direction: typed.direction }, reviewId, typed.account_key, typed.amount);
+    // First, so what it paid is left on the debt again.
     await db.runAsync('DELETE FROM transactions WHERE parent_id = ?', typed.id);
     await db.runAsync('DELETE FROM transactions WHERE id = ?', typed.id);
+    await linkPayment(db, { id: typed.debt_id, name: typed.name, direction: typed.direction }, reviewId, typed.account_key, typed.amount);
   });
 }
 

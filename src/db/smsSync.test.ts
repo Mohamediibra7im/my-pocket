@@ -520,8 +520,8 @@ test('paying a debt with a transfer the bank already announced links it: one pay
   await linkDebtPayment(db, omar, found!.id, 'personal', 30000);
   expect([await left(db, 'daily'), await left(db, 'personal')]).toEqual([0, -30050]);
   expect(await getRecent(db)).toHaveLength(1);
-  // The fee isn't part of what you paid back.
-  expect((await getDebts(db))[0].paid).toBe(30000);
+  // All that left your account comes off the debt, fee included.
+  expect((await getDebts(db))[0].paid).toBe(30050);
   expect(await findRecordedPayment(db, 'owe', 30000, at)).toBeNull();
   // The app's notification for it comes last, and adds nothing.
   await notify(ipnShown, at + 5000);
@@ -551,7 +551,7 @@ test('a debt paid in the app first: the bank message, with its fee, asks instead
   expect(await getReviewItems(db)).toHaveLength(1);
 });
 
-test('a transfer a little over the debt payment is found: it counts once, and the debt goes down by what you typed', async () => {
+test('a transfer a little over the debt payment is found: it counts once, and the debt goes down by what left your account', async () => {
   await teldaPhone();
   const at = Date.now() + 1000;
   // An older one, close too: the closest amount wins, not the latest.
@@ -563,7 +563,7 @@ test('a transfer a little over the debt payment is found: it counts once, and th
   expect(await findRecordedPayment(db, 'owe', 32000, at + 2 * 86_400_000)).toBeNull();
   await linkDebtPayment(db, omar, found!.id, 'personal', 30000);
   expect(await left(db, 'personal')).toBe(-30184);
-  expect((await getDebts(db))[0].paid).toBe(30000);
+  expect((await getDebts(db))[0].paid).toBe(30184);
   // A new amount for it is what the debt goes by.
   await updateSpend(db, found!.id, { accountKey: 'personal', amount: 25000, merchant: null });
   expect((await getDebts(db))[0].paid).toBe(25000);
@@ -645,7 +645,7 @@ test('money paid back to you, waiting in Review or already added as income, coun
   await linkDebtPayment(db, omar, (await findRecordedPayment(db, 'owed', 20000, at))!.id, 'personal', 20000);
   expect(await left(db, 'personal')).toBe(50100);
   expect((await getBalances(db)).reduce((sum, b) => sum + b.left, 0)).toBe(50100);
-  expect((await getDebts(db))[0].paid).toBe(50000);
+  expect((await getDebts(db))[0].paid).toBe(50100);
   // Reading the inbox again brings nothing back.
   await smsArrived(got);
   expect(await getReviewItems(db)).toHaveLength(0);
@@ -663,7 +663,7 @@ test('a bank message in Review for a debt payment you already recorded takes its
   expect(await getReviewItems(db)).toHaveLength(0);
   expect(await getRecent(db)).toHaveLength(1);
   expect(await left(db, 'personal')).toBe(-30184);
-  expect((await getDebts(db))[0]).toMatchObject({ paid: 30000 });
+  expect((await getDebts(db))[0]).toMatchObject({ paid: 30184 });
 });
 
 test('part of a debt payment you recorded in one go only leaves Review; money back works the same', async () => {
@@ -696,16 +696,24 @@ test('a payment linked to a debt by mistake goes back to being spending or incom
   expect(await findRecordedPayment(db, 'owe', 30000, at)).toMatchObject({ id: found!.id });
 });
 
-test("correcting a linked payment's fee leaves what came off the debt; a different amount changes it", async () => {
+test('a linked payment you correct: the debt follows it, or keeps its part when the payment was for more', async () => {
+  // Sent so that a round 412 leaves the account: 412 comes off the debt too, with no piasters left behind.
+  await teldaPhone();
+  const at = Date.now() + 1000;
+  await smsArrived({ from: 'Telda', body: transferOf('411.50', '4e5f6a7b'), date: at });
   const omar = await debt(100000);
-  await recordSpend(db, { accountKey: 'daily', amount: 30029, merchant: null });
-  const found = await findRecordedPayment(db, 'owe', 30000);
-  await linkDebtPayment(db, omar, found!.id, 'daily', 30000);
-  await updateSpend(db, found!.id, { accountKey: 'daily', amount: 30030, merchant: null });
-  expect((await getDebts(db))[0].paid).toBe(30000);
-  expect(await left(db, 'daily')).toBe(-30030);
-  await updateSpend(db, found!.id, { accountKey: 'daily', amount: 25000, merchant: null });
-  expect((await getDebts(db))[0].paid).toBe(25000);
+  const found = await findRecordedPayment(db, 'owe', 41000, at);
+  await linkDebtPayment(db, omar, found!.id, 'daily', 41000);
+  expect((await getDebts(db))[0].paid).toBe(41200);
+  await updateSpend(db, found!.id, { accountKey: 'daily', amount: 41300, merchant: null });
+  expect((await getDebts(db))[0].paid).toBe(41300);
+  // A payment that finishes the debt never takes off more than was left, also after a correction.
+  await recordSpend(db, { accountKey: 'daily', amount: 58729, merchant: null });
+  const last = await findRecordedPayment(db, 'owe', 58700);
+  await linkDebtPayment(db, omar, last!.id, 'daily', 58700);
+  await updateSpend(db, last!.id, { accountKey: 'daily', amount: 58730, merchant: null });
+  expect((await getDebts(db))[0].paid).toBe(100000);
+  expect(await left(db, 'daily')).toBe(-100030);
 });
 
 test('owing the same person again adds to the debt, and opens a paid-off one again', async () => {

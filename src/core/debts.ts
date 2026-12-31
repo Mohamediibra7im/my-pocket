@@ -1,7 +1,7 @@
 // Debts: money you owe (paid back from an account) and money owed to you (paid back into one).
 // What's left is never stored: it's the total minus the payments linked to the debt.
 import { defineStrings } from '../i18n/lang';
-import { canBePayment, feeInside, isTransfer, nearPayment } from './parser';
+import { canBePayment, isTransfer, nearPayment } from './parser';
 
 const s = defineStrings({
   en: { paidOff: 'This one is already paid off', tooMuch: 'That is more than what is left' },
@@ -76,8 +76,9 @@ export function likelyPayments<T extends Movement>(movements: T[], amount: numbe
 }
 
 /**
- * What a movement takes off the debt when you typed `amount`: that, if the movement covers it (people
- * round, and a transfer can carry more than the debt); only what was sent, if it's less.
+ * What a movement takes off the debt when you typed `amount`: all that left your account, or arrived, fee
+ * included, so no piasters stay behind; never more than what's left. A transfer well over what you typed
+ * carried something else too: then only what you typed.
  */
-export const paidBy = (m: Pick<Movement, 'amount' | 'raw_text'>, amount: number) =>
-  m.amount >= amount || nearPayment(m.amount, amount) ? amount : m.amount - feeInside(m.raw_text, m.amount);
+export const paidBy = (m: Pick<Movement, 'amount'>, amount: number, debt: Pick<Debt, 'total' | 'paid'>) =>
+  m.amount > amount && !nearPayment(m.amount, amount) ? amount : Math.min(m.amount, debtLeft(debt));

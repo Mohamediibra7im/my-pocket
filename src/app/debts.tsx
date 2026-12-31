@@ -527,11 +527,11 @@ export default function DebtsScreen() {
     const error = !check.ok
       ? (check.error ?? (paying.tried ? s.enterAmount : null))
       : checkDebtPayment(check.value, d);
-    const amountLabel = check.ok ? ` ${withCurrency(formatEgp(check.value))}` : '';
     // The likely ones first, then the rest, newest first.
     const likely = check.ok ? likelyPayments(paying.moved, check.value, Date.now()) : [];
     const moved = [...likely, ...paying.moved.filter((m) => !likely.includes(m))];
     const picked = moved.find((m) => m.id === paying.picked);
+    const offDebt = check.ok ? withCurrency(formatEgp(picked ? paidBy(picked, check.value, d) : check.value)) : '';
     return (
       <View style={styles.payForm}>
         <View style={styles.field}>
@@ -624,7 +624,7 @@ export default function DebtsScreen() {
             )}
             {picked && check.ok && (
               <Text style={[styles.meta, { color: theme.success }]}>
-                {s.offDebt(withCurrency(formatEgp(paidBy(picked, check.value))))}
+                {s.offDebt(offDebt)}
               </Text>
             )}
           </View>
@@ -646,7 +646,7 @@ export default function DebtsScreen() {
             ]}
           >
             <Text style={[styles.smallText, { color: theme.background }]}>
-              {`${owe ? s.pay : common.add}${amountLabel}`}
+              {`${owe ? s.pay : common.add} ${offDebt}`.trim()}
             </Text>
           </Pressable>
         </View>

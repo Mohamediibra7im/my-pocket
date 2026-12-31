@@ -56,7 +56,7 @@ export function SamePaymentDialog({
     withCurrency(formatEgp(payment.amount)),
     formatDate(todayIso(new Date(payment.created_at))),
   );
-  const then = (debt.direction === 'owe' ? s.out : s.in)(names[account], withCurrency(formatEgp(paidBy(payment, amount))));
+  const then = (debt.direction === 'owe' ? s.out : s.in)(names[account], withCurrency(formatEgp(paidBy(payment, amount, debt))));
   return (
     <ConfirmDialog
       visible

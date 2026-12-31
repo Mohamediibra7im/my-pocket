@@ -28,7 +28,11 @@ import {
   getSources,
   getSubscriptions,
   ignoreReview,
+  findTypedDebtPayment,
+  getDebtPayments,
   linkDebtPayment,
+  settleWithDebtPayment,
+  unlinkDebtPayment,
   markExpectedReceived,
   markPaid,
   markUnpaid,
@@ -510,15 +514,15 @@ test('paying a debt with a transfer the bank already announced links it: one pay
   const at = Date.now() + 1000;
   await smsArrived({ ...ipnSms, date: at });
   const omar = await debt(100000);
-  expect(await findRecordedPayment(db, 29000, at)).toBeNull();
-  const found = await findRecordedPayment(db, 30000, at);
+  expect(await findRecordedPayment(db, 'owe', 29000, at + 2 * 86_400_000)).toBeNull();
+  const found = await findRecordedPayment(db, 'owe', 30000, at);
   expect(found).toMatchObject({ amount: 30050 });
   await linkDebtPayment(db, omar, found!.id, 'personal', 30000);
   expect([await left(db, 'daily'), await left(db, 'personal')]).toEqual([0, -30050]);
   expect(await getRecent(db)).toHaveLength(1);
   // The fee isn't part of what you paid back.
   expect((await getDebts(db))[0].paid).toBe(30000);
-  expect(await findRecordedPayment(db, 30000, at)).toBeNull();
+  expect(await findRecordedPayment(db, 'owe', 30000, at)).toBeNull();
   // The app's notification for it comes last, and adds nothing.
   await notify(ipnShown, at + 5000);
   expect(await getRecent(db)).toHaveLength(1);
@@ -528,11 +532,11 @@ test('a debt payment is matched with a transfer only the app announced, and with
   await teldaPhone();
   const at = Date.now() + 1000;
   await notify(ipnShown, at);
-  expect(await findRecordedPayment(db, 30000, at)).toMatchObject({ amount: 30050 });
+  expect(await findRecordedPayment(db, 'owe', 30000, at)).toMatchObject({ amount: 30050 });
   await addSource(db, { name: 'Telda second', identifier: '6603', accounts: ['personal'] });
   await notify('You sent an IPN transfer for EGP 200.5', at + 1000);
   const omar = await debt(20000);
-  await linkDebtPayment(db, omar, (await findRecordedPayment(db, 20000, at))!.id, 'daily', 20000);
+  await linkDebtPayment(db, omar, (await findRecordedPayment(db, 'owe', 20000, at))!.id, 'daily', 20000);
   expect(await getReviewItems(db)).toHaveLength(0);
   expect(await left(db, 'daily')).toBe(-50100);
 });
@@ -554,9 +558,9 @@ test('a transfer a little over the debt payment is found: it counts once, and th
   await smsArrived({ ...ipnSms, body: ipnSms.body.replace('300.00', '301.34'), date: at });
   await smsArrived({ from: 'Telda', body: ipnSms.body.replace('300.00', '305.00').replace('0a1b2c3d', '4e5f6a7b'), date: at + 700_000 });
   const omar = await debt(100000);
-  const found = await findRecordedPayment(db, 30000, at + 700_000);
+  const found = await findRecordedPayment(db, 'owe', 30000, at + 700_000);
   expect(found).toMatchObject({ amount: 30184 });
-  expect(await findRecordedPayment(db, 32000, at + 700_000)).toBeNull();
+  expect(await findRecordedPayment(db, 'owe', 32000, at + 2 * 86_400_000)).toBeNull();
   await linkDebtPayment(db, omar, found!.id, 'personal', 30000);
   expect(await left(db, 'personal')).toBe(-30184);
   expect((await getDebts(db))[0].paid).toBe(30000);
@@ -571,8 +575,125 @@ test('a debt paid in the app first: a transfer a little over it asks; other spen
   await recordSpend(db, { accountKey: 'personal', amount: 50000, merchant: null });
   await smsArrived({ ...ipnSms, body: ipnSms.body.replace('300.00', '301.34'), date: Date.now() + 1000 });
   expect(await getReviewItems(db)).toHaveLength(1);
-  await smsArrived({ ...ipnSms, body: ipnSms.body.replace('300.00', '501.34').replace('0a1b2c3d', '4e5f6a7b'), date: Date.now() + 2000 });
+  // A card payment about what you spent by hand, or far from the debt payment, counts at once.
+  await smsArrived({ from: 'Telda', body: 'Your card ending 4410 was debited with EGP 501.34 at CARREFOUR', date: Date.now() + 2000 });
   expect(await getReviewItems(db)).toHaveLength(1);
+});
+
+const transferOf = (amount: string, ref: string) => ipnSms.body.replace('300.00', amount).replace('0a1b2c3d', ref);
+const owedBy = async (name: string, total: number) => {
+  await addDebt(db, { name, direction: 'owed', total, dueOn: null, note: null });
+  return (await getDebts(db)).find((d) => d.name === name)!;
+};
+
+test('one transfer for a debt and more: the whole transfer counts once, only the debt part comes off the debt', async () => {
+  await teldaPhone();
+  const at = Date.now() + 1000;
+  await smsArrived({ from: 'Telda', body: transferOf('1,000.00', '4e5f6a7b'), date: at });
+  const omar = await debt(100000);
+  const found = await findRecordedPayment(db, 'owe', 62000, at + 60_000);
+  expect(found).toMatchObject({ amount: 100100 });
+  await linkDebtPayment(db, omar, found!.id, 'daily', 62000);
+  expect(await left(db, 'daily')).toBe(-100100);
+  expect((await getDebts(db))[0].paid).toBe(62000);
+});
+
+test('a debt paid in two transfers: each takes off what it sent, nothing is added', async () => {
+  await teldaPhone();
+  const at = Date.now() + 1000;
+  await smsArrived({ from: 'Telda', body: transferOf('300.00', '4e5f6a7b'), date: at });
+  await smsArrived({ from: 'Telda', body: transferOf('320.00', '5e5f6a7c'), date: at + 700_000 });
+  const omar = await debt(62000);
+  for (const typed of [62000, 30000]) {
+    const found = await findRecordedPayment(db, 'owe', typed, at + 800_000);
+    await linkDebtPayment(db, omar, found!.id, 'daily', typed);
+  }
+  expect((await getDebts(db))[0].paid).toBe(62000);
+  expect(await left(db, 'daily')).toBe(-62100);
+  expect(await getRecent(db)).toHaveLength(2);
+});
+
+test('an old transfer, and spending typed by hand, can be picked for the debt; one already used cannot', async () => {
+  await teldaPhone();
+  const now = Date.now();
+  const day = 86_400_000;
+  await recordSpend(db, { accountKey: 'daily', amount: 90000, merchant: 'Omar' }, now - 20 * day);
+  await recordSpend(db, { accountKey: 'daily', amount: 62000, merchant: null }, now - 1000);
+  await recordSpend(db, { accountKey: 'daily', amount: 1000, merchant: null }, now - 40 * day);
+  expect((await getDebtPayments(db, 'owe', now)).map((p) => p.amount)).toEqual([62000, 90000]);
+  const typed = await findRecordedPayment(db, 'owe', 62000, now);
+  await linkDebtPayment(db, await debt(100000), typed!.id, 'personal', 62000);
+  expect((await getDebtPayments(db, 'owe', now)).map((p) => p.amount)).toEqual([90000]);
+  // Nothing about 620 is left in the last week.
+  expect(await findRecordedPayment(db, 'owe', 62000, now)).toBeNull();
+  expect((await getDebts(db))[0].paid).toBe(62000);
+});
+
+test('money paid back to you, waiting in Review or already added as income, counts once', async () => {
+  await teldaPhone();
+  const at = Date.now() + 1000;
+  const got = { from: 'Telda', body: 'IPN transfer received with amount of EGP 301.00 on 4410 on 12/26 at 05:15 PM. Ref# 0a1b2c3e.', date: at };
+  await smsArrived(got);
+  const omar = await owedBy('Omar', 100000);
+  const waiting = await findRecordedPayment(db, 'owed', 30000, at);
+  expect(waiting).toMatchObject({ amount: 30100 });
+  await linkDebtPayment(db, omar, waiting!.id, 'personal', 30000);
+  expect(await getReviewItems(db)).toHaveLength(0);
+  expect(await left(db, 'personal')).toBe(30100);
+  // Added as income first, and split between accounts: it moves whole to the one you pick.
+  await recordExtra(db, 20000, null, at);
+  await linkDebtPayment(db, omar, (await findRecordedPayment(db, 'owed', 20000, at))!.id, 'personal', 20000);
+  expect(await left(db, 'personal')).toBe(50100);
+  expect((await getBalances(db)).reduce((sum, b) => sum + b.left, 0)).toBe(50100);
+  expect((await getDebts(db))[0].paid).toBe(50000);
+  // Reading the inbox again brings nothing back.
+  await smsArrived(got);
+  expect(await getReviewItems(db)).toHaveLength(0);
+});
+
+test('a bank message in Review for a debt payment you already recorded takes its place', async () => {
+  await teldaPhone();
+  const omar = await debt(100000);
+  await payDebt(db, omar, 30000, 'personal');
+  await smsArrived({ ...ipnSms, body: ipnSms.body.replace('300.00', '301.34'), date: Date.now() + 1000 });
+  const [item] = await getReviewItems(db);
+  const typed = await findTypedDebtPayment(db, item);
+  expect(typed).toMatchObject({ amount: 30000, account_key: 'personal' });
+  await settleWithDebtPayment(db, item.id, typed!);
+  expect(await getReviewItems(db)).toHaveLength(0);
+  expect(await getRecent(db)).toHaveLength(1);
+  expect(await left(db, 'personal')).toBe(-30184);
+  expect((await getDebts(db))[0]).toMatchObject({ paid: 30000 });
+});
+
+test('part of a debt payment you recorded in one go only leaves Review; money back works the same', async () => {
+  await teldaPhone();
+  await payDebt(db, await debt(100000), 62000, 'personal');
+  await smsArrived({ from: 'Telda', body: transferOf('300.00', '4e5f6a7b'), date: Date.now() + 1000 });
+  const [part] = await getReviewItems(db);
+  await settleWithDebtPayment(db, part.id, (await findTypedDebtPayment(db, part))!);
+  expect(await getReviewItems(db)).toHaveLength(0);
+  expect(await left(db, 'personal')).toBe(-62000);
+  const sara = await owedBy('Sara', 50000);
+  await payDebt(db, sara, 20000, 'personal');
+  await smsArrived({ from: 'Telda', body: 'IPN transfer received with amount of EGP 200.00 on 4410 on 12/26 at 05:15 PM. Ref# 0a1b2c3f.', date: Date.now() + 2000 });
+  const [back] = await getReviewItems(db);
+  await settleWithDebtPayment(db, back.id, (await findTypedDebtPayment(db, back))!);
+  expect(await left(db, 'personal')).toBe(-42000);
+  expect((await getDebts(db)).find((d) => d.name === 'Sara')).toMatchObject({ paid: 20000 });
+});
+
+test('a payment linked to a debt by mistake goes back to being spending or income', async () => {
+  await teldaPhone();
+  const at = Date.now() + 1000;
+  await smsArrived({ ...ipnSms, date: at });
+  const omar = await debt(30000);
+  const found = await findRecordedPayment(db, 'owe', 30000, at);
+  await linkDebtPayment(db, omar, found!.id, 'daily', 30000);
+  await unlinkDebtPayment(db, found!.id);
+  expect((await getDebts(db))[0].paid).toBe(0);
+  expect(await left(db, 'daily')).toBe(-30050);
+  expect(await findRecordedPayment(db, 'owe', 30000, at)).toMatchObject({ id: found!.id });
 });
 
 test('owing the same person again adds to the debt, and opens a paid-off one again', async () => {
@@ -706,7 +827,7 @@ test('marking a subscription paid finds the payment the bank already texted: it 
   expect((await getSubscriptions(db))[0].renewsOn > sub.renewsOn).toBe(true);
   // Taken: neither another subscription at the same price nor a debt can claim it too.
   expect(await findSubscriptionPayment(db, await netflix(0, 'Gym'))).toBeNull();
-  expect(await findRecordedPayment(db, 20000)).toBeNull();
+  expect(await findRecordedPayment(db, 'owe', 20000)).toBeNull();
 });
 
 test('undoing a payment the bank reported keeps the spending; one you only marked is removed', async () => {

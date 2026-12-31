@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import Storage from 'expo-sqlite/kv-store';
 import { isSpending, removeFromPlan, splitIncome, type AccountKey, type Plan } from '../core/budget';
-import type { Debt, DebtDirection } from '../core/debts';
+import { likelyPayments, looksLikePayment, NOTICE_WINDOW, paidBy, type Debt, type DebtDirection, type Movement } from '../core/debts';
 import type { IncomeType } from '../core/incomeTypes';
 import { matchBank } from '../core/banks';
 import { canBePayment, feeInside, isWalletAd, messageRef, nearPayment } from '../core/parser';
@@ -470,7 +470,7 @@ export async function findSubscriptionPayment(
       WHERE kind = 'spend' AND raw_text IS NOT NULL AND amount IS NOT NULL AND debt_id IS NULL AND parent_id IS NULL
         AND created_at >= ? AND NOT ${PAYS_SUBSCRIPTION}
       ORDER BY ABS(created_at - ?), id DESC`,
-    Math.min(due, now) - PAYMENT_WINDOW,
+    Math.min(due, now) - NOTICE_WINDOW,
     due,
   );
   const service = s.icon ?? matchService(s.name);
@@ -562,6 +562,8 @@ async function undoPotPayment(db: SQLiteDatabase, at: number, amount: number) {
 export type TransactionDetail = RecentTransaction & {
   /** The debt this movement pays, if any. */
   debt_id: number | null;
+  /** What it took off that debt, when it was linked to it (see linkDebtPayment). */
+  debt_paid: number | null;
   /** Income that went whole into one account (sent there, or paid back on a debt); null when split. */
   one_account: AccountKey | null;
   /** For a salary or extra money: how it was split. For a transfer: the receiving account (with its card and bank message, if any). */
@@ -576,12 +578,13 @@ export async function getTransaction(db: SQLiteDatabase, id: number): Promise<Tr
   const row = await db.getFirstAsync<
     RecentTransaction & {
       debt_id: number | null;
+      debt_paid: number | null;
       to_account: AccountKey | null;
       raw_text: string | null;
       source_name: string | null;
     }
   >(
-    `SELECT id, created_at, kind, direction, amount, account_key, merchant, status, debt_id, to_account, income_type, raw_text,
+    `SELECT id, created_at, kind, direction, amount, account_key, merchant, status, debt_id, debt_paid, to_account, income_type, raw_text,
             (SELECT name FROM sources WHERE sources.id = transactions.source_id) AS source_name
        FROM transactions WHERE id = ?`,
     id,
@@ -609,7 +612,12 @@ export async function updateIncome(db: SQLiteDatabase, id: number, amount: numbe
   // Income sent to one account (or paid back on a debt) stays in that account.
   const parts = splitIncome(row.kind, amount, plan, row.one_account);
   await db.withTransactionAsync(async () => {
-    await db.runAsync('UPDATE transactions SET amount = ? WHERE id = ?', amount, id);
+    await db.runAsync(
+      'UPDATE transactions SET debt_paid = CASE WHEN amount = ? THEN debt_paid END, amount = ? WHERE id = ?',
+      amount,
+      amount,
+      id,
+    );
     await db.runAsync('DELETE FROM transactions WHERE parent_id = ?', id);
     await allocate(db, id, parts, row.created_at);
   });
@@ -1042,12 +1050,16 @@ export async function addMessageItems(db: SQLiteDatabase, items: (ImportItem & {
     const typed =
       it.auto &&
       (
-        await db.getAllAsync<{ amount: number; debt_id: number | null }>(
-          "SELECT amount, debt_id FROM transactions WHERE raw_text IS NULL AND kind = 'spend' AND ABS(created_at - ?) < ?",
+        await db.getAllAsync<{ amount: number; debt_id: number | null; created_at: number }>(
+          "SELECT amount, debt_id, created_at FROM transactions WHERE raw_text IS NULL AND kind = 'spend' AND ABS(created_at - ?) <= ?",
           it.createdAt,
-          HAND_ENTERED_WINDOW,
+          NOTICE_WINDOW,
         )
-      ).some((row) => canBePayment(it.raw, it.amount!, row.amount) || (row.debt_id !== null && nearPayment(it.amount!, row.amount)));
+      ).some((row) =>
+        row.debt_id !== null
+          ? looksLikePayment({ amount: it.amount!, created_at: it.createdAt, raw_text: it.raw }, row.amount, row.created_at)
+          : canBePayment(it.raw, it.amount!, row.amount) && Math.abs(row.created_at - it.createdAt) < HAND_ENTERED_WINDOW,
+      );
     // An app can announce one payment in steps, and a payment app's can be about another bank's card, which
     // texts too. The same amount minutes apart is that, or a second payment: only you know.
     const maybeAgain = near.some((row) => row.id !== twin?.id && row.amount === it.amount && (it.app || row.from_app));
@@ -1226,50 +1238,128 @@ export async function deleteDebt(db: SQLiteDatabase, id: number) {
   });
 }
 
-/** How far back a bank message can be the debt or subscription payment you're now adding. */
-const PAYMENT_WINDOW = 7 * 24 * 3_600_000;
-
 export type RecordedPayment = { id: number; amount: number; created_at: number };
 
 /**
- * The bank message, counted already or waiting in Review, that looks like this debt payment: the latest
- * with its amount, or else the one closest to it. People round what they pay back.
+ * Money that moved in the last month and could be a payment of a debt, newest first: read from a bank
+ * message (counted, or waiting in Review) or typed in by hand. Not what already pays a debt or a subscription.
  */
-export async function findRecordedPayment(db: SQLiteDatabase, amount: number, now = Date.now()): Promise<RecordedPayment | null> {
-  const rows = await db.getAllAsync<RecordedPayment & { raw_text: string }>(
-    `SELECT id, amount, created_at, raw_text FROM transactions
-      WHERE kind = 'spend' AND raw_text IS NOT NULL AND amount IS NOT NULL AND debt_id IS NULL AND parent_id IS NULL
-        AND created_at >= ? AND NOT ${PAYS_SUBSCRIPTION}
+export function getDebtPayments(db: SQLiteDatabase, direction: DebtDirection, now = Date.now()): Promise<Movement[]> {
+  return db.getAllAsync<Movement>(
+    `SELECT id, amount, created_at, merchant, raw_text FROM transactions
+      WHERE kind = ? AND amount IS NOT NULL AND debt_id IS NULL AND parent_id IS NULL AND created_at >= ?
+        AND COALESCE(income_type, '') NOT IN ('payback', 'borrowed') AND NOT (kind = 'spend' AND ${PAYS_SUBSCRIPTION})
       ORDER BY created_at DESC, id DESC`,
-    now - PAYMENT_WINDOW,
-  );
-  const off = (row: RecordedPayment) => Math.abs(row.amount - amount);
-  return (
-    rows.find((row) => canBePayment(row.raw_text, row.amount, amount)) ??
-    rows.filter((row) => nearPayment(row.amount, amount)).sort((a, b) => off(a) - off(b))[0] ??
-    null
+    direction === 'owe' ? 'spend' : 'extra',
+    now - RECORDED_WINDOW,
   );
 }
 
+/** The movement that looks most like the debt payment you're adding, so it isn't counted twice. */
+export async function findRecordedPayment(
+  db: SQLiteDatabase,
+  direction: DebtDirection,
+  amount: number,
+  now = Date.now(),
+): Promise<Movement | null> {
+  return likelyPayments(await getDebtPayments(db, direction, now), amount, now)[0] ?? null;
+}
+
 /**
- * Makes a payment read from a bank message the payment of a debt you owe, from the account you pick.
- * Nothing is added. `paid`: what comes off the debt, which the bank's amount can be a little over.
+ * Makes money that already moved the payment of a debt, in the account you pick. Nothing is added.
+ * `amount`: what you typed as paid (see paidBy for what comes off the debt).
  */
 export async function linkDebtPayment(
   db: SQLiteDatabase,
-  debt: Pick<Debt, 'id' | 'name'>,
+  debt: Pick<Debt, 'id' | 'name' | 'direction'>,
   id: number,
   accountKey: AccountKey,
-  paid: number,
+  amount: number,
 ) {
-  await db.runAsync(
-    "UPDATE transactions SET debt_id = ?, debt_paid = ?, account_key = ?, merchant = ?, status = 'confirmed' WHERE id = ?",
-    debt.id,
-    paid,
-    accountKey,
-    labels.youPaidBack(debt.name),
+  await db.withTransactionAsync(() => linkPayment(db, debt, id, accountKey, amount));
+}
+
+async function linkPayment(
+  db: SQLiteDatabase,
+  debt: Pick<Debt, 'id' | 'name' | 'direction'>,
+  id: number,
+  accountKey: AccountKey,
+  amount: number,
+) {
+  const row = await db.getFirstAsync<{ amount: number; raw_text: string | null; created_at: number }>(
+    'SELECT amount, raw_text, created_at FROM transactions WHERE id = ? AND amount IS NOT NULL AND debt_id IS NULL',
     id,
   );
+  if (!row) return;
+  const owe = debt.direction === 'owe';
+  await db.runAsync(
+    `UPDATE transactions SET debt_id = ?, debt_paid = ?, merchant = ?, status = 'confirmed',
+            account_key = ?, to_account = ?, income_type = ? WHERE id = ?`,
+    debt.id,
+    paidBy(row, amount),
+    owe ? labels.youPaidBack(debt.name) : labels.theyPaidBack(debt.name),
+    owe ? accountKey : null,
+    owe ? null : accountKey,
+    owe ? null : 'payback',
+    id,
+  );
+  if (owe) return;
+  // Money in is one row, and one part per account: all of it goes to the one you picked.
+  await db.runAsync('DELETE FROM transactions WHERE parent_id = ?', id);
+  await allocate(db, id, { [accountKey]: row.amount }, row.created_at);
+}
+
+/** Linked by mistake: the money still moved, so it stays in its account, no longer paying the debt. */
+export async function unlinkDebtPayment(db: SQLiteDatabase, id: number) {
+  await db.runAsync(
+    `UPDATE transactions SET debt_id = NULL, debt_paid = NULL, merchant = NULL,
+            income_type = CASE WHEN income_type = 'payback' THEN NULL ELSE income_type END WHERE id = ?`,
+    id,
+  );
+}
+
+/** A debt payment you recorded by hand. */
+export type TypedDebtPayment = RecordedPayment & { debt_id: number; name: string; direction: DebtDirection; account_key: AccountKey };
+
+/** The debt payment you already recorded that this bank message, waiting in Review, looks like. */
+export async function findTypedDebtPayment(
+  db: SQLiteDatabase,
+  item: Pick<ReviewItem, 'kind' | 'amount' | 'created_at' | 'raw_text'>,
+): Promise<TypedDebtPayment | null> {
+  if (item.amount === null || item.kind === 'transfer') return null;
+  const rows = await db.getAllAsync<TypedDebtPayment>(
+    `SELECT t.id, t.amount, t.created_at, t.debt_id, d.name, d.direction,
+            COALESCE(t.account_key, (SELECT c.account_key FROM transactions c WHERE c.parent_id = t.id LIMIT 1)) AS account_key
+       FROM transactions t JOIN debts d ON d.id = t.debt_id
+      WHERE t.kind = ? AND t.raw_text IS NULL AND t.parent_id IS NULL AND t.amount IS NOT NULL AND t.status = 'confirmed'
+        AND ABS(t.created_at - ?) <= ?
+      ORDER BY ABS(t.amount - ?), ABS(t.created_at - ?)`,
+    item.kind,
+    item.created_at,
+    NOTICE_WINDOW,
+    item.amount,
+    item.created_at,
+  );
+  const message = { amount: item.amount, created_at: item.created_at, raw_text: item.raw_text };
+  return rows.find((row) => looksLikePayment(message, row.amount, row.created_at)) ?? null;
+}
+
+/**
+ * A message in Review is about a debt payment you already recorded: it counts once. The message takes
+ * its place, as it knows what really moved. One for less is only a part of what you recorded, so it just goes.
+ */
+export async function settleWithDebtPayment(db: SQLiteDatabase, reviewId: number, typed: TypedDebtPayment) {
+  const item = await db.getFirstAsync<{ amount: number }>(
+    "SELECT amount FROM transactions WHERE id = ? AND status = 'review' AND amount IS NOT NULL",
+    reviewId,
+  );
+  if (!item) return;
+  if (item.amount < typed.amount && !nearPayment(item.amount, typed.amount)) return ignoreReview(db, reviewId);
+  await db.withTransactionAsync(async () => {
+    await linkPayment(db, { id: typed.debt_id, name: typed.name, direction: typed.direction }, reviewId, typed.account_key, typed.amount);
+    await db.runAsync('DELETE FROM transactions WHERE parent_id = ?', typed.id);
+    await db.runAsync('DELETE FROM transactions WHERE id = ?', typed.id);
+  });
 }
 
 /**

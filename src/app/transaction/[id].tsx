@@ -22,6 +22,7 @@ import {
   getPlan,
   getTransaction,
   shownNote,
+  unlinkDebtPayment,
   updateIncome,
   updateSpend,
   type TransactionDetail,
@@ -46,6 +47,9 @@ const s = defineStrings({
     whereItGoes: 'Where it goes',
     short: (amount: string) => `${amount} short of your fixed amounts, so the shares get nothing.`,
     debtNote: 'This was paid back on a debt: changing it changes what is left on that debt.',
+    offDebt: 'Off the debt',
+    unlink: 'Not for this debt',
+    unlinkHint: 'The money stays where it is. Only the debt goes back up.',
     oneAccountNote: (account: string) =>
       `Changing the amount keeps all of it in ${account}. Spending you already recorded stays.`,
     splitNote: 'Changing the amount splits it again with your current split. Spending you already recorded stays.',
@@ -75,6 +79,9 @@ const s = defineStrings({
     moneyIn: 'أموال واردة',
     whereItGoes: 'أين تذهب',
     short: (amount: string) => `ينقص ${amount} عن مبالغك الثابتة، لذا لا تحصل النسب على شيء.`,
+    offDebt: 'خُصم من الدَّين',
+    unlink: 'ليست لهذا الدَّين',
+    unlinkHint: 'يبقى المال كما هو، ويرجع الدَّين فقط إلى ما كان عليه.',
     debtNote: 'هذا المبلغ سداد لدَين: تعديله يغيّر المتبقي من ذلك الدَّين.',
     oneAccountNote: (account: string) => `تعديل المبلغ يُبقيه كله في ${account}. المصروفات التي سجلتها تبقى كما هي.`,
     splitNote: 'تعديل المبلغ يعيد تقسيمه حسب تقسيمك الحالي. المصروفات التي سجلتها تبقى كما هي.',
@@ -175,6 +182,13 @@ export default function TransactionScreen() {
     close();
   }
 
+  /** Linked to the debt by mistake: it goes back to plain spending or income. */
+  async function unlink() {
+    await unlinkDebtPayment(db, t!.id);
+    if (Platform.OS !== 'web') Haptics.selectionAsync();
+    close();
+  }
+
   async function remove() {
     setConfirming(false);
     await deleteTransaction(db, t!.id);
@@ -260,6 +274,8 @@ export default function TransactionScreen() {
     }
   }
 
+  if (t.debt_paid !== null) rows.push(<Row key="debt" label={s.offDebt} value={formatEgp(t.debt_paid)} />);
+
   return (
     <View style={[styles.sheet, { backgroundColor: theme.background, paddingTop: insets.top }]}>
       <ScrollView {...keyboard.scrollProps} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -331,6 +347,19 @@ export default function TransactionScreen() {
               </View>
             )}
             {moved && <Text style={[styles.note, { color: theme.muted }]}>{s.transferNote}</Text>}
+            {/* Only what was linked: a payment recorded from Debts is deleted instead. */}
+            {t.debt_id !== null && (t.debt_paid !== null || t.raw_text !== null) && (
+              <View style={{ gap: 8 }}>
+                <Pressable
+                  onPress={unlink}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.outlineButton, { borderColor: theme.line, opacity: pressed ? 0.8 : 1 }]}
+                >
+                  <Text style={[styles.outlineText, { color: theme.text }]}>{s.unlink}</Text>
+                </Pressable>
+                <Text style={[styles.note, { color: theme.muted }]}>{s.unlinkHint}</Text>
+              </View>
+            )}
           </>
         ) : t.kind === 'spend' ? (
           <>

@@ -5,6 +5,7 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   CalendarDays,
+  Check,
   HandCoins,
   Plus,
   Trash2,
@@ -16,6 +17,7 @@ import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput,
 import { KeyboardRoom } from '../components/KeyboardRoom';
 import { CalendarPicker } from '../components/CalendarPicker';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { SamePaymentDialog, type PaymentQuestion } from '../components/SamePaymentDialog';
 import { EmptyState } from '../components/EmptyState';
 import { FieldError } from '../components/FieldError';
 import { Appear } from '../components/motion';
@@ -23,7 +25,7 @@ import { ProgressBar } from '../components/ProgressBar';
 import { Card, PAGE_PADDING, Section, SubHeader, SPACE } from '../components/ui';
 import { useKeyboardScroll } from '../components/useKeyboardScroll';
 import type { AccountKey } from '../core/budget';
-import { checkDebtPayment, debtLeft, debtTotals, type Debt, type DebtDirection } from '../core/debts';
+import { checkDebtPayment, debtLeft, debtTotals, likelyPayments, paidBy, type Debt, type DebtDirection, type Movement } from '../core/debts';
 import { dueLabel } from '../core/expected';
 import { formatEgp, toInputAmount } from '../core/money';
 import { formatDate } from '../core/reminders';
@@ -36,12 +38,12 @@ import {
   addToDebt,
   deleteDebt,
   findRecordedPayment,
+  getDebtPayments,
   getDebts,
   linkDebtPayment,
   payDebt,
   updateDebt,
   type DebtInput,
-  type RecordedPayment,
 } from '../db/repo';
 import { common, withCurrency } from '../i18n/common';
 import { defineStrings } from '../i18n/lang';
@@ -101,15 +103,16 @@ const s = defineStrings({
     tapOne: 'Tap one to edit it.',
     deleteName: (name: string) => `Delete ${name}?`,
     thisDebt: 'this debt',
-    recordedTitle: 'Is it this payment?',
-    recordedBody: (amount: string, date: string, account: string, paid: string) =>
-      `A bank message from ${date} shows ${amount}. If it’s the same payment, it counts once and comes out of ${account}, and ${paid} comes off the debt.`,
     addMore: 'Add more',
     addMoreA11y: (name: string) => `Add more to the debt with ${name}`,
     amountToAdd: 'Amount to add',
+    alreadyTitle: 'Already in the app?',
+    alreadyHint: 'If your bank or you already added this payment, tap it so it counts once.',
+    bankMessage: 'Bank message',
+    addedByYou: 'Added by you',
+    showMore: 'Show more',
+    offDebt: (amount: string) => `${amount} comes off the debt. Nothing new is taken or added.`,
     newLeft: (amount: string) => `Left after this: ${amount}`,
-    samePayment: 'Same payment',
-    anotherPayment: 'Another one',
     deleteBody: 'Payments you already made stay in Activity.',
   },
   ar: {
@@ -165,18 +168,22 @@ const s = defineStrings({
     tapOne: 'اضغط على أي دَين لتعديله.',
     deleteName: (name: string) => `حذف ${name}؟`,
     thisDebt: 'هذا الدَّين',
-    recordedTitle: 'هل هي الدفعة نفسها؟',
-    recordedBody: (amount: string, date: string, account: string, paid: string) =>
-      `رسالة من البنك بتاريخ ${date} تذكر ${amount}. إن كانت الدفعة نفسها، تُحسب مرة واحدة وتُخصم من ${account}، ويقلّ الدَّين بمقدار ${paid}.`,
     addMore: 'زيادة الدَّين',
     addMoreA11y: (name: string) => `زيادة الدَّين مع ${name}`,
     amountToAdd: 'المبلغ المضاف',
+    alreadyTitle: 'موجودة في التطبيق بالفعل؟',
+    alreadyHint: 'إذا سجّل البنك أو سجّلت أنت هذه الدفعة من قبل، فاضغط عليها لتُحسب مرة واحدة.',
+    bankMessage: 'رسالة من البنك',
+    addedByYou: 'أضفتها بنفسك',
+    showMore: 'عرض المزيد',
+    offDebt: (amount: string) => `يقلّ الدَّين بمقدار ${amount}، ولا يُخصم أو يُضاف شيء جديد.`,
     newLeft: (amount: string) => `المتبقي بعدها: ${amount}`,
-    samePayment: 'هي نفسها',
-    anotherPayment: 'دفعة أخرى',
     deleteBody: 'الدفعات التي سجّلتها تبقى في النشاط.',
   },
 });
+
+/** Past payments listed before "Show more". */
+const MOVED_SHOWN = 3;
 
 const CONTROL = 48; // height of every field and button
 
@@ -227,12 +234,19 @@ export default function DebtsScreen() {
   const [debts, setDebts] = useState<Debt[]>([]);
   const [form, setForm] = useState<Form | null>(null);
   const [tried, setTried] = useState(false);
-  const [paying, setPaying] = useState<{ id: number; text: string; account: AccountKey; tried: boolean } | null>(
-    null,
-  );
+  const [paying, setPaying] = useState<{
+    id: number;
+    text: string;
+    account: AccountKey;
+    tried: boolean;
+    /** Money that already moved and may be this payment, the one you tapped, and how many are shown. */
+    moved: Movement[];
+    picked: number | null;
+    shown: number;
+  } | null>(null);
   const [adding, setAdding] = useState<{ id: number; text: string; tried: boolean } | null>(null);
-  // Your bank's message may have counted this payment already: ask before taking it twice.
-  const [recorded, setRecorded] = useState<{ debt: Debt; amount: number; account: AccountKey; payment: RecordedPayment } | null>(null);
+  // Your bank's message, or you, may have counted this payment already: ask before taking it twice.
+  const [question, setQuestion] = useState<PaymentQuestion | null>(null);
   const [deleting, setDeleting] = useState<number | null>(null);
   const [pickingDate, setPickingDate] = useState(false);
 
@@ -304,9 +318,18 @@ export default function DebtsScreen() {
     await changed();
   }
 
-  function startPay(d: Debt) {
+  async function startPay(d: Debt) {
+    const moved = await getDebtPayments(db, d.direction);
     openForm(null);
-    setPaying({ id: d.id, text: toInputAmount(debtLeft(d)), account: main ?? 'daily', tried: false });
+    setPaying({
+      id: d.id,
+      text: toInputAmount(debtLeft(d)),
+      account: main ?? 'daily',
+      tried: false,
+      moved,
+      picked: null,
+      shown: MOVED_SHOWN,
+    });
   }
 
   function startAdding(d: Debt) {
@@ -326,23 +349,12 @@ export default function DebtsScreen() {
     if (!paying) return;
     const check = checkAmount(paying.text);
     if (!check.ok || checkDebtPayment(check.value, d)) return setPaying({ ...paying, tried: true });
-    const payment = d.direction === 'owe' ? await findRecordedPayment(db, check.value) : null;
-    if (payment) return setRecorded({ debt: d, amount: check.value, account: paying.account, payment });
-    await payDebt(db, d, check.value, paying.account);
-    await paymentSaved();
-  }
-
-  async function samePayment() {
-    if (!recorded) return;
-    setRecorded(null);
-    await linkDebtPayment(db, recorded.debt, recorded.payment.id, recorded.account, recorded.amount);
-    await paymentSaved();
-  }
-
-  async function anotherPayment() {
-    if (!recorded) return;
-    setRecorded(null);
-    await payDebt(db, recorded.debt, recorded.amount, recorded.account);
+    if (paying.picked !== null) await linkDebtPayment(db, d, paying.picked, paying.account, check.value);
+    else {
+      const payment = await findRecordedPayment(db, d.direction, check.value);
+      if (payment) return setQuestion({ debt: d, amount: check.value, account: paying.account, payment });
+      await payDebt(db, d, check.value, paying.account);
+    }
     await paymentSaved();
   }
 
@@ -516,6 +528,10 @@ export default function DebtsScreen() {
       ? (check.error ?? (paying.tried ? s.enterAmount : null))
       : checkDebtPayment(check.value, d);
     const amountLabel = check.ok ? ` ${withCurrency(formatEgp(check.value))}` : '';
+    // The likely ones first, then the rest, newest first.
+    const likely = check.ok ? likelyPayments(paying.moved, check.value, Date.now()) : [];
+    const moved = [...likely, ...paying.moved.filter((m) => !likely.includes(m))];
+    const picked = moved.find((m) => m.id === paying.picked);
     return (
       <View style={styles.payForm}>
         <View style={styles.field}>
@@ -561,6 +577,58 @@ export default function DebtsScreen() {
             })}
           </View>
         </View>
+        {moved.length > 0 && (
+          <View style={styles.field}>
+            <Text style={[styles.label, { color: theme.muted }]}>{s.alreadyTitle}</Text>
+            <Text style={[styles.meta, { color: theme.muted }]}>{s.alreadyHint}</Text>
+            {moved.slice(0, paying.shown).map((m) => {
+              const selected = m.id === paying.picked;
+              const name = m.merchant ?? (m.raw_text ? s.bankMessage : s.addedByYou);
+              const day = formatDate(todayIso(new Date(m.created_at)));
+              return (
+                <Pressable
+                  key={m.id}
+                  onPress={() => setPaying({ ...paying, picked: selected ? null : m.id })}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: selected }}
+                  accessibilityLabel={`${name}, ${day}, ${withCurrency(formatEgp(m.amount))}`}
+                  style={({ pressed }) => [
+                    styles.moved,
+                    {
+                      borderColor: selected ? theme.success : theme.line,
+                      backgroundColor: selected ? theme.raised : theme.background,
+                      opacity: pressed ? 0.7 : 1,
+                    },
+                  ]}
+                >
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={[styles.smallText, { color: theme.text }]} numberOfLines={1}>
+                      {name}
+                    </Text>
+                    <Text style={[styles.meta, { color: theme.muted }]}>{day}</Text>
+                  </View>
+                  <Text style={[styles.smallText, { color: theme.text }]}>{formatEgp(m.amount)}</Text>
+                  {selected && <Check color={theme.success} size={18} strokeWidth={2.4} />}
+                </Pressable>
+              );
+            })}
+            {moved.length > paying.shown && (
+              <Pressable
+                onPress={() => setPaying({ ...paying, shown: paying.shown + 10 })}
+                accessibilityRole="button"
+                hitSlop={8}
+                style={({ pressed }) => [styles.showMore, { opacity: pressed ? 0.6 : 1 }]}
+              >
+                <Text style={[styles.smallText, { color: theme.muted }]}>{s.showMore}</Text>
+              </Pressable>
+            )}
+            {picked && check.ok && (
+              <Text style={[styles.meta, { color: theme.success }]}>
+                {s.offDebt(withCurrency(formatEgp(paidBy(picked, check.value))))}
+              </Text>
+            )}
+          </View>
+        )}
         <View style={styles.actionRow}>
           <Pressable
             onPress={() => setPaying(null)}
@@ -794,25 +862,19 @@ export default function DebtsScreen() {
         </View>
         <KeyboardRoom />
       </ScrollView>
-      <ConfirmDialog
-        visible={recorded !== null}
-        tone="success"
-        Icon={HandCoins}
-        title={s.recordedTitle}
-        body={
-          recorded
-            ? s.recordedBody(
-                withCurrency(formatEgp(recorded.payment.amount)),
-                formatDate(todayIso(new Date(recorded.payment.created_at))),
-                names[recorded.account],
-                withCurrency(formatEgp(recorded.amount)),
-              )
-            : ''
-        }
-        confirmLabel={s.samePayment}
-        onCancel={() => setRecorded(null)}
-        onConfirm={samePayment}
-        other={{ label: s.anotherPayment, onPress: anotherPayment }}
+      <SamePaymentDialog
+        question={question}
+        onCancel={() => setQuestion(null)}
+        onSame={async (q) => {
+          setQuestion(null);
+          await linkDebtPayment(db, q.debt, q.payment.id, q.account, q.amount);
+          await paymentSaved();
+        }}
+        onAnother={async (q) => {
+          setQuestion(null);
+          await payDebt(db, q.debt, q.amount, q.account);
+          await paymentSaved();
+        }}
       />
       <ConfirmDialog
         visible={deleting !== null}
@@ -871,6 +933,16 @@ const styles = StyleSheet.create({
     height: CONTROL,
   },
   payForm: { gap: 14 },
+  moved: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  showMore: { alignItems: 'center', paddingVertical: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
     flexDirection: 'row',

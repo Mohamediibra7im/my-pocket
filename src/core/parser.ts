@@ -67,6 +67,9 @@ function readMoney(text: string) {
 // InstaPay, by any of its names: "IPN transfer sent", "تحويل لحظي".
 const instapay = /\bIPN\b|instapay|تحويل لحظي|[إا]نستاباي/i;
 export const isInstapay = (rawText: string | null) => instapay.test(rawText ?? '');
+/** Money sent from one person to another, not a purchase: a bank or wallet transfer. */
+export const isTransfer = (rawText: string | null) =>
+  isInstapay(rawText) || /transfer|\bsent\b|\breceived\b|تحويل|حوالة|[إا]رسال|[إا]ستلام|استقبال/i.test(rawText ?? '');
 // The message already says what it cost.
 const saysFee = /رسوم|مصاريف|عمولة|\bfees?\b|\bcharges?\b|commission/i;
 

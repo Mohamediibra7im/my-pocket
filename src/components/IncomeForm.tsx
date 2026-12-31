@@ -11,6 +11,7 @@ import { AmountCard } from './AmountCard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKeyboardScroll } from './useKeyboardScroll';
 import { useBottomInset } from './useBottomInset';
+import { SamePaymentDialog, type PaymentQuestion } from './SamePaymentDialog';
 import { FieldError } from './FieldError';
 import { ModeSwitch, type Mode } from './ModeSwitch';
 import { Appear } from './motion';
@@ -20,6 +21,8 @@ import { formatEgp } from '../core/money';
 import { checkAmount, checkName } from '../core/validation';
 import { useAccounts } from '../db/accounts';
 import {
+  findRecordedPayment,
+  linkDebtPayment,
   addDebt,
   getDebts,
   getExpected,
@@ -192,12 +195,23 @@ export function IncomeForm({ params, onMode }: { params: IncomeParams; onMode: (
     else router.replace('/');
   }
 
-  async function save() {
+  // Money back on a debt that the bank, or you, may have counted already.
+  const [question, setQuestion] = useState<PaymentQuestion | null>(null);
+
+  /** `counted`: the movement that already is this payment; null when it's a new one; undefined to look for one. */
+  async function save(counted?: number | null) {
     if (!canSave || amount === null) return;
     const at = now();
     if (type === 'payback') {
       if (!debt || !target) return;
-      await payDebt(db, debt, amount, target, at);
+      // Opened from the bank's message: that's the payment.
+      const same = params.review ? Number(params.review) : counted;
+      if (same === undefined) {
+        const payment = await findRecordedPayment(db, 'owed', amount);
+        if (payment) return setQuestion({ debt, amount, account: target, payment });
+      }
+      if (same) await linkDebtPayment(db, debt, same, target, amount);
+      else await payDebt(db, debt, amount, target, at);
     } else {
       if (!fromCheck.ok) return;
       if (type === 'salary') await recordSalary(db, amount, null, at, fromCheck.value, target);
@@ -210,7 +224,7 @@ export function IncomeForm({ params, onMode }: { params: IncomeParams; onMode: (
     // The same time as the income: that's how the two are matched later (findRecordedIncome).
     if (expectedId !== null) await markExpectedReceived(db, expectedId, at);
     // Recorded from a bank message: it's now real money in, so the message leaves the review list.
-    if (params.review) await ignoreReview(db, Number(params.review));
+    if (params.review && type !== 'payback') await ignoreReview(db, Number(params.review));
     if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     close();
   }
@@ -435,7 +449,7 @@ export function IncomeForm({ params, onMode }: { params: IncomeParams; onMode: (
 
       <View style={[styles.footer, { paddingBottom: Math.max(bottomInset, 16), borderTopColor: theme.line }]}>
         <Pressable
-          onPress={save}
+          onPress={() => save()}
           disabled={!canSave}
           accessibilityRole="button"
           style={({ pressed }) => [
@@ -452,6 +466,18 @@ export function IncomeForm({ params, onMode }: { params: IncomeParams; onMode: (
           </Text>
         </Pressable>
       </View>
+      <SamePaymentDialog
+        question={question}
+        onCancel={() => setQuestion(null)}
+        onSame={(q) => {
+          setQuestion(null);
+          save(q.payment.id);
+        }}
+        onAnother={() => {
+          setQuestion(null);
+          save(null);
+        }}
+      />
     </KeyboardAvoidingView>
   );
 }

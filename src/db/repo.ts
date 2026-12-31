@@ -602,6 +602,13 @@ export async function getTransaction(db: SQLiteDatabase, id: number): Promise<Tr
 }
 
 /**
+ * Sets an amount: the first value bound. A different amount is also what a debt payment takes off its debt. A small
+ * correction on one that sent more or less than the debt part, like its fee, leaves the debt part alone.
+ */
+const NEW_AMOUNT = `debt_paid = CASE WHEN amount = ?1 OR (debt_paid != amount AND ABS(amount - ?1) <= MAX(200, amount / 50))
+  THEN debt_paid END, amount = ?1`;
+
+/**
  * Changes the amount of a salary or extra money and splits it again with today's rules.
  * Its date and note stay; spending already recorded is untouched.
  */
@@ -613,8 +620,7 @@ export async function updateIncome(db: SQLiteDatabase, id: number, amount: numbe
   const parts = splitIncome(row.kind, amount, plan, row.one_account);
   await db.withTransactionAsync(async () => {
     await db.runAsync(
-      'UPDATE transactions SET debt_paid = CASE WHEN amount = ? THEN debt_paid END, amount = ? WHERE id = ?',
-      amount,
+      `UPDATE transactions SET ${NEW_AMOUNT} WHERE id = ?`,
       amount,
       id,
     );
@@ -630,12 +636,10 @@ export async function updateSpend(
   spend: { accountKey: AccountKey; amount: number; merchant: string | null },
 ) {
   await db.runAsync(
-    // A new amount is also what a debt payment takes off its debt.
-    `UPDATE transactions SET account_key = ?, debt_paid = CASE WHEN amount = ? THEN debt_paid END, amount = ?, merchant = ?
+    `UPDATE transactions SET ${NEW_AMOUNT}, account_key = ?, merchant = ?
       WHERE id = ? AND kind = 'spend'`,
+    spend.amount,
     spend.accountKey,
-    spend.amount,
-    spend.amount,
     spend.merchant,
     id,
   );

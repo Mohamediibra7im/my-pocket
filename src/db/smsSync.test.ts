@@ -696,6 +696,18 @@ test('a payment linked to a debt by mistake goes back to being spending or incom
   expect(await findRecordedPayment(db, 'owe', 30000, at)).toMatchObject({ id: found!.id });
 });
 
+test("correcting a linked payment's fee leaves what came off the debt; a different amount changes it", async () => {
+  const omar = await debt(100000);
+  await recordSpend(db, { accountKey: 'daily', amount: 30029, merchant: null });
+  const found = await findRecordedPayment(db, 'owe', 30000);
+  await linkDebtPayment(db, omar, found!.id, 'daily', 30000);
+  await updateSpend(db, found!.id, { accountKey: 'daily', amount: 30030, merchant: null });
+  expect((await getDebts(db))[0].paid).toBe(30000);
+  expect(await left(db, 'daily')).toBe(-30030);
+  await updateSpend(db, found!.id, { accountKey: 'daily', amount: 25000, merchant: null });
+  expect((await getDebts(db))[0].paid).toBe(25000);
+});
+
 test('owing the same person again adds to the debt, and opens a paid-off one again', async () => {
   const omar = await debt(30000);
   await payDebt(db, omar, 30000, 'daily');
